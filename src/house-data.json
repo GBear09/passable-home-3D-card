@@ -1,6 +1,6 @@
 {
   "meta": {
-    "address": "216 Holbrook Avenue, Swanzey, New Hampshire 03446, United States",
+    "address": "",
     "compassHeading": 161,
     "unit": "ft",
     "centerInches": [
@@ -9,7 +9,7 @@
     ],
     "totalLivingAreaAboveGround": 1777,
     "totalNonLivingAreaBelowGround": 759,
-    "generatedAt": "2026-12-22T14:38:46.089Z"
+    "generatedAt": "2026-12-22T15:15:45.552Z"
   },
   "floors": [
     {

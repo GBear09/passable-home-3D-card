@@ -1,6 +1,6 @@
 /**
  * Passable Home 3D Card
- * Version: 1.0.0
+ * Version: 1.1.0
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
@@ -13,7 +13,7 @@ import houseData from "./house-data.json";
 import interiorOverrides from "./interior-overrides.json";
 import { HouseScene } from "./scene-builder.js";
 
-const CARD_VERSION = "1.0.0";
+const CARD_VERSION = "1.1.0";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -68,6 +68,7 @@ class PassableHome3DCard extends LitElement {
       _heatmap: { state: true },
       _lightingMode: { state: true },
       _selectedRoom: { state: true },
+      _customPopup: { state: true },
       _projectedLabels: { state: true },
       _webglError: { state: true },
     };
@@ -76,7 +77,7 @@ class PassableHome3DCard extends LitElement {
   constructor() {
     super();
     this._config = {
-      title: "216 Holbrook Home",
+      title: "",
       default_view: "exterior",
       height: 540,
       quality: "auto",
@@ -84,12 +85,15 @@ class PassableHome3DCard extends LitElement {
       show_heatmap: false,
       lighting_mode: "auto",
       enable_shadows: true,
+      popups: null,
     };
     this._activeView = "exterior";
     this._showLabels = true;
     this._heatmap = false;
     this._lightingMode = "auto";
     this._selectedRoom = null;
+    this._customPopup = null;
+    this._popupCardEl = null;
     this._projectedLabels = [];
     this._webglError = null;
 
@@ -140,7 +144,7 @@ class PassableHome3DCard extends LitElement {
   setConfig(config) {
     if (!config) throw new Error("Invalid configuration");
     this._config = {
-      title: config.title || "216 Holbrook Home",
+      title: config.title || "",
       default_view: config.default_view || "exterior",
       height: Math.max(320, Number(config.height || 540)),
       quality: config.quality || "auto",
@@ -148,6 +152,7 @@ class PassableHome3DCard extends LitElement {
       show_heatmap: Boolean(config.show_heatmap),
       lighting_mode: config.lighting_mode || "auto",
       enable_shadows: config.enable_shadows !== false,
+      popups: config.popups || null,
     };
     this._activeView = this._config.default_view;
     this._showLabels = this._config.show_labels;
@@ -195,8 +200,9 @@ class PassableHome3DCard extends LitElement {
   }
 
   updated(changed) {
-    if (changed.has("hass") && this._house) {
-      this._syncHass();
+    if (changed.has("hass")) {
+      if (this._house) this._syncHass();
+      if (this._popupCardEl) this._popupCardEl.hass = this.hass;
     }
   }
 
@@ -486,24 +492,112 @@ class PassableHome3DCard extends LitElement {
     );
     const data = (priorityHit || visibleHits[0]).object.userData;
     if (data.type === "device" || data.type === "camera") {
+      const customCfg = this._resolveCardPopup(data.type, data.entity_id, data.popupKey);
+      if (customCfg) {
+        this._openCustomPopup(data.label || data.entity_id, customCfg);
+        return;
+      }
       _fireMoreInfo(this, data.entity_id);
       return;
     }
     if (data.type === "lock") {
+      const customCfg = this._resolveCardPopup("lock", data.lock, data.popupKey);
+      if (customCfg) {
+        this._openCustomPopup(data.label || "Locks", customCfg);
+        return;
+      }
       this._toggleLock(data.lock);
       return;
     }
     if (data.type === "room") {
-      this._openRoomPopup(data.area_id, data.roomName);
+      this._openRoomTarget(data.area_id, data.roomName);
+    }
+  }
+
+  _resolveCardPopup(type, key, fallbackKey = null, areaId = null) {
+    const popups = this._config?.popups;
+    if (!popups || typeof popups !== "object") return null;
+
+    if (type === "room") {
+      const specific = popups.rooms?.[areaId];
+      if (specific && typeof specific === "object") return { ...specific };
+      if (popups.room_template && typeof popups.room_template === "object") {
+        return { ...popups.room_template, area: areaId };
+      }
+      return null;
+    }
+
+    const devices = popups.devices;
+    if (devices && typeof devices === "object") {
+      const cfg = (key && devices[key]) || (fallbackKey && devices[fallbackKey]);
+      if (cfg && typeof cfg === "object") return { ...cfg };
+    }
+    return null;
+  }
+
+  _openRoomTarget(areaId, roomName) {
+    const customCfg = this._resolveCardPopup("room", areaId, null, areaId);
+    if (customCfg) {
+      this._openCustomPopup(roomName, customCfg);
+    } else {
+      this._openRoomPopup(areaId, roomName);
     }
   }
 
   _openRoomPopup(areaId, roomName) {
+    this._customPopup = null;
+    this._destroyPopupCard();
     this._selectedRoom = { area_id: areaId, name: roomName };
+  }
+
+  async _openCustomPopup(title, cardConfig) {
+    this._selectedRoom = null;
+    this._destroyPopupCard();
+    this._customPopup = { title: title || "", cardConfig };
+    await this.updateComplete;
+    const host = this.renderRoot.querySelector(".popup-card-host");
+    if (!host || !this._customPopup || this._customPopup.cardConfig !== cardConfig) return;
+
+    let el = null;
+    try {
+      if (typeof window !== "undefined" && window.loadCardHelpers) {
+        const helpers = await window.loadCardHelpers();
+        el = helpers.createCardElement(cardConfig);
+      }
+    } catch (err) {
+      console.warn("[passable-home-3d-card] loadCardHelpers failed:", err);
+      el = null;
+    }
+
+    if (!el) {
+      const rawType = String(cardConfig.type || "");
+      const tag = rawType.startsWith("custom:") ? rawType.slice(7) : rawType;
+      if (tag) {
+        el = document.createElement(tag);
+        if (typeof el.setConfig === "function") {
+          el.setConfig(cardConfig);
+        }
+      }
+    }
+
+    if (!el || !this._customPopup || this._customPopup.cardConfig !== cardConfig) return;
+    el.hass = this.hass;
+    host.innerHTML = "";
+    host.appendChild(el);
+    this._popupCardEl = el;
+  }
+
+  _destroyPopupCard() {
+    if (this._popupCardEl) {
+      this._popupCardEl.remove();
+      this._popupCardEl = null;
+    }
   }
 
   _closePopup() {
     this._selectedRoom = null;
+    this._customPopup = null;
+    this._destroyPopupCard();
   }
 
   _toggleLight(entityId) {
@@ -622,7 +716,9 @@ class PassableHome3DCard extends LitElement {
             <div class="summary-strip-main">
               <div class="hero-zone-title-row">
                 <ha-icon icon="mdi:cube-outline" class="title-icon"></ha-icon>
-                <span class="card-title">${this._config.title}</span>
+                ${this._config.title
+                  ? html`<span class="card-title">${this._config.title}</span>`
+                  : ""}
               </div>
               <div class="strip-chips">
                 <span class="status-chip ${summary.lightsOn > 0 ? "chip-warm" : ""}">
@@ -702,7 +798,7 @@ class PassableHome3DCard extends LitElement {
                         data-area-id=${lbl.area_id}
                         @click=${(e) => {
                           e.stopPropagation();
-                          this._openRoomPopup(lbl.area_id, lbl.name);
+                          this._openRoomTarget(lbl.area_id, lbl.name);
                         }}
                       >
                         ${lbl.motion ? html`<span class="motion-dot"></span>` : ""}
@@ -736,8 +832,35 @@ class PassableHome3DCard extends LitElement {
           </div>
         </div>
 
-        ${this._selectedRoom ? this._renderRoomPopup() : ""}
+        ${this._customPopup
+          ? this._renderCustomPopup()
+          : this._selectedRoom
+          ? this._renderRoomPopup()
+          : ""}
       </ha-card>
+    `;
+  }
+
+  _renderCustomPopup() {
+    const title = this._customPopup?.title || "";
+    return html`
+      <div class="popup-backdrop" @click=${() => this._closePopup()}>
+        <div class="popup-dialog popup-dialog-card" @click=${(e) => e.stopPropagation()}>
+          <div class="popup-header">
+            <button
+              class="close-button"
+              aria-label="Close"
+              @click=${() => this._closePopup()}
+            >
+              <ha-icon icon="mdi:close"></ha-icon>
+            </button>
+            <div class="popup-title-wrap">
+              <div class="popup-title">${title}</div>
+            </div>
+          </div>
+          <div class="popup-card-host"></div>
+        </div>
+      </div>
     `;
   }
 
@@ -1210,17 +1333,16 @@ class PassableHome3DCard extends LitElement {
         }
       }
 
-      /* M3 Expressive Popup Dialog */
+      /* M3 Expressive Popup Dialog (flat scrim, zero backdrop-filter blur over WebGL!) */
       .popup-backdrop {
         position: absolute;
         inset: 0;
-        background: rgba(0, 0, 0, 0.36);
+        background: rgba(0, 0, 0, 0.48);
         display: flex;
         align-items: center;
         justify-content: center;
         padding: 16px;
         z-index: 30;
-        backdrop-filter: blur(4px);
       }
 
       .popup-dialog {
@@ -1233,6 +1355,18 @@ class PassableHome3DCard extends LitElement {
         box-shadow: 0 12px 38px rgba(0, 0, 0, 0.28);
         display: flex;
         flex-direction: column;
+      }
+
+      .popup-dialog-card {
+        width: min(94%, 560px);
+        max-height: min(88dvh, 780px);
+      }
+
+      .popup-card-host {
+        padding: 8px 14px 16px;
+        overflow-y: auto;
+        flex: 1 1 auto;
+        min-height: 0;
       }
 
       .popup-header {
@@ -1470,7 +1604,8 @@ class PassableHome3DCardEditor extends LitElement {
           <span>Title</span>
           <input
             type="text"
-            .value=${c.title || "216 Holbrook Home"}
+            placeholder="Home Title"
+            .value=${c.title || ""}
             @input=${(e) => this._update("title", e.target.value)}
           />
         </label>

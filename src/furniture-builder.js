@@ -63,7 +63,7 @@ function addRug(parent, w, d, x, z, color = 0xcfc9bf) {
  * Wall-mounted TV oriented so local +Z (screen front) points in world
  * direction (sin(rotY), 0, cos(rotY)).
  */
-function addTV(parent, w, h, x, y, z, rotY, palette, registerDevice, entityId, label) {
+function addTV(parent, w, h, x, y, z, rotY, palette, registerDevice, entityId, label, popupKey = null) {
   const tg = new THREE.Group();
   tg.position.set(x, y, z);
   tg.rotation.y = rotY;
@@ -80,8 +80,8 @@ function addTV(parent, w, h, x, y, z, rotY, palette, registerDevice, entityId, l
 
   parent.add(tg);
   if (registerDevice && entityId) {
-    registerDevice(screen, entityId, label, "media_player", screenMat);
-    registerDevice(bezel, entityId, label, "media_player", null);
+    registerDevice(screen, entityId, label, "media_player", screenMat, popupKey);
+    registerDevice(bezel, entityId, label, "media_player", null, popupKey);
   }
   return tg;
 }
@@ -184,7 +184,7 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     const thermoMat = palette.panelGlow.clone();
     const thermoScreen = addBox(g, 0.35, 0.35, 0.16, 2.75, 4.75, 0.09, thermoMat);
     if (registerDevice) {
-      registerDevice(thermoScreen, "climate.downstairs", "Downstairs Thermostat", "climate", thermoMat);
+      registerDevice(thermoScreen, "climate.downstairs", "Downstairs Thermostat", "climate", thermoMat, "thermostat_downstairs");
     }
     return g;
   }
@@ -205,7 +205,7 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     // 3a: Corner wall-mounted Living Room TV facing (-X, +Z) directly toward L-sectional!
     addTV(
       g, 3.6, 2.15, 11.8, 5.0, 1.95, -Math.PI * 0.25,
-      palette, registerDevice, "media_player.living_room_tv_2", "Living Room TV"
+      palette, registerDevice, "media_player.living_room_tv_2", "Living Room TV", "tv_living_room"
     );
     // White Roborock Q Revo dock left of fireplace with status LED ring
     const dock = addBox(g, 1.2, 1.75, 1.2, -3.7, 0.9, 1.65, palette.roborockWhite);
@@ -216,9 +216,9 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     });
     const ring = addCyl(g, 0.32, 0.32, 0.06, -3.7, 0.31, 2.45, ringMat, 12);
     if (registerDevice) {
-      registerDevice(bot, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", ringMat);
-      registerDevice(dock, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", null);
-      registerDevice(ring, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", null);
+      registerDevice(bot, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", ringMat, "roborock");
+      registerDevice(dock, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", null, "roborock");
+      registerDevice(ring, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", null, "roborock");
     }
     return g;
   }
@@ -256,7 +256,7 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     // 3b: Master Bedroom TV in FRONT-RIGHT corner facing back-left (-X, -Z) toward bed!
     addTV(
       g, 2.8, 1.65, 12.1, 5.0, 10.4, -Math.PI * 0.75,
-      palette, registerDevice, "media_player.master_bedroom_tv", "Master Bedroom TV"
+      palette, registerDevice, "media_player.master_bedroom_tv", "Master Bedroom TV", "tv_master"
     );
     return g;
   }
@@ -267,7 +267,7 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     const upThermoMat = palette.panelGlow.clone();
     const upThermoScreen = addBox(g, 0.35, 0.35, 0.16, -2.5, 4.75, 0.46, upThermoMat);
     if (registerDevice) {
-      registerDevice(upThermoScreen, "climate.upstairs", "Upstairs Thermostat", "climate", upThermoMat);
+      registerDevice(upThermoScreen, "climate.upstairs", "Upstairs Thermostat", "climate", upThermoMat, "thermostat_upstairs");
     }
     return g;
   }
@@ -307,7 +307,7 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     addBox(g, 1.4, 2.35, 1.6, -4.1, 1.2, 5.8, palette.whiteWood);
     addTV(
       g, 3.4, 2.0, -3.5, 3.65, 7.8, -Math.PI / 2,
-      palette, registerDevice, "media_player.office_tv_2", "Office TV"
+      palette, registerDevice, "media_player.office_tv_2", "Office TV", "tv_office"
     );
     addCyl(g, 0.95, 0.8, 1.65, -6.2, 0.85, 7.8, palette.creamFabric, 10);
     // Window bench under front windows
@@ -343,7 +343,7 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     addBox(g, 1.5, 2.4, 4.2, 12.9, 1.22, -2.05, palette.darkWood);
     addTV(
       g, 3.8, 2.2, 13.55, 4.55, -2.05, -Math.PI / 2,
-      palette, registerDevice, "media_player.living_room_bravia_xr_55x90j", "Basement Sony TV"
+      palette, registerDevice, "media_player.living_room_bravia_xr_55x90j", "Basement Sony TV", "tv_basement"
     );
     // Peloton bike along back wall clear of French doors
     addBox(g, 1.4, 3.4, 3.6, 7.5, 1.72, -10.2, palette.darkSteel);
@@ -355,8 +355,8 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     const spanMat = palette.panelGlow.clone();
     const spanLed = addBox(g, 0.9, 0.12, 0.32, -7.8, 5.2, 11.57, spanMat);
     if (registerDevice) {
-      registerDevice(spanBody, "sensor.span_panel_current_power", "SPAN Smart Panel", "power", spanMat);
-      registerDevice(spanLed, "sensor.span_panel_current_power", "SPAN Smart Panel", "power", null);
+      registerDevice(spanBody, "sensor.span_panel_current_power", "SPAN Smart Panel", "power", spanMat, "span_panel");
+      registerDevice(spanLed, "sensor.span_panel_current_power", "SPAN Smart Panel", "power", null, "span_panel");
     }
     return g;
   }

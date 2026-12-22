@@ -38980,7 +38980,7 @@ function interceptControlUp(event) {
 // src/house-data.json
 var house_data_default = {
   meta: {
-    address: "216 Holbrook Avenue, Swanzey, New Hampshire 03446, United States",
+    address: "",
     compassHeading: 161,
     unit: "ft",
     centerInches: [
@@ -38989,7 +38989,7 @@ var house_data_default = {
     ],
     totalLivingAreaAboveGround: 1777,
     totalNonLivingAreaBelowGround: 759,
-    generatedAt: "2026-12-22T14:38:46.089Z"
+    generatedAt: "2026-12-22T15:15:45.552Z"
   },
   floors: [
     {
@@ -43426,7 +43426,7 @@ function addRug(parent, w, d, x, z, color = 13617599) {
   parent.add(m);
   return m;
 }
-function addTV(parent, w, h, x, y, z, rotY, palette, registerDevice, entityId, label) {
+function addTV(parent, w, h, x, y, z, rotY, palette, registerDevice, entityId, label, popupKey = null) {
   const tg = new Group();
   tg.position.set(x, y, z);
   tg.rotation.y = rotY;
@@ -43440,8 +43440,8 @@ function addTV(parent, w, h, x, y, z, rotY, palette, registerDevice, entityId, l
   tg.add(screen);
   parent.add(tg);
   if (registerDevice && entityId) {
-    registerDevice(screen, entityId, label, "media_player", screenMat);
-    registerDevice(bezel, entityId, label, "media_player", null);
+    registerDevice(screen, entityId, label, "media_player", screenMat, popupKey);
+    registerDevice(bezel, entityId, label, "media_player", null, popupKey);
   }
   return tg;
 }
@@ -43526,7 +43526,7 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
     const thermoMat = palette.panelGlow.clone();
     const thermoScreen = addBox(g, 0.35, 0.35, 0.16, 2.75, 4.75, 0.09, thermoMat);
     if (registerDevice) {
-      registerDevice(thermoScreen, "climate.downstairs", "Downstairs Thermostat", "climate", thermoMat);
+      registerDevice(thermoScreen, "climate.downstairs", "Downstairs Thermostat", "climate", thermoMat, "thermostat_downstairs");
     }
     return g;
   }
@@ -43551,7 +43551,8 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
       palette,
       registerDevice,
       "media_player.living_room_tv_2",
-      "Living Room TV"
+      "Living Room TV",
+      "tv_living_room"
     );
     const dock = addBox(g, 1.2, 1.75, 1.2, -3.7, 0.9, 1.65, palette.roborockWhite);
     const bot = addCyl(g, 0.52, 0.52, 0.28, -3.7, 0.16, 2.45, palette.roborockWhite, 12);
@@ -43561,9 +43562,9 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
     });
     const ring = addCyl(g, 0.32, 0.32, 0.06, -3.7, 0.31, 2.45, ringMat, 12);
     if (registerDevice) {
-      registerDevice(bot, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", ringMat);
-      registerDevice(dock, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", null);
-      registerDevice(ring, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", null);
+      registerDevice(bot, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", ringMat, "roborock");
+      registerDevice(dock, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", null, "roborock");
+      registerDevice(ring, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", null, "roborock");
     }
     return g;
   }
@@ -43598,7 +43599,8 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
       palette,
       registerDevice,
       "media_player.master_bedroom_tv",
-      "Master Bedroom TV"
+      "Master Bedroom TV",
+      "tv_master"
     );
     return g;
   }
@@ -43607,7 +43609,7 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
     const upThermoMat = palette.panelGlow.clone();
     const upThermoScreen = addBox(g, 0.35, 0.35, 0.16, -2.5, 4.75, 0.46, upThermoMat);
     if (registerDevice) {
-      registerDevice(upThermoScreen, "climate.upstairs", "Upstairs Thermostat", "climate", upThermoMat);
+      registerDevice(upThermoScreen, "climate.upstairs", "Upstairs Thermostat", "climate", upThermoMat, "thermostat_upstairs");
     }
     return g;
   }
@@ -43645,7 +43647,8 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
       palette,
       registerDevice,
       "media_player.office_tv_2",
-      "Office TV"
+      "Office TV",
+      "tv_office"
     );
     addCyl(g, 0.95, 0.8, 1.65, -6.2, 0.85, 7.8, palette.creamFabric, 10);
     addBox(g, 4.8, 1.65, 1.8, -6.8, 0.84, 10.9, palette.walnut);
@@ -43678,7 +43681,8 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
       palette,
       registerDevice,
       "media_player.living_room_bravia_xr_55x90j",
-      "Basement Sony TV"
+      "Basement Sony TV",
+      "tv_basement"
     );
     addBox(g, 1.4, 3.4, 3.6, 7.5, 1.72, -10.2, palette.darkSteel);
     addBox(g, 1.3, 0.85, 0.14, 7.5, 4, -11.2, palette.tvScreen);
@@ -43687,8 +43691,8 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
     const spanMat = palette.panelGlow.clone();
     const spanLed = addBox(g, 0.9, 0.12, 0.32, -7.8, 5.2, 11.57, spanMat);
     if (registerDevice) {
-      registerDevice(spanBody, "sensor.span_panel_current_power", "SPAN Smart Panel", "power", spanMat);
-      registerDevice(spanLed, "sensor.span_panel_current_power", "SPAN Smart Panel", "power", null);
+      registerDevice(spanBody, "sensor.span_panel_current_power", "SPAN Smart Panel", "power", spanMat, "span_panel");
+      registerDevice(spanLed, "sensor.span_panel_current_power", "SPAN Smart Panel", "power", null, "span_panel");
     }
     return g;
   }
@@ -44136,9 +44140,14 @@ var HouseScene = class {
       emissiveIntensity: 0
     });
   }
-  _registerDevice(mesh, entityId, label, kind = "device", statusMat = null) {
+  _registerDevice(mesh, entityId, label, kind = "device", statusMat = null, popupKey = null) {
     if (!mesh || !entityId) return;
-    mesh.userData = { type: "device", entity_id: entityId, label: label || entityId };
+    mesh.userData = {
+      type: "device",
+      entity_id: entityId,
+      label: label || entityId,
+      popupKey: popupKey || kind
+    };
     this.interactiveMeshes.push(mesh);
     if (statusMat) {
       this.deviceIndicators.push({ entity_id: entityId, kind, mat: statusMat });
@@ -44187,7 +44196,7 @@ var HouseScene = class {
           space,
           floor,
           this.furnPalette,
-          (m, id, lbl, k, mat2) => this._registerDevice(m, id, lbl, k, mat2)
+          (m, id, lbl, k, mat2, pk) => this._registerDevice(m, id, lbl, k, mat2, pk)
         );
         if (movable) group.add(movable);
         for (const st of space.fixedStructures || []) {
@@ -44404,7 +44413,7 @@ var HouseScene = class {
     }));
     let cursor = 0;
     const isAttic = floor.index === 3;
-    const wallTop = isAttic ? 5.2 : floor.index === 0 && isExternal ? 8.32 : floorH;
+    const wallTop = isAttic ? 5.2 : floor.index === 0 && isExternal ? 8.32 : floor.index === 1 && isExternal ? 8.72 : floor.index === 2 && isExternal ? 8.72 : floorH;
     for (const op of openings) {
       const s = Math.max(cursor, op.dStart);
       const e = Math.min(length, op.dEnd);
@@ -44451,7 +44460,7 @@ var HouseScene = class {
               });
               const pin = new Mesh(new SphereGeometry(0.24, 12, 12), indMat);
               pin.position.set(opMid + opW * 0.32, 3.6, isExternal ? extOnPosZ ? 0.42 : -0.42 : 0.25);
-              pin.userData = { type: "lock", lock: op.lock, label: op.label || "Entry Door" };
+              pin.userData = { type: "lock", lock: op.lock, label: op.label || "Entry Door", popupKey: "locks" };
               group.add(pin);
               this.interactiveMeshes.push(pin);
               this.doorIndicators.push({
@@ -44632,7 +44641,7 @@ var HouseScene = class {
       mesh2.position.set(b.cx, y + h / 2, b.cz);
       mesh2.receiveShadow = true;
       if (areaId === "kitchen") {
-        this._registerDevice(mesh2, "water_heater.dt507030_fridge", "Caf\xE9 Fridge", "appliance", null);
+        this._registerDevice(mesh2, "water_heater.dt507030_fridge", "Caf\xE9 Fridge", "appliance", null, "fridge");
       }
       return mesh2;
     } else if (cls.includes("Stove")) {
@@ -44642,7 +44651,7 @@ var HouseScene = class {
       mesh2.position.set(b.cx, y + h / 2, b.cz);
       mesh2.receiveShadow = true;
       if (areaId === "kitchen") {
-        this._registerDevice(mesh2, "water_heater.sqdr174020p_oven", "Caf\xE9 Range", "oven", ovenMat);
+        this._registerDevice(mesh2, "water_heater.sqdr174020p_oven", "Caf\xE9 Range", "oven", ovenMat, "range");
       }
       return mesh2;
     } else if (cls.includes("Dishwasher")) {
@@ -44678,7 +44687,8 @@ var HouseScene = class {
         isWasher ? "binary_sensor.washer_active" : "binary_sensor.dryer_active",
         isWasher ? "LG Washer" : "LG Dryer",
         "binary_active",
-        doorMat
+        doorMat,
+        isWasher ? "washer" : "dryer"
       );
       return wg;
     } else if (cls.includes("Bathtub")) {
@@ -44974,7 +44984,12 @@ var HouseScene = class {
     fFront.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.04, dormerEaveFrontZ);
     const fBack = new Mesh(fasciaGeo, this.mats.trim);
     fBack.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.04, dormerEaveBackZ);
-    g.add(fFront, fBack);
+    const dormerSoffitGeo = new BoxGeometry(dormerMaxX - dormerMinX + 0.65, 0.18, 1.15);
+    const dsFront = new Mesh(dormerSoffitGeo, this.mats.trim);
+    dsFront.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.19, dormerEaveFrontZ - 0.42);
+    const dsBack = new Mesh(dormerSoffitGeo, this.mats.trim);
+    dsBack.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.19, dormerEaveBackZ + 0.42);
+    g.add(fFront, fBack, dsFront, dsBack);
     const ridgeCap = new Mesh(
       new BoxGeometry(roofMaxX - roofMinX + 0.2, 0.28, 0.52),
       this.mats.darkMetal
@@ -45022,6 +45037,7 @@ var HouseScene = class {
         this.mats.solarPanel
       );
       cell.position.set(px2, 0.065, pz2);
+      this._registerDevice(cell, "solar_array", "Solar & Energy Flow", "solar", null, "solar");
       solarGroup.add(frame, cell);
     };
     const landW = 4.95;
@@ -45122,18 +45138,18 @@ var HouseScene = class {
       g.add(step);
     }
     const playRoof = new Mesh(new BoxGeometry(9.9, 0.55, 15.1), this.mats.trim);
-    playRoof.position.set(18.75, 8.55, 5.2);
+    playRoof.position.set(18.75, 8.7, 5.2);
     playRoof.castShadow = true;
     playRoof.receiveShadow = true;
     const playCap = new Mesh(new BoxGeometry(9.3, 0.22, 14.5), this.mats.slate);
-    playCap.position.set(18.75, 8.92, 5.2);
+    playCap.position.set(18.75, 9.07, 5.2);
     g.add(playRoof, playCap);
     const mudRoof = new Mesh(new BoxGeometry(8.5, 0.5, 7.6), this.mats.trim);
-    mudRoof.position.set(-18.4, 8.5, -1.45);
+    mudRoof.position.set(-18.4, 8.68, -1.45);
     mudRoof.castShadow = true;
     mudRoof.receiveShadow = true;
     const bathRoof = new Mesh(new BoxGeometry(6.8, 0.5, 6.4), this.mats.trim);
-    bathRoof.position.set(-17.6, 8.5, -7.85);
+    bathRoof.position.set(-17.6, 8.68, -7.85);
     bathRoof.castShadow = true;
     bathRoof.receiveShadow = true;
     g.add(mudRoof, bathRoof);
@@ -45158,7 +45174,7 @@ var HouseScene = class {
     });
     const pwLed = new Mesh(new BoxGeometry(0.64, 0.16, 1.5), pwLedMat);
     pwLed.position.set(-22.4, 3.4, -1.4);
-    this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall", "battery", pwLedMat);
+    this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall", "battery", pwLedMat, "powerwall");
     const evBox = new Mesh(new BoxGeometry(0.45, 1.4, 0.95), this.mats.darkMetal);
     evBox.position.set(-22.35, 3.4, 0.6);
     const evLedMat = new MeshStandardMaterial({
@@ -45168,7 +45184,7 @@ var HouseScene = class {
     });
     const evLed = new Mesh(new BoxGeometry(0.48, 0.14, 0.65), evLedMat);
     evLed.position.set(-22.35, 3.85, 0.6);
-    this._registerDevice(evBox, "binary_sensor.span_panel_drive_car_charger_charging", "SPAN Drive EV Charger", "binary_active", evLedMat);
+    this._registerDevice(evBox, "binary_sensor.span_panel_drive_car_charger_charging", "SPAN Drive EV Charger", "binary_active", evLedMat, "ev_charger");
     g.add(pwBox, pwLed, evBox, evLed);
     this._addExteriorLightFixtures(g, porchX, porchZ, mainMinX, mainMaxX, mainMinZ, mainMaxZ, soffitY);
   }
@@ -45555,7 +45571,7 @@ var HouseScene = class {
       });
       const pin = new Mesh(new SphereGeometry(0.4, 12, 12), mat);
       pin.position.set(c.pos[0], c.pos[1], c.pos[2]);
-      pin.userData = { type: "camera", entity_id: c.entity_id, label: c.label };
+      pin.userData = { type: "camera", entity_id: c.entity_id, label: c.label, popupKey: c.entity_id };
       this.exteriorGroup.add(pin);
       this.interactiveMeshes.push(pin);
       this.cameraPins.push({ ...c, mesh: pin });
@@ -45855,7 +45871,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.0.0";
+var CARD_VERSION = "1.1.0";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -45897,6 +45913,7 @@ var PassableHome3DCard = class extends LitElement {
       _heatmap: { state: true },
       _lightingMode: { state: true },
       _selectedRoom: { state: true },
+      _customPopup: { state: true },
       _projectedLabels: { state: true },
       _webglError: { state: true }
     };
@@ -45904,20 +45921,23 @@ var PassableHome3DCard = class extends LitElement {
   constructor() {
     super();
     this._config = {
-      title: "216 Holbrook Home",
+      title: "",
       default_view: "exterior",
       height: 540,
       quality: "auto",
       show_labels: true,
       show_heatmap: false,
       lighting_mode: "auto",
-      enable_shadows: true
+      enable_shadows: true,
+      popups: null
     };
     this._activeView = "exterior";
     this._showLabels = true;
     this._heatmap = false;
     this._lightingMode = "auto";
     this._selectedRoom = null;
+    this._customPopup = null;
+    this._popupCardEl = null;
     this._projectedLabels = [];
     this._webglError = null;
     this._renderer = null;
@@ -45963,14 +45983,15 @@ var PassableHome3DCard = class extends LitElement {
   setConfig(config) {
     if (!config) throw new Error("Invalid configuration");
     this._config = {
-      title: config.title || "216 Holbrook Home",
+      title: config.title || "",
       default_view: config.default_view || "exterior",
       height: Math.max(320, Number(config.height || 540)),
       quality: config.quality || "auto",
       show_labels: config.show_labels !== false,
       show_heatmap: Boolean(config.show_heatmap),
       lighting_mode: config.lighting_mode || "auto",
-      enable_shadows: config.enable_shadows !== false
+      enable_shadows: config.enable_shadows !== false,
+      popups: config.popups || null
     };
     this._activeView = this._config.default_view;
     this._showLabels = this._config.show_labels;
@@ -46013,8 +46034,9 @@ var PassableHome3DCard = class extends LitElement {
     this._initThree();
   }
   updated(changed) {
-    if (changed.has("hass") && this._house) {
-      this._syncHass();
+    if (changed.has("hass")) {
+      if (this._house) this._syncHass();
+      if (this._popupCardEl) this._popupCardEl.hass = this.hass;
     }
   }
   _initThree() {
@@ -46262,22 +46284,101 @@ var PassableHome3DCard = class extends LitElement {
     );
     const data = (priorityHit || visibleHits[0]).object.userData;
     if (data.type === "device" || data.type === "camera") {
+      const customCfg = this._resolveCardPopup(data.type, data.entity_id, data.popupKey);
+      if (customCfg) {
+        this._openCustomPopup(data.label || data.entity_id, customCfg);
+        return;
+      }
       _fireMoreInfo(this, data.entity_id);
       return;
     }
     if (data.type === "lock") {
+      const customCfg = this._resolveCardPopup("lock", data.lock, data.popupKey);
+      if (customCfg) {
+        this._openCustomPopup(data.label || "Locks", customCfg);
+        return;
+      }
       this._toggleLock(data.lock);
       return;
     }
     if (data.type === "room") {
-      this._openRoomPopup(data.area_id, data.roomName);
+      this._openRoomTarget(data.area_id, data.roomName);
+    }
+  }
+  _resolveCardPopup(type, key, fallbackKey = null, areaId = null) {
+    const popups = this._config?.popups;
+    if (!popups || typeof popups !== "object") return null;
+    if (type === "room") {
+      const specific = popups.rooms?.[areaId];
+      if (specific && typeof specific === "object") return { ...specific };
+      if (popups.room_template && typeof popups.room_template === "object") {
+        return { ...popups.room_template, area: areaId };
+      }
+      return null;
+    }
+    const devices = popups.devices;
+    if (devices && typeof devices === "object") {
+      const cfg = key && devices[key] || fallbackKey && devices[fallbackKey];
+      if (cfg && typeof cfg === "object") return { ...cfg };
+    }
+    return null;
+  }
+  _openRoomTarget(areaId, roomName) {
+    const customCfg = this._resolveCardPopup("room", areaId, null, areaId);
+    if (customCfg) {
+      this._openCustomPopup(roomName, customCfg);
+    } else {
+      this._openRoomPopup(areaId, roomName);
     }
   }
   _openRoomPopup(areaId, roomName) {
+    this._customPopup = null;
+    this._destroyPopupCard();
     this._selectedRoom = { area_id: areaId, name: roomName };
+  }
+  async _openCustomPopup(title, cardConfig) {
+    this._selectedRoom = null;
+    this._destroyPopupCard();
+    this._customPopup = { title: title || "", cardConfig };
+    await this.updateComplete;
+    const host = this.renderRoot.querySelector(".popup-card-host");
+    if (!host || !this._customPopup || this._customPopup.cardConfig !== cardConfig) return;
+    let el = null;
+    try {
+      if (typeof window !== "undefined" && window.loadCardHelpers) {
+        const helpers = await window.loadCardHelpers();
+        el = helpers.createCardElement(cardConfig);
+      }
+    } catch (err) {
+      console.warn("[passable-home-3d-card] loadCardHelpers failed:", err);
+      el = null;
+    }
+    if (!el) {
+      const rawType = String(cardConfig.type || "");
+      const tag = rawType.startsWith("custom:") ? rawType.slice(7) : rawType;
+      if (tag) {
+        el = document.createElement(tag);
+        if (typeof el.setConfig === "function") {
+          el.setConfig(cardConfig);
+        }
+      }
+    }
+    if (!el || !this._customPopup || this._customPopup.cardConfig !== cardConfig) return;
+    el.hass = this.hass;
+    host.innerHTML = "";
+    host.appendChild(el);
+    this._popupCardEl = el;
+  }
+  _destroyPopupCard() {
+    if (this._popupCardEl) {
+      this._popupCardEl.remove();
+      this._popupCardEl = null;
+    }
   }
   _closePopup() {
     this._selectedRoom = null;
+    this._customPopup = null;
+    this._destroyPopupCard();
   }
   _toggleLight(entityId) {
     if (!this.hass || !entityId) return;
@@ -46376,7 +46477,7 @@ var PassableHome3DCard = class extends LitElement {
             <div class="summary-strip-main">
               <div class="hero-zone-title-row">
                 <ha-icon icon="mdi:cube-outline" class="title-icon"></ha-icon>
-                <span class="card-title">${this._config.title}</span>
+                ${this._config.title ? html`<span class="card-title">${this._config.title}</span>` : ""}
               </div>
               <div class="strip-chips">
                 <span class="status-chip ${summary.lightsOn > 0 ? "chip-warm" : ""}">
@@ -46450,7 +46551,7 @@ var PassableHome3DCard = class extends LitElement {
                         data-area-id=${lbl.area_id}
                         @click=${(e) => {
         e.stopPropagation();
-        this._openRoomPopup(lbl.area_id, lbl.name);
+        this._openRoomTarget(lbl.area_id, lbl.name);
       }}
                       >
                         ${lbl.motion ? html`<span class="motion-dot"></span>` : ""}
@@ -46483,8 +46584,30 @@ var PassableHome3DCard = class extends LitElement {
           </div>
         </div>
 
-        ${this._selectedRoom ? this._renderRoomPopup() : ""}
+        ${this._customPopup ? this._renderCustomPopup() : this._selectedRoom ? this._renderRoomPopup() : ""}
       </ha-card>
+    `;
+  }
+  _renderCustomPopup() {
+    const title = this._customPopup?.title || "";
+    return html`
+      <div class="popup-backdrop" @click=${() => this._closePopup()}>
+        <div class="popup-dialog popup-dialog-card" @click=${(e) => e.stopPropagation()}>
+          <div class="popup-header">
+            <button
+              class="close-button"
+              aria-label="Close"
+              @click=${() => this._closePopup()}
+            >
+              <ha-icon icon="mdi:close"></ha-icon>
+            </button>
+            <div class="popup-title-wrap">
+              <div class="popup-title">${title}</div>
+            </div>
+          </div>
+          <div class="popup-card-host"></div>
+        </div>
+      </div>
     `;
   }
   _renderRoomPopup() {
@@ -46939,17 +47062,16 @@ var PassableHome3DCard = class extends LitElement {
         }
       }
 
-      /* M3 Expressive Popup Dialog */
+      /* M3 Expressive Popup Dialog (flat scrim, zero backdrop-filter blur over WebGL!) */
       .popup-backdrop {
         position: absolute;
         inset: 0;
-        background: rgba(0, 0, 0, 0.36);
+        background: rgba(0, 0, 0, 0.48);
         display: flex;
         align-items: center;
         justify-content: center;
         padding: 16px;
         z-index: 30;
-        backdrop-filter: blur(4px);
       }
 
       .popup-dialog {
@@ -46962,6 +47084,18 @@ var PassableHome3DCard = class extends LitElement {
         box-shadow: 0 12px 38px rgba(0, 0, 0, 0.28);
         display: flex;
         flex-direction: column;
+      }
+
+      .popup-dialog-card {
+        width: min(94%, 560px);
+        max-height: min(88dvh, 780px);
+      }
+
+      .popup-card-host {
+        padding: 8px 14px 16px;
+        overflow-y: auto;
+        flex: 1 1 auto;
+        min-height: 0;
       }
 
       .popup-header {
@@ -47195,7 +47329,8 @@ var PassableHome3DCardEditor = class extends LitElement {
           <span>Title</span>
           <input
             type="text"
-            .value=${c.title || "216 Holbrook Home"}
+            placeholder="Home Title"
+            .value=${c.title || ""}
             @input=${(e) => this._update("title", e.target.value)}
           />
         </label>

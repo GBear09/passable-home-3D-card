@@ -480,9 +480,14 @@ export class HouseScene {
     });
   }
 
-  _registerDevice(mesh, entityId, label, kind = "device", statusMat = null) {
+  _registerDevice(mesh, entityId, label, kind = "device", statusMat = null, popupKey = null) {
     if (!mesh || !entityId) return;
-    mesh.userData = { type: "device", entity_id: entityId, label: label || entityId };
+    mesh.userData = {
+      type: "device",
+      entity_id: entityId,
+      label: label || entityId,
+      popupKey: popupKey || kind,
+    };
     this.interactiveMeshes.push(mesh);
     if (statusMat) {
       this.deviceIndicators.push({ entity_id: entityId, kind, mat: statusMat });
@@ -535,8 +540,8 @@ export class HouseScene {
           if (fm) group.add(fm);
         }
 
-        const movable = buildRoomFurniture(space, floor, this.furnPalette, (m, id, lbl, k, mat) =>
-          this._registerDevice(m, id, lbl, k, mat)
+        const movable = buildRoomFurniture(space, floor, this.furnPalette, (m, id, lbl, k, mat, pk) =>
+          this._registerDevice(m, id, lbl, k, mat, pk)
         );
         if (movable) group.add(movable);
 
@@ -770,8 +775,17 @@ export class HouseScene {
     }));
     let cursor = 0;
     const isAttic = floor.index === 3;
-    // 3n: Extend Basement exterior concrete walls up +0.90 ft to meet 1st-floor brick seamlessly!
-    const wallTop = isAttic ? 5.2 : floor.index === 0 && isExternal ? 8.32 : floorH;
+    // 3n: Extend Basement exterior concrete walls up to meet 1st-floor brick seamlessly;
+    // extend 1st & 2nd floor exterior brick walls cleanly up into the roof soffits/overhangs (zero gap all around!)
+    const wallTop = isAttic
+      ? 5.2
+      : floor.index === 0 && isExternal
+      ? 8.32
+      : floor.index === 1 && isExternal
+      ? 8.72
+      : floor.index === 2 && isExternal
+      ? 8.72
+      : floorH;
 
     for (const op of openings) {
       const s = Math.max(cursor, op.dStart);
@@ -829,7 +843,7 @@ export class HouseScene {
               });
               const pin = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), indMat);
               pin.position.set(opMid + opW * 0.32, 3.6, isExternal ? (extOnPosZ ? 0.42 : -0.42) : 0.25);
-              pin.userData = { type: "lock", lock: op.lock, label: op.label || "Entry Door" };
+              pin.userData = { type: "lock", lock: op.lock, label: op.label || "Entry Door", popupKey: "locks" };
               group.add(pin);
               this.interactiveMeshes.push(pin);
               this.doorIndicators.push({
@@ -1038,7 +1052,7 @@ export class HouseScene {
       mesh.position.set(b.cx, y + h / 2, b.cz);
       mesh.receiveShadow = true;
       if (areaId === "kitchen") {
-        this._registerDevice(mesh, "water_heater.dt507030_fridge", "Café Fridge", "appliance", null);
+        this._registerDevice(mesh, "water_heater.dt507030_fridge", "Café Fridge", "appliance", null, "fridge");
       }
       return mesh;
     } else if (cls.includes("Stove")) {
@@ -1048,7 +1062,7 @@ export class HouseScene {
       mesh.position.set(b.cx, y + h / 2, b.cz);
       mesh.receiveShadow = true;
       if (areaId === "kitchen") {
-        this._registerDevice(mesh, "water_heater.sqdr174020p_oven", "Café Range", "oven", ovenMat);
+        this._registerDevice(mesh, "water_heater.sqdr174020p_oven", "Café Range", "oven", ovenMat, "range");
       }
       return mesh;
     } else if (cls.includes("Dishwasher")) {
@@ -1085,7 +1099,8 @@ export class HouseScene {
         isWasher ? "binary_sensor.washer_active" : "binary_sensor.dryer_active",
         isWasher ? "LG Washer" : "LG Dryer",
         "binary_active",
-        doorMat
+        doorMat,
+        isWasher ? "washer" : "dryer"
       );
       return wg;
     } else if (cls.includes("Bathtub")) {
@@ -1430,13 +1445,18 @@ export class HouseScene {
       g.add(buildRakeTrim(xEdge, breakBackZ, breakY + 0.12, soffitBackZ, 8.75, 0.28, 0.56, this.mats.trim));
     }
 
-    // Crisp white horizontal fascia/eave bars along 2nd-floor overhang
+    // Crisp white horizontal fascia/eave bars & soffit plates sealing the 2nd-floor overhang
     const fasciaGeo = new THREE.BoxGeometry(dormerMaxX - dormerMinX + 0.65, 0.42, 0.34);
     const fFront = new THREE.Mesh(fasciaGeo, this.mats.trim);
     fFront.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.04, dormerEaveFrontZ);
     const fBack = new THREE.Mesh(fasciaGeo, this.mats.trim);
     fBack.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.04, dormerEaveBackZ);
-    g.add(fFront, fBack);
+    const dormerSoffitGeo = new THREE.BoxGeometry(dormerMaxX - dormerMinX + 0.65, 0.18, 1.15);
+    const dsFront = new THREE.Mesh(dormerSoffitGeo, this.mats.trim);
+    dsFront.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.19, dormerEaveFrontZ - 0.42);
+    const dsBack = new THREE.Mesh(dormerSoffitGeo, this.mats.trim);
+    dsBack.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.19, dormerEaveBackZ + 0.42);
+    g.add(fFront, fBack, dsFront, dsBack);
 
     // Ridge cap
     const ridgeCap = new THREE.Mesh(
@@ -1495,6 +1515,7 @@ export class HouseScene {
         this.mats.solarPanel
       );
       cell.position.set(px, 0.065, pz);
+      this._registerDevice(cell, "solar_array", "Solar & Energy Flow", "solar", null, "solar");
       solarGroup.add(frame, cell);
     };
 
@@ -1618,21 +1639,21 @@ export class HouseScene {
 
     // 12. Playroom Wing Flat Roof (right side)
     const playRoof = new THREE.Mesh(new THREE.BoxGeometry(9.9, 0.55, 15.1), this.mats.trim);
-    playRoof.position.set(18.75, 8.55, 5.2);
+    playRoof.position.set(18.75, 8.70, 5.2);
     playRoof.castShadow = true;
     playRoof.receiveShadow = true;
     const playCap = new THREE.Mesh(new THREE.BoxGeometry(9.3, 0.22, 14.5), this.mats.slate);
-    playCap.position.set(18.75, 8.92, 5.2);
+    playCap.position.set(18.75, 9.07, 5.2);
     g.add(playRoof, playCap);
 
     // 13. Mudroom & Downstairs Bath Cap Roofs + Mudroom White Steps + Tesla Powerwalls/EV Charger
     const mudRoof = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.5, 7.6), this.mats.trim);
-    mudRoof.position.set(-18.4, 8.5, -1.45);
+    mudRoof.position.set(-18.4, 8.68, -1.45);
     mudRoof.castShadow = true;
     mudRoof.receiveShadow = true;
 
     const bathRoof = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.5, 6.4), this.mats.trim);
-    bathRoof.position.set(-17.6, 8.5, -7.85);
+    bathRoof.position.set(-17.6, 8.68, -7.85);
     bathRoof.castShadow = true;
     bathRoof.receiveShadow = true;
     g.add(mudRoof, bathRoof);
@@ -1665,7 +1686,7 @@ export class HouseScene {
     });
     const pwLed = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.16, 1.5), pwLedMat);
     pwLed.position.set(-22.4, 3.4, -1.4);
-    this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall", "battery", pwLedMat);
+    this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall", "battery", pwLedMat, "powerwall");
 
     const evBox = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.4, 0.95), this.mats.darkMetal);
     evBox.position.set(-22.35, 3.4, 0.6);
@@ -1676,7 +1697,7 @@ export class HouseScene {
     });
     const evLed = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.14, 0.65), evLedMat);
     evLed.position.set(-22.35, 3.85, 0.6);
-    this._registerDevice(evBox, "binary_sensor.span_panel_drive_car_charger_charging", "SPAN Drive EV Charger", "binary_active", evLedMat);
+    this._registerDevice(evBox, "binary_sensor.span_panel_drive_car_charger_charging", "SPAN Drive EV Charger", "binary_active", evLedMat, "ev_charger");
     g.add(pwBox, pwLed, evBox, evLed);
 
     // 14. Exterior light fixtures
@@ -2133,7 +2154,7 @@ export class HouseScene {
       });
       const pin = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 12), mat);
       pin.position.set(c.pos[0], c.pos[1], c.pos[2]);
-      pin.userData = { type: "camera", entity_id: c.entity_id, label: c.label };
+      pin.userData = { type: "camera", entity_id: c.entity_id, label: c.label, popupKey: c.entity_id };
       this.exteriorGroup.add(pin);
       this.interactiveMeshes.push(pin);
       this.cameraPins.push({ ...c, mesh: pin });

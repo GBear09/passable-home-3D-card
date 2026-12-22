@@ -450,7 +450,7 @@ function buildHouseData() {
 
   const houseData = {
     meta: {
-      address: raw.address || "216 Holbrook Avenue, Swanzey, NH",
+      address: "",
       compassHeading: raw.compassHeading ?? 161,
       unit: "ft",
       centerInches: [CENTER_X_IN, CENTER_Y_IN],
