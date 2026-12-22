@@ -17620,7 +17620,7 @@ var EdgesGeometry = class extends BufferGeometry {
           const vecHash1 = hashes[jNext];
           const v0 = _triangle[vertKeys[j]];
           const v1 = _triangle[vertKeys[jNext]];
-          const hash = `${vecHash0}_${vecHash1}`;
+          const hash3 = `${vecHash0}_${vecHash1}`;
           const reverseHash = `${vecHash1}_${vecHash0}`;
           if (reverseHash in edgeData && edgeData[reverseHash]) {
             if (_normal.dot(edgeData[reverseHash].normal) <= thresholdDot) {
@@ -17628,8 +17628,8 @@ var EdgesGeometry = class extends BufferGeometry {
               vertices.push(v1.x, v1.y, v1.z);
             }
             edgeData[reverseHash] = null;
-          } else if (!(hash in edgeData)) {
-            edgeData[hash] = {
+          } else if (!(hash3 in edgeData)) {
+            edgeData[hash3] = {
               index0: indexArr[j],
               index1: indexArr[jNext],
               normal: _normal.clone()
@@ -18053,8 +18053,8 @@ function intersects(p1, q1, p2, q2) {
 function onSegment(p, q, r) {
   return q.x <= Math.max(p.x, r.x) && q.x >= Math.min(p.x, r.x) && q.y <= Math.max(p.y, r.y) && q.y >= Math.min(p.y, r.y);
 }
-function sign(num) {
-  return num > 0 ? 1 : num < 0 ? -1 : 0;
+function sign(num2) {
+  return num2 > 0 ? 1 : num2 < 0 ? -1 : 0;
 }
 function intersectsPolygon(a, b) {
   let p = a;
@@ -19551,12 +19551,12 @@ var WireframeGeometry = class extends BufferGeometry {
 };
 function isUniqueEdge(start, end, edges) {
   const hash1 = `${start.x},${start.y},${start.z}-${end.x},${end.y},${end.z}`;
-  const hash2 = `${end.x},${end.y},${end.z}-${start.x},${start.y},${start.z}`;
-  if (edges.has(hash1) === true || edges.has(hash2) === true) {
+  const hash22 = `${end.x},${end.y},${end.z}-${start.x},${start.y},${start.z}`;
+  if (edges.has(hash1) === true || edges.has(hash22) === true) {
     return false;
   } else {
     edges.add(hash1);
-    edges.add(hash2);
+    edges.add(hash22);
     return true;
   }
 }
@@ -33215,8 +33215,8 @@ function WebGLLights(extensions) {
     state.ambient[0] = r;
     state.ambient[1] = g;
     state.ambient[2] = b;
-    const hash = state.hash;
-    if (hash.directionalLength !== directionalLength || hash.pointLength !== pointLength || hash.spotLength !== spotLength || hash.rectAreaLength !== rectAreaLength || hash.hemiLength !== hemiLength || hash.numDirectionalShadows !== numDirectionalShadows || hash.numPointShadows !== numPointShadows || hash.numSpotShadows !== numSpotShadows || hash.numSpotMaps !== numSpotMaps || hash.numLightProbes !== numLightProbes) {
+    const hash3 = state.hash;
+    if (hash3.directionalLength !== directionalLength || hash3.pointLength !== pointLength || hash3.spotLength !== spotLength || hash3.rectAreaLength !== rectAreaLength || hash3.hemiLength !== hemiLength || hash3.numDirectionalShadows !== numDirectionalShadows || hash3.numPointShadows !== numPointShadows || hash3.numSpotShadows !== numSpotShadows || hash3.numSpotMaps !== numSpotMaps || hash3.numLightProbes !== numLightProbes) {
       state.directional.length = directionalLength;
       state.spot.length = spotLength;
       state.rectArea.length = rectAreaLength;
@@ -33234,16 +33234,16 @@ function WebGLLights(extensions) {
       state.spotLightMap.length = numSpotMaps;
       state.numSpotLightShadowsWithMaps = numSpotShadowsWithMaps;
       state.numLightProbes = numLightProbes;
-      hash.directionalLength = directionalLength;
-      hash.pointLength = pointLength;
-      hash.spotLength = spotLength;
-      hash.rectAreaLength = rectAreaLength;
-      hash.hemiLength = hemiLength;
-      hash.numDirectionalShadows = numDirectionalShadows;
-      hash.numPointShadows = numPointShadows;
-      hash.numSpotShadows = numSpotShadows;
-      hash.numSpotMaps = numSpotMaps;
-      hash.numLightProbes = numLightProbes;
+      hash3.directionalLength = directionalLength;
+      hash3.pointLength = pointLength;
+      hash3.spotLength = spotLength;
+      hash3.rectAreaLength = rectAreaLength;
+      hash3.hemiLength = hemiLength;
+      hash3.numDirectionalShadows = numDirectionalShadows;
+      hash3.numPointShadows = numPointShadows;
+      hash3.numSpotShadows = numSpotShadows;
+      hash3.numSpotMaps = numSpotMaps;
+      hash3.numLightProbes = numLightProbes;
       state.version = nextVersion++;
     }
   }
@@ -43767,6 +43767,168 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
   return null;
 }
 
+// src/wled-effects.js
+var hash = (n) => {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+var hash2 = (a, b) => hash(a * 7.13 + b * 131.7);
+var RAINBOW = [16719647, 16747008, 16770560, 1695818, 1745919, 8011007, 16723380].map(
+  (c) => new Color(c)
+);
+function classifyEffect(name) {
+  const e = String(name || "").trim().toLowerCase();
+  if (!e || e === "solid" || e === "off" || e === "none") return "solid";
+  if (/twinkle|sparkle|glitter|fairy|dissolve|popcorn|spots|stars|fireworks|pixels|confetti|juggle/.test(e)) return "twinkle";
+  if (/fire|candle|flicker|lightning|noisefire|firenoise/.test(e)) return "fire";
+  if (/^blink|strobe|flash/.test(e)) return "blink";
+  if (/breathe|^fade|pulse|heartbeat|^sine|tri fade/.test(e)) return "breathe";
+  if (/chase|running|theater|scan|sweep|wipe|loading|comet|meteor|railway|ripple|rolling|two dots|lighthouse|bounc|sinelon|larson|android/.test(e)) return "chase";
+  return "flow";
+}
+function toColor(v) {
+  if (v instanceof Color) return v.clone();
+  return new Color(v);
+}
+function normalize2(c) {
+  const m = Math.max(c.r, c.g, c.b);
+  if (m < 1e-3) return new Color(1, 0.82, 0.55);
+  return new Color(c.r / m, c.g / m, c.b / m);
+}
+function defaultSecondary(primary) {
+  const hsl = { h: 0, s: 0, l: 0 };
+  primary.getHSL(hsl);
+  const h = hsl.h * 360;
+  if (hsl.s < 0.25) return new Color(3137626);
+  if (h < 25 || h > 335) return new Color(55626);
+  if (h > 80 && h < 160) return new Color(16716306);
+  const c = new Color();
+  c.setHSL((hsl.h + 0.5) % 1, 1, 0.5);
+  return c;
+}
+function buildPalette(paletteName, primary, secondary, tertiary) {
+  const p = String(paletteName || "").toLowerCase();
+  const base = [primary, secondary];
+  if (tertiary) base.push(tertiary);
+  if (!p || p.includes("colors only") || p.includes("default") || p.startsWith("* color") || p === "color 1&2" || p.includes("primary")) {
+    return base;
+  }
+  if (p.includes("rainbow") || p.includes("party") || p.includes("pride") || p.includes("cloud") || p.includes("random")) return RAINBOW;
+  if (p.includes("holly") || p.includes("c9") || p.includes("christmas")) {
+    return [new Color(16716306), new Color(55626), new Color(16773840)];
+  }
+  if (p.includes("fire") || p.includes("lava") || p.includes("magma") || p.includes("sunset") || p.includes("autumn") || p.includes("yellowout") || p.includes("orangery")) {
+    return [new Color(16718336), new Color(16742912), new Color(16764928)];
+  }
+  if (p.includes("ocean") || p.includes("ice") || p.includes("water") || p.includes("lake") || p.includes("pacifica") || p.includes("breeze")) {
+    return [new Color(675327), new Color(51455), new Color(11071743)];
+  }
+  if (p.includes("forest") || p.includes("grass") || p.includes("jungle") || p.includes("beech")) {
+    return [new Color(756267), new Color(5693514), new Color(13172592)];
+  }
+  return base;
+}
+var num = (states, id, fallback) => {
+  const v = Number(states?.[id]?.state);
+  return Number.isFinite(v) ? v : fallback;
+};
+function resolveWledConfig(states, entityId, primary, brightness, overrides) {
+  const s = states?.[entityId];
+  const attrs = s?.attributes || {};
+  const base = entityId.replace(/^light\./, "");
+  const kind = classifyEffect(attrs.effect);
+  const paletteName = states?.[`select.${base}_color_palette`]?.state;
+  const speedRaw = num(states, `number.${base}_speed`, 128);
+  const intensityRaw = num(states, `number.${base}_intensity`, 128);
+  const p1 = normalize2(toColor(primary));
+  let p2;
+  let p3 = null;
+  const ov = overrides && overrides[entityId];
+  if (Array.isArray(ov) && ov.length) {
+    const cols = ov.map((c) => normalize2(toColor(c)));
+    return finish(cols[0], cols[1] || defaultSecondary(cols[0]), cols[2] || null);
+  }
+  p2 = defaultSecondary(p1);
+  return finish(p1, p2, p3);
+  function finish(a, b, c) {
+    const palette = buildPalette(paletteName, a, b, c);
+    return {
+      kind,
+      effect: attrs.effect || "Solid",
+      paletteName: paletteName || "",
+      palette,
+      speed: 0.4 + 2.2 * Math.min(1, Math.max(0, speedRaw / 255)),
+      intensity: Math.min(1, Math.max(0, intensityRaw / 255)),
+      brightness,
+      animated: kind !== "solid"
+    };
+  }
+}
+function palAt(pal, f) {
+  const n = pal.length;
+  if (n === 1) return pal[0];
+  const x = (f % 1 + 1) % 1 * n;
+  const i0 = Math.floor(x) % n;
+  const i1 = (i0 + 1) % n;
+  const k = x - Math.floor(x);
+  const s = k * k * (3 - 2 * k);
+  return { r: pal[i0].r + (pal[i1].r - pal[i0].r) * s, g: pal[i0].g + (pal[i1].g - pal[i0].g) * s, b: pal[i0].b + (pal[i1].b - pal[i0].b) * s };
+}
+function wledBulbColor(cfg, i, n, t, out) {
+  const pal = cfg.palette;
+  const sp = cfg.speed;
+  switch (cfg.kind) {
+    case "twinkle": {
+      const period = (1.4 + hash(i * 3.1) * 2.6) / sp;
+      const off = hash(i * 9.7) * period * 3;
+      const x = (t + off) / period;
+      const cyc = Math.floor(x);
+      const f = x - cyc;
+      const lit = hash2(i, cyc) < 0.4 + 0.58 * cfg.intensity;
+      const env = lit ? Math.pow(Math.sin(Math.PI * Math.min(1, f)), 1.5) : 0;
+      const ci = Math.floor(hash2(i + 17, cyc) * pal.length) % pal.length;
+      out.copy(pal[ci]).multiplyScalar(0.05 + 0.95 * env);
+      return out;
+    }
+    case "breathe": {
+      const env = 0.12 + 0.88 * (0.5 + 0.5 * Math.sin(t * sp * 1.6));
+      const c = palAt(pal, Math.floor(t * sp * 1.6 / (Math.PI * 2)) / pal.length);
+      out.setRGB(c.r * env, c.g * env, c.b * env);
+      return out;
+    }
+    case "blink": {
+      const phase = Math.floor(t * sp * 1.4);
+      const on = phase % 2 === 0;
+      const c = pal[Math.floor(phase / 2) % pal.length];
+      out.copy(c).multiplyScalar(on ? 1 : 0.04);
+      return out;
+    }
+    case "chase": {
+      const head = t * sp * 7 % n;
+      let d = head - i;
+      if (d < 0) d += n;
+      const tail = 6 + 6 * cfg.intensity;
+      const env = d < tail ? 1 - d / tail : 0;
+      const c = palAt(pal, i / n * 0.75);
+      const k = 0.1 + 0.9 * env;
+      out.setRGB(c.r * k, c.g * k, c.b * k);
+      return out;
+    }
+    case "fire": {
+      const v = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * sp * 9 + i * 12.9898) * Math.sin(t * sp * 5.3 + i * 4.1));
+      const c = palAt(pal, v * 0.5);
+      out.setRGB(c.r * v, c.g * v, c.b * v);
+      return out;
+    }
+    case "flow":
+    default: {
+      const c = palAt(pal, i / n * 1.4 + t * 0.09 * sp);
+      out.setRGB(c.r, c.g, c.b);
+      return out;
+    }
+  }
+}
+
 // src/scene-builder.js
 var COLOR_CREAM_TRIM = 15920353;
 var COLOR_DRYWALL = 15789027;
@@ -43879,6 +44041,12 @@ function parseLightColor(stateObj) {
     return kelvinToRGB(1e6 / attrs.color_temp);
   }
   return kelvinToRGB(2850);
+}
+function vividColor(col) {
+  const hsl = { h: 0, s: 0, l: 0 };
+  col.getHSL(hsl);
+  if (hsl.s < 0.12) return col.clone();
+  return new Color().setHSL(hsl.h, Math.min(1, hsl.s * 1.7 + 0.1), Math.min(hsl.l, 0.5));
 }
 function getLightBrightness(stateObj) {
   if (!stateObj || stateObj.state !== "on") return 0;
@@ -44026,6 +44194,10 @@ var HouseScene = class {
     this.doorIndicators = [];
     this.deviceIndicators = [];
     this.exteriorLights = [];
+    this.wledRuns = [];
+    this.isAnimating = false;
+    this._env = { isNight: false, isDusk: false };
+    this._lastStates = null;
     this.lightFixtures = [];
     this.lightPool = [];
     this.windowGlows = [];
@@ -45697,7 +45869,8 @@ var HouseScene = class {
     this._addExteriorLightFixtures(g, porchX, porchZ, mainMinX, mainMaxX, mainMinZ, mainMaxZ, soffitY);
   }
   _addExteriorLightFixtures(g, porchX, porchZ, mainMinX, mainMaxX, mainMinZ, mainMaxZ, soffitY) {
-    const mkBulb = (x, y, z, r = 0.2, color = 16769184) => {
+    const glowTex = this.textures.lightGlow;
+    const mkBulb = (x, y, z, r = 0.2, color = 16769184, glowScale = 0) => {
       const mat = new MeshStandardMaterial({
         color: 16777215,
         emissive: new Color(color),
@@ -45706,45 +45879,134 @@ var HouseScene = class {
       const m = new Mesh(new SphereGeometry(r, 8, 8), mat);
       m.position.set(x, y, z);
       g.add(m);
-      return { mesh: m, mat };
+      let glowMat = null;
+      if (glowScale > 0) {
+        glowMat = new SpriteMaterial({
+          map: glowTex,
+          color,
+          transparent: true,
+          opacity: 0,
+          blending: AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false
+        });
+        const sprite = new Sprite(glowMat);
+        sprite.scale.set(glowScale, glowScale, 1);
+        sprite.position.set(x, y, z);
+        g.add(sprite);
+      }
+      return { mesh: m, mat, glowMat };
     };
-    const porchBulb = mkBulb(porchX, 6.2, porchZ + 1.9, 0.32, 16766346);
-    this.exteriorLights.push({ entity_id: "light.front_porch", mats: [porchBulb.mat] });
+    const porchBulb = mkBulb(porchX, 6.2, porchZ + 1.9, 0.32, 16766346, 6.5);
+    this.exteriorLights.push({
+      entity_id: "light.front_porch",
+      mats: [porchBulb.mat],
+      glows: [porchBulb.glowMat]
+    });
+    const washTex = (() => {
+      const cw = 64;
+      const ch = 128;
+      const cv = document.createElement("canvas");
+      cv.width = cw;
+      cv.height = ch;
+      const ctx = cv.getContext("2d");
+      const img = ctx.createImageData(cw, ch);
+      for (let y = 0; y < ch; y++) {
+        const t = y / (ch - 1);
+        const half = 0.09 + 0.41 * Math.pow(t, 0.8);
+        const vert = Math.pow(1 - t, 1.45);
+        for (let x = 0; x < cw; x++) {
+          const dx = Math.abs((x + 0.5) / cw - 0.5);
+          const k = Math.max(0, 1 - dx / half);
+          const a = Math.pow(k, 1.6) * vert;
+          const idx = (y * cw + x) * 4;
+          img.data[idx] = 255;
+          img.data[idx + 1] = 255;
+          img.data[idx + 2] = 255;
+          img.data[idx + 3] = Math.round(Math.min(1, a) * 255);
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new CanvasTexture(cv);
+      if ("SRGBColorSpace" in three_module_exports) tex.colorSpace = SRGBColorSpace;
+      return tex;
+    })();
+    const washGeo = new PlaneGeometry(1, 1);
+    const WASH_W = 3.9;
+    const WASH_H = 4.8;
     const addInstancedLightRun = (runs, r, colorHex, entityId) => {
-      const mat = new MeshStandardMaterial({
-        color: 16777215,
-        emissive: new Color(colorHex),
-        emissiveIntensity: 0
-      });
       const positions = [];
       for (const { pts, spacing } of runs) {
+        const normalFor = (a, b) => {
+          const dx = b[0] - a[0];
+          const dz = b[2] - a[2];
+          if (Math.abs(dz) < Math.abs(dx)) return [0, (a[2] + b[2]) / 2 >= 0 ? 1 : -1];
+          return [(a[0] + b[0]) / 2 >= 0 ? 1 : -1, 0];
+        };
+        let lastN = [0, 1];
         for (let i = 0; i < pts.length - 1; i++) {
           const a = pts[i];
           const b = pts[i + 1];
+          lastN = normalFor(a, b);
           const dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-          const count = Math.max(2, Math.round(dist / spacing));
-          for (let k = 0; k < count; k++) {
-            const t = k / count;
-            positions.push([
-              a[0] + (b[0] - a[0]) * t,
-              a[1] + (b[1] - a[1]) * t,
-              a[2] + (b[2] - a[2]) * t
-            ]);
+          const count2 = Math.max(2, Math.round(dist / spacing));
+          for (let k = 0; k < count2; k++) {
+            const t = k / count2;
+            positions.push({
+              p: [
+                a[0] + (b[0] - a[0]) * t,
+                a[1] + (b[1] - a[1]) * t,
+                a[2] + (b[2] - a[2]) * t
+              ],
+              n: lastN
+            });
           }
         }
         const last = pts[pts.length - 1];
-        positions.push([last[0], last[1], last[2]]);
+        positions.push({ p: [last[0], last[1], last[2]], n: lastN });
       }
-      const inst = new InstancedMesh(new SphereGeometry(r, 8, 8), mat, positions.length);
-      const dummy = new Object3D();
-      positions.forEach(([x, y, z], idx) => {
-        dummy.position.set(x, y, z);
-        dummy.updateMatrix();
-        inst.setMatrixAt(idx, dummy.matrix);
+      const count = positions.length;
+      const bulbMat = new MeshBasicMaterial({ color: 16777215, toneMapped: false });
+      const bulbInst = new InstancedMesh(new SphereGeometry(r, 8, 8), bulbMat, count);
+      const washMat = new MeshBasicMaterial({
+        map: washTex,
+        color: 16777215,
+        transparent: true,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false
       });
-      inst.instanceMatrix.needsUpdate = true;
-      g.add(inst);
-      this.exteriorLights.push({ entity_id: entityId, mats: [mat] });
+      const washInst = new InstancedMesh(washGeo, washMat, count);
+      const dummy = new Object3D();
+      const dark = new Color(2763825);
+      positions.forEach(({ p, n }, idx) => {
+        dummy.position.set(p[0], p[1], p[2]);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        bulbInst.setMatrixAt(idx, dummy.matrix);
+        bulbInst.setColorAt(idx, dark);
+        dummy.position.set(p[0] + n[0] * 0.03, p[1] - WASH_H / 2 - 0.1, p[2] + n[1] * 0.03);
+        dummy.rotation.set(0, Math.atan2(n[0], n[1]), 0);
+        dummy.scale.set(WASH_W, WASH_H, 1);
+        dummy.updateMatrix();
+        washInst.setMatrixAt(idx, dummy.matrix);
+        washInst.setColorAt(idx, new Color(0, 0, 0));
+      });
+      bulbInst.instanceMatrix.needsUpdate = true;
+      washInst.instanceMatrix.needsUpdate = true;
+      washInst.visible = false;
+      washInst.renderOrder = 2;
+      g.add(bulbInst, washInst);
+      this.wledRuns.push({
+        entity_id: entityId,
+        count,
+        bulbInst,
+        washInst,
+        cfg: null,
+        on: false,
+        dark
+      });
     };
     addInstancedLightRun(
       [
@@ -45812,15 +46074,19 @@ var HouseScene = class {
       16762496,
       "light.light_string_right_side"
     );
-    const dwBulb = mkBulb(mainMinX - 0.5, 8, mainMaxZ - 1.2, 0.24, 15660799);
-    this.exteriorLights.push({ entity_id: "light.driveway_floodlight", mats: [dwBulb.mat] });
-    const deckMats = [
-      mkBulb(4.5, 2.85, -17.45, 0.2, 16768160).mat,
-      mkBulb(7, 2.85, -17.45, 0.2, 16768160).mat,
-      mkBulb(10.2, 2.85, -17.45, 0.2, 16768160).mat,
-      mkBulb(22.6, 2.85, -17.45, 0.2, 16768160).mat
+    const dwBulb = mkBulb(mainMinX - 0.5, 8, mainMaxZ - 1.2, 0.24, 15660799, 5.5);
+    this.exteriorLights.push({ entity_id: "light.driveway_floodlight", mats: [dwBulb.mat], glows: [dwBulb.glowMat] });
+    const deckBulbs = [
+      mkBulb(4.5, 2.85, -17.45, 0.2, 16768160, 3.2),
+      mkBulb(7, 2.85, -17.45, 0.2, 16768160, 3.2),
+      mkBulb(10.2, 2.85, -17.45, 0.2, 16768160, 3.2),
+      mkBulb(22.6, 2.85, -17.45, 0.2, 16768160, 3.2)
     ];
-    this.exteriorLights.push({ entity_id: "light.back_deck_deck_lights", mats: deckMats });
+    this.exteriorLights.push({
+      entity_id: "light.back_deck_deck_lights",
+      mats: deckBulbs.map((b) => b.mat),
+      glows: deckBulbs.map((b) => b.glowMat)
+    });
     addInstancedLightRun(
       [
         {
@@ -45842,8 +46108,8 @@ var HouseScene = class {
       16764807,
       "light.backyard_switch_string_lights"
     );
-    const byBulb = mkBulb(22.7, 8, -3.5, 0.24, 15660799);
-    this.exteriorLights.push({ entity_id: "light.backyard_floodlight", mats: [byBulb.mat] });
+    const byBulb = mkBulb(22.7, 8, -3.5, 0.24, 15660799, 5.5);
+    this.exteriorLights.push({ entity_id: "light.backyard_floodlight", mats: [byBulb.mat], glows: [byBulb.glowMat] });
     const shMat = new MeshStandardMaterial({
       color: 16777215,
       emissive: new Color(16760427),
@@ -46573,6 +46839,60 @@ var HouseScene = class {
     this._lastHass = hass;
     return this._applyDynamicLighting(hass);
   }
+  /** Entity IDs (lights + WLED helper entities) whose changes should trigger a repaint. */
+  getExtraTrackedEntityIds() {
+    const ids = [];
+    for (const run of this.wledRuns) {
+      const base = run.entity_id.replace(/^light\./, "");
+      ids.push(run.entity_id, `select.${base}_color_palette`, `number.${base}_speed`, `number.${base}_intensity`);
+    }
+    return ids;
+  }
+  _paintWledRun(run, tSec) {
+    const { isNight, isDusk } = this._env;
+    const bulbs = run.bulbInst;
+    const wash = run.washInst;
+    const tmp2 = this._tmpColor || (this._tmpColor = new Color());
+    const tmp22 = this._tmpColor2 || (this._tmpColor2 = new Color());
+    if (!run.on || !run.cfg) {
+      for (let i = 0; i < run.count; i++) bulbs.setColorAt(i, run.dark);
+      bulbs.instanceColor.needsUpdate = true;
+      wash.visible = false;
+      return;
+    }
+    const cfg = run.cfg;
+    const animate = this.options.animateLights !== false;
+    const bulbK = (0.45 + 0.55 * cfg.brightness) * (isNight ? 1 : isDusk ? 0.9 : 0.75);
+    const washK = (isNight ? 0.95 : isDusk ? 0.55 : 0.1) * Math.max(0.35, cfg.brightness);
+    for (let i = 0; i < run.count; i++) {
+      if (cfg.kind === "solid" || !animate) {
+        tmp2.copy(cfg.palette[0]);
+      } else {
+        wledBulbColor(cfg, i, run.count, tSec, tmp2);
+      }
+      tmp22.copy(tmp2).multiplyScalar(bulbK);
+      bulbs.setColorAt(i, tmp22);
+      tmp22.copy(tmp2).multiplyScalar(washK * 0.62);
+      wash.setColorAt(i, tmp22);
+    }
+    bulbs.instanceColor.needsUpdate = true;
+    wash.instanceColor.needsUpdate = true;
+    wash.visible = !this.heatmapMode;
+  }
+  /** Advance WLED-style effects. Returns true if anything animated this tick. */
+  tickAnimations(nowMs) {
+    if (!this.isAnimating) return false;
+    if (this.currentView !== "exterior" && this.currentView !== "back") return false;
+    const t = nowMs / 1e3;
+    let any = false;
+    for (const run of this.wledRuns) {
+      if (run.on && run.cfg?.animated) {
+        this._paintWledRun(run, t);
+        any = true;
+      }
+    }
+    return any;
+  }
   _applyDynamicLighting(hass) {
     if (!hass?.states) return;
     const states = hass.states;
@@ -46678,7 +46998,11 @@ var HouseScene = class {
       const col = on ? parseLightColor(s) : new Color(0);
       if (fx.bulbMat) {
         fx.bulbMat.emissive.copy(col);
-        fx.bulbMat.emissiveIntensity = on ? (isNight ? 2.4 : isDusk ? 1.5 : 0.85) * bright : 0;
+        let k = on ? (isNight ? 2.4 : isDusk ? 1.5 : 0.85) * bright : 0;
+        const cmax = Math.max(col.r, col.g, col.b, 1e-3);
+        const cmin = Math.min(col.r, col.g, col.b);
+        if (on && (cmax - cmin) / cmax > 0.35) k = Math.min(k, 1.1 / cmax);
+        fx.bulbMat.emissiveIntensity = k;
       }
       if (fx.splashMat && fx.splashMesh) {
         fx.splashMat.color.copy(col);
@@ -46709,21 +47033,54 @@ var HouseScene = class {
       const { fx, col, bright } = pick;
       const wy = fx.isExterior ? fx.localPos.y : (this.floorGroups[fx.floorIndex]?.position.y || 0) + fx.localPos.y;
       pl.position.set(fx.localPos.x, wy, fx.localPos.z);
-      pl.color.copy(col);
+      pl.color.copy(fx.isExterior ? vividColor(col) : col);
       pl.distance = fx.radius;
       pl.decay = 1.65;
-      pl.intensity = poolMult * bright * fx.scale;
+      {
+        const cmx = Math.max(col.r, col.g, col.b, 1e-3);
+        const tinted = (cmx - Math.min(col.r, col.g, col.b)) / cmx > 0.25;
+        pl.intensity = poolMult * bright * fx.scale * (fx.isExterior && tinted ? 0.28 : 1);
+      }
     }
     for (const ext of this.exteriorLights) {
       const s = states[ext.entity_id];
       const on = s && s.state === "on";
-      const col = on ? parseLightColor(s) : new Color(0);
+      const col = on ? vividColor(parseLightColor(s)) : new Color(0);
       const bright = on ? getLightBrightness(s) : 0;
+      const mx = Math.max(col.r, col.g, col.b, 1e-3);
+      const nrm = new Color(col.r / mx, col.g / mx, col.b / mx);
       for (const mat of ext.mats) {
-        mat.emissive.copy(col);
-        mat.emissiveIntensity = on ? (isNight ? 2.6 : 1.2) * bright : 0;
+        mat.emissive.copy(on ? nrm : col);
+        mat.color.setRGB(0.12 + nrm.r * 0.28, 0.12 + nrm.g * 0.28, 0.12 + nrm.b * 0.28);
+        if (!on) mat.color.setHex(16777215);
+        mat.emissiveIntensity = on ? (isNight ? 1 : 0.8) * Math.max(0.35, bright) : 0;
+      }
+      if (ext.glows) {
+        for (const gm of ext.glows) {
+          if (!gm) continue;
+          gm.color.copy(on ? nrm : col);
+          const tintedGlow = (mx - Math.min(col.r, col.g, col.b)) / mx > 0.25;
+          gm.opacity = on ? (isNight ? 0.85 : isDusk ? 0.5 : 0.12) * Math.max(0.4, bright) * (tintedGlow ? 0.4 : 1) : 0;
+        }
       }
     }
+    this._env = { isNight, isDusk };
+    this._lastStates = states;
+    let anyAnimated = false;
+    for (const run of this.wledRuns) {
+      const s = states[run.entity_id];
+      run.on = Boolean(s && s.state === "on");
+      if (run.on) {
+        const primary = parseLightColor(s);
+        const bright = getLightBrightness(s);
+        run.cfg = resolveWledConfig(states, run.entity_id, primary, bright, this.options.stringColors);
+        if (run.cfg.animated && this.options.animateLights !== false) anyAnimated = true;
+      } else {
+        run.cfg = null;
+      }
+      this._paintWledRun(run, performance.now() / 1e3);
+    }
+    this.isAnimating = anyAnimated;
     for (const wg of this.windowGlows) {
       const rg = roomGlowMap.get(wg.area_id);
       if (rg && rg.anyOn && (isNight || isDusk)) {
@@ -46843,7 +47200,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.4.3";
+var CARD_VERSION = "1.5.0";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -46975,6 +47332,8 @@ var PassableHome3DCard = class extends LitElement {
       quality,
       render_scale: renderScale,
       bottom_offset: bottomOffset,
+      animate_lights: config.animate_lights !== false,
+      string_light_colors: config.string_light_colors || null,
       show_labels: config.show_labels !== false,
       show_heatmap: Boolean(config.show_heatmap),
       lighting_mode: config.lighting_mode || "auto",
@@ -47084,6 +47443,7 @@ var PassableHome3DCard = class extends LitElement {
       (house.acFans || []).forEach((x) => x.entity_id && ids.add(x.entity_id));
       (house.deviceIndicators || []).forEach((x) => x.entity_id && ids.add(x.entity_id));
       (house.lightFixtures || []).forEach((x) => x.entity_id && ids.add(x.entity_id));
+      (house.getExtraTrackedEntityIds?.() || []).forEach((id) => ids.add(id));
     }
     return Array.from(ids);
   }
@@ -47103,6 +47463,7 @@ var PassableHome3DCard = class extends LitElement {
         if (Array.isArray(a.rgb_color)) sig += `r${a.rgb_color[0]},${a.rgb_color[1]},${a.rgb_color[2]}`;
         if (Array.isArray(a.hs_color)) sig += `h${a.hs_color[0]},${a.hs_color[1]}`;
         if (a.hvac_action !== void 0) sig += `a${a.hvac_action}`;
+        if (a.effect !== void 0) sig += `f${a.effect}`;
         if (id === "sun.sun" && a.elevation !== void 0) sig += `e${a.elevation}`;
       }
     }
@@ -47159,7 +47520,9 @@ var PassableHome3DCard = class extends LitElement {
       const house = new HouseScene(house_data_default, interior_overrides_default, {
         defaultView: this._activeView,
         lightingMode: this._lightingMode,
-        quality: this._config.quality
+        quality: this._config.quality,
+        animateLights: this._config.animate_lights,
+        stringColors: this._config.string_light_colors
       });
       scene.add(house.root);
       this._scene = scene;
@@ -47285,8 +47648,24 @@ var PassableHome3DCard = class extends LitElement {
     }
     const dampingChanged = this._controls.update();
     if (dampingChanged) keepGoing = true;
-    this._renderer.render(this._scene, this._camera);
-    this._updateProjectedLabels();
+    let skipDraw = false;
+    if (this._house && this._house.isAnimating) {
+      const exteriorView = this._activeView === "exterior" || this._activeView === "back";
+      if (exteriorView) {
+        keepGoing = true;
+        const interval = this._config.quality === "low" ? 125 : 50;
+        if (now2 - (this._lastAnimT || 0) >= interval) {
+          this._lastAnimT = now2;
+          this._house.tickAnimations(performance.now());
+        } else if (!this._needsRender && !dampingChanged && !this._camAnim) {
+          skipDraw = true;
+        }
+      }
+    }
+    if (!skipDraw) {
+      this._renderer.render(this._scene, this._camera);
+      this._updateProjectedLabels();
+    }
     this._isRenderingFrame = false;
     if ((keepGoing || this._needsRender) && this._rafId == null) {
       this._rafId = requestAnimationFrame((t) => this._renderFrame(t));

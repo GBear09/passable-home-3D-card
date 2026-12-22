@@ -134,9 +134,11 @@
         "light.basement_storage_room_lights": { state: "off", attributes: { friendly_name: "Storage Lights", supported_color_modes: ["onoff"] } },
 
         // Exterior lights
-        "light.front_porch": { state: "on", attributes: { friendly_name: "Front Porch", brightness: 230 } },
-        "light.light_string_left_side": { state: "on", attributes: { friendly_name: "Left Eave Lights", rgb_color: [110, 220, 255], brightness: 210 } },
-        "light.light_string_right_side": { state: "on", attributes: { friendly_name: "Right Eave Lights", rgb_color: [255, 190, 120], brightness: 210 } },
+        "light.front_porch": { state: "on", attributes: { friendly_name: "Front Porch", brightness: 255, rgb_color: [139, 255, 179] } },
+        "light.light_string_left_side": { state: "on", attributes: { friendly_name: "Left Eave Lights", rgb_color: [255, 0, 0], brightness: 140, effect: "Twinklefox" } },
+"select.light_string_left_side_color_palette": { state: "* Colors Only", attributes: {} },
+        "light.light_string_right_side": { state: "on", attributes: { friendly_name: "Right Eave Lights", rgb_color: [255, 0, 0], brightness: 140, effect: "Twinklefox" } },
+"select.light_string_right_side_color_palette": { state: "* Colors Only", attributes: {} },
         "light.driveway_floodlight": { state: "off", attributes: { friendly_name: "Driveway Floodlight" } },
         "light.back_deck_deck_lights": { state: "on", attributes: { friendly_name: "Back Deck Lights", brightness: 200 } },
         "light.backyard_switch_string_lights": { state: "off", attributes: { friendly_name: "Backyard String Lights" } },

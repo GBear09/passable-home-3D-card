@@ -1,6 +1,6 @@
 /**
  * Passable Home 3D Card
- * Version: 1.4.3
+ * Version: 1.5.0
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
@@ -13,7 +13,7 @@ import houseData from "./house-data.json";
 import interiorOverrides from "./interior-overrides.json";
 import { HouseScene } from "./scene-builder.js";
 
-const CARD_VERSION = "1.4.3";
+const CARD_VERSION = "1.5.0";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -172,6 +172,8 @@ class PassableHome3DCard extends LitElement {
       quality,
       render_scale: renderScale,
       bottom_offset: bottomOffset,
+      animate_lights: config.animate_lights !== false,
+      string_light_colors: config.string_light_colors || null,
       show_labels: config.show_labels !== false,
       show_heatmap: Boolean(config.show_heatmap),
       lighting_mode: config.lighting_mode || "auto",
@@ -291,6 +293,7 @@ class PassableHome3DCard extends LitElement {
       (house.acFans || []).forEach((x) => x.entity_id && ids.add(x.entity_id));
       (house.deviceIndicators || []).forEach((x) => x.entity_id && ids.add(x.entity_id));
       (house.lightFixtures || []).forEach((x) => x.entity_id && ids.add(x.entity_id));
+      (house.getExtraTrackedEntityIds?.() || []).forEach((id) => ids.add(id));
     }
     return Array.from(ids);
   }
@@ -311,6 +314,7 @@ class PassableHome3DCard extends LitElement {
         if (Array.isArray(a.rgb_color)) sig += `r${a.rgb_color[0]},${a.rgb_color[1]},${a.rgb_color[2]}`;
         if (Array.isArray(a.hs_color)) sig += `h${a.hs_color[0]},${a.hs_color[1]}`;
         if (a.hvac_action !== undefined) sig += `a${a.hvac_action}`;
+        if (a.effect !== undefined) sig += `f${a.effect}`;
         if (id === "sun.sun" && a.elevation !== undefined) sig += `e${a.elevation}`;
       }
     }
@@ -377,6 +381,8 @@ class PassableHome3DCard extends LitElement {
         defaultView: this._activeView,
         lightingMode: this._lightingMode,
         quality: this._config.quality,
+        animateLights: this._config.animate_lights,
+        stringColors: this._config.string_light_colors,
       });
       scene.add(house.root);
 
@@ -520,8 +526,26 @@ class PassableHome3DCard extends LitElement {
     const dampingChanged = this._controls.update();
     if (dampingChanged) keepGoing = true;
 
-    this._renderer.render(this._scene, this._camera);
-    this._updateProjectedLabels();
+    // WLED / Lumary string-light effects (twinkle, chase, etc.) tick at a capped frame rate
+    let skipDraw = false;
+    if (this._house && this._house.isAnimating) {
+      const exteriorView = this._activeView === "exterior" || this._activeView === "back";
+      if (exteriorView) {
+        keepGoing = true;
+        const interval = this._config.quality === "low" ? 125 : 50;
+        if (now - (this._lastAnimT || 0) >= interval) {
+          this._lastAnimT = now;
+          this._house.tickAnimations(performance.now());
+        } else if (!this._needsRender && !dampingChanged && !this._camAnim) {
+          skipDraw = true;
+        }
+      }
+    }
+
+    if (!skipDraw) {
+      this._renderer.render(this._scene, this._camera);
+      this._updateProjectedLabels();
+    }
 
     this._isRenderingFrame = false;
 

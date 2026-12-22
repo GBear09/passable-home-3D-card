@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { createTextureLibrary } from "./textures.js";
 import { createFurniturePalette, buildRoomFurniture } from "./furniture-builder.js";
+import { resolveWledConfig, wledBulbColor } from "./wled-effects.js";
 
 const COLOR_CREAM_TRIM = 0xf2ece1;
 const COLOR_DRYWALL = 0xf0ebe3;
@@ -122,6 +123,14 @@ function parseLightColor(stateObj) {
     return kelvinToRGB(1000000 / attrs.color_temp);
   }
   return kelvinToRGB(2850);
+}
+
+// Push pale/pastel light colors toward a vivid hue so tinted lights read as colored (not white) on screen
+function vividColor(col) {
+  const hsl = { h: 0, s: 0, l: 0 };
+  col.getHSL(hsl);
+  if (hsl.s < 0.12) return col.clone();
+  return new THREE.Color().setHSL(hsl.h, Math.min(1, hsl.s * 1.7 + 0.1), Math.min(hsl.l, 0.5));
 }
 
 function getLightBrightness(stateObj) {
@@ -300,6 +309,10 @@ export class HouseScene {
     this.doorIndicators = [];
     this.deviceIndicators = [];
     this.exteriorLights = [];
+    this.wledRuns = [];
+    this.isAnimating = false;
+    this._env = { isNight: false, isDusk: false };
+    this._lastStates = null;
     this.lightFixtures = [];
     this.lightPool = [];
     this.windowGlows = [];
@@ -2222,7 +2235,8 @@ export class HouseScene {
   }
 
   _addExteriorLightFixtures(g, porchX, porchZ, mainMinX, mainMaxX, mainMinZ, mainMaxZ, soffitY) {
-    const mkBulb = (x, y, z, r = 0.2, color = 0xffe0a0) => {
+    const glowTex = this.textures.lightGlow;
+    const mkBulb = (x, y, z, r = 0.2, color = 0xffe0a0, glowScale = 0) => {
       const mat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
         emissive: new THREE.Color(color),
@@ -2231,48 +2245,142 @@ export class HouseScene {
       const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 8), mat);
       m.position.set(x, y, z);
       g.add(m);
-      return { mesh: m, mat };
+      let glowMat = null;
+      if (glowScale > 0) {
+        glowMat = new THREE.SpriteMaterial({
+          map: glowTex,
+          color: color,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        });
+        const sprite = new THREE.Sprite(glowMat);
+        sprite.scale.set(glowScale, glowScale, 1);
+        sprite.position.set(x, y, z);
+        g.add(sprite);
+      }
+      return { mesh: m, mat, glowMat };
     };
 
-    const porchBulb = mkBulb(porchX, 6.2, porchZ + 1.9, 0.32, 0xffd58a);
-    this.exteriorLights.push({ entity_id: "light.front_porch", mats: [porchBulb.mat] });
+    const porchBulb = mkBulb(porchX, 6.2, porchZ + 1.9, 0.32, 0xffd58a, 6.5);
+    this.exteriorLights.push({
+      entity_id: "light.front_porch",
+      mats: [porchBulb.mat],
+      glows: [porchBulb.glowMat],
+    });
 
-    // Distribute LED puck lights evenly along 3D polyline runs using InstancedMesh (low draw calls!)
+    // Soft cone-shaped wall wash texture (narrow + bright at the puck, widening & fading downward)
+    const washTex = (() => {
+      const cw = 64;
+      const ch = 128;
+      const cv = document.createElement("canvas");
+      cv.width = cw;
+      cv.height = ch;
+      const ctx = cv.getContext("2d");
+      const img = ctx.createImageData(cw, ch);
+      for (let y = 0; y < ch; y++) {
+        const t = y / (ch - 1);
+        const half = 0.09 + 0.41 * Math.pow(t, 0.8);
+        const vert = Math.pow(1 - t, 1.45);
+        for (let x = 0; x < cw; x++) {
+          const dx = Math.abs((x + 0.5) / cw - 0.5);
+          const k = Math.max(0, 1 - dx / half);
+          const a = Math.pow(k, 1.6) * vert;
+          const idx = (y * cw + x) * 4;
+          img.data[idx] = 255;
+          img.data[idx + 1] = 255;
+          img.data[idx + 2] = 255;
+          img.data[idx + 3] = Math.round(Math.min(1, a) * 255);
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(cv);
+      if ("SRGBColorSpace" in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    })();
+    const washGeo = new THREE.PlaneGeometry(1, 1);
+    const WASH_W = 3.9;
+    const WASH_H = 4.8;
+
+    // Distribute LED puck lights along 3D polyline runs. Each puck gets its own animated color (instanced)
+    // plus an additive cone-shaped wall wash so the eave strings light the brick like real Lumary pucks.
     const addInstancedLightRun = (runs, r, colorHex, entityId) => {
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: new THREE.Color(colorHex),
-        emissiveIntensity: 0,
-      });
       const positions = [];
       for (const { pts, spacing } of runs) {
+        const normalFor = (a, b) => {
+          const dx = b[0] - a[0];
+          const dz = b[2] - a[2];
+          if (Math.abs(dz) < Math.abs(dx)) return [0, (a[2] + b[2]) / 2 >= 0 ? 1 : -1];
+          return [(a[0] + b[0]) / 2 >= 0 ? 1 : -1, 0];
+        };
+        let lastN = [0, 1];
         for (let i = 0; i < pts.length - 1; i++) {
           const a = pts[i];
           const b = pts[i + 1];
+          lastN = normalFor(a, b);
           const dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
           const count = Math.max(2, Math.round(dist / spacing));
           for (let k = 0; k < count; k++) {
             const t = k / count;
-            positions.push([
-              a[0] + (b[0] - a[0]) * t,
-              a[1] + (b[1] - a[1]) * t,
-              a[2] + (b[2] - a[2]) * t,
-            ]);
+            positions.push({
+              p: [
+                a[0] + (b[0] - a[0]) * t,
+                a[1] + (b[1] - a[1]) * t,
+                a[2] + (b[2] - a[2]) * t,
+              ],
+              n: lastN,
+            });
           }
         }
         const last = pts[pts.length - 1];
-        positions.push([last[0], last[1], last[2]]);
+        positions.push({ p: [last[0], last[1], last[2]], n: lastN });
       }
-      const inst = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 8, 8), mat, positions.length);
-      const dummy = new THREE.Object3D();
-      positions.forEach(([x, y, z], idx) => {
-        dummy.position.set(x, y, z);
-        dummy.updateMatrix();
-        inst.setMatrixAt(idx, dummy.matrix);
+
+      const count = positions.length;
+      const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+      const bulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 8, 8), bulbMat, count);
+      const washMat = new THREE.MeshBasicMaterial({
+        map: washTex,
+        color: 0xffffff,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
       });
-      inst.instanceMatrix.needsUpdate = true;
-      g.add(inst);
-      this.exteriorLights.push({ entity_id: entityId, mats: [mat] });
+      const washInst = new THREE.InstancedMesh(washGeo, washMat, count);
+      const dummy = new THREE.Object3D();
+      const dark = new THREE.Color(0x2a2c31);
+      positions.forEach(({ p, n }, idx) => {
+        dummy.position.set(p[0], p[1], p[2]);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        bulbInst.setMatrixAt(idx, dummy.matrix);
+        bulbInst.setColorAt(idx, dark);
+
+        dummy.position.set(p[0] + n[0] * 0.03, p[1] - WASH_H / 2 - 0.1, p[2] + n[1] * 0.03);
+        dummy.rotation.set(0, Math.atan2(n[0], n[1]), 0);
+        dummy.scale.set(WASH_W, WASH_H, 1);
+        dummy.updateMatrix();
+        washInst.setMatrixAt(idx, dummy.matrix);
+        washInst.setColorAt(idx, new THREE.Color(0, 0, 0));
+      });
+      bulbInst.instanceMatrix.needsUpdate = true;
+      washInst.instanceMatrix.needsUpdate = true;
+      washInst.visible = false;
+      washInst.renderOrder = 2;
+      g.add(bulbInst, washInst);
+      this.wledRuns.push({
+        entity_id: entityId,
+        count,
+        bulbInst,
+        washInst,
+        cfg: null,
+        on: false,
+        dark,
+      });
     };
 
     // Exact permanent outdoor light run — LEFT side (aligned flush to unified roof fascia at x = -21.05!)
@@ -2345,17 +2453,21 @@ export class HouseScene {
       "light.light_string_right_side"
     );
 
-    const dwBulb = mkBulb(mainMinX - 0.5, 8.0, mainMaxZ - 1.2, 0.24, 0xeef6ff);
-    this.exteriorLights.push({ entity_id: "light.driveway_floodlight", mats: [dwBulb.mat] });
+    const dwBulb = mkBulb(mainMinX - 0.5, 8.0, mainMaxZ - 1.2, 0.24, 0xeef6ff, 5.5);
+    this.exteriorLights.push({ entity_id: "light.driveway_floodlight", mats: [dwBulb.mat], glows: [dwBulb.glowMat] });
 
     // 4 post-cap globe lights mounted directly on top of the white deck railing corners
-    const deckMats = [
-      mkBulb(4.5, 2.85, -17.45, 0.2, 0xffdca0).mat,
-      mkBulb(7.0, 2.85, -17.45, 0.2, 0xffdca0).mat,
-      mkBulb(10.2, 2.85, -17.45, 0.2, 0xffdca0).mat,
-      mkBulb(22.6, 2.85, -17.45, 0.2, 0xffdca0).mat,
+    const deckBulbs = [
+      mkBulb(4.5, 2.85, -17.45, 0.2, 0xffdca0, 3.2),
+      mkBulb(7.0, 2.85, -17.45, 0.2, 0xffdca0, 3.2),
+      mkBulb(10.2, 2.85, -17.45, 0.2, 0xffdca0, 3.2),
+      mkBulb(22.6, 2.85, -17.45, 0.2, 0xffdca0, 3.2),
     ];
-    this.exteriorLights.push({ entity_id: "light.back_deck_deck_lights", mats: deckMats });
+    this.exteriorLights.push({
+      entity_id: "light.back_deck_deck_lights",
+      mats: deckBulbs.map((b) => b.mat),
+      glows: deckBulbs.map((b) => b.glowMat),
+    });
 
     // Backyard string lights anchored cleanly under back 1st-floor soffit & Playroom back cornice (zero floating!)
     addInstancedLightRun(
@@ -2380,8 +2492,8 @@ export class HouseScene {
       "light.backyard_switch_string_lights"
     );
 
-    const byBulb = mkBulb(22.7, 8.0, -3.5, 0.24, 0xeef6ff);
-    this.exteriorLights.push({ entity_id: "light.backyard_floodlight", mats: [byBulb.mat] });
+    const byBulb = mkBulb(22.7, 8.0, -3.5, 0.24, 0xeef6ff, 5.5);
+    this.exteriorLights.push({ entity_id: "light.backyard_floodlight", mats: [byBulb.mat], glows: [byBulb.glowMat] });
 
     const shMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -3208,6 +3320,63 @@ export class HouseScene {
     return this._applyDynamicLighting(hass);
   }
 
+  /** Entity IDs (lights + WLED helper entities) whose changes should trigger a repaint. */
+  getExtraTrackedEntityIds() {
+    const ids = [];
+    for (const run of this.wledRuns) {
+      const base = run.entity_id.replace(/^light\./, "");
+      ids.push(run.entity_id, `select.${base}_color_palette`, `number.${base}_speed`, `number.${base}_intensity`);
+    }
+    return ids;
+  }
+
+  _paintWledRun(run, tSec) {
+    const { isNight, isDusk } = this._env;
+    const bulbs = run.bulbInst;
+    const wash = run.washInst;
+    const tmp = this._tmpColor || (this._tmpColor = new THREE.Color());
+    const tmp2 = this._tmpColor2 || (this._tmpColor2 = new THREE.Color());
+    if (!run.on || !run.cfg) {
+      for (let i = 0; i < run.count; i++) bulbs.setColorAt(i, run.dark);
+      bulbs.instanceColor.needsUpdate = true;
+      wash.visible = false;
+      return;
+    }
+    const cfg = run.cfg;
+    const animate = this.options.animateLights !== false;
+    const bulbK = (0.45 + 0.55 * cfg.brightness) * (isNight ? 1 : isDusk ? 0.9 : 0.75);
+    const washK = (isNight ? 0.95 : isDusk ? 0.55 : 0.1) * Math.max(0.35, cfg.brightness);
+    for (let i = 0; i < run.count; i++) {
+      if (cfg.kind === "solid" || !animate) {
+        tmp.copy(cfg.palette[0]);
+      } else {
+        wledBulbColor(cfg, i, run.count, tSec, tmp);
+      }
+      tmp2.copy(tmp).multiplyScalar(bulbK);
+      bulbs.setColorAt(i, tmp2);
+      tmp2.copy(tmp).multiplyScalar(washK * 0.62);
+      wash.setColorAt(i, tmp2);
+    }
+    bulbs.instanceColor.needsUpdate = true;
+    wash.instanceColor.needsUpdate = true;
+    wash.visible = !this.heatmapMode;
+  }
+
+  /** Advance WLED-style effects. Returns true if anything animated this tick. */
+  tickAnimations(nowMs) {
+    if (!this.isAnimating) return false;
+    if (this.currentView !== "exterior" && this.currentView !== "back") return false;
+    const t = nowMs / 1000;
+    let any = false;
+    for (const run of this.wledRuns) {
+      if (run.on && run.cfg?.animated) {
+        this._paintWledRun(run, t);
+        any = true;
+      }
+    }
+    return any;
+  }
+
   _applyDynamicLighting(hass) {
     if (!hass?.states) return;
     const states = hass.states;
@@ -3321,7 +3490,11 @@ export class HouseScene {
 
       if (fx.bulbMat) {
         fx.bulbMat.emissive.copy(col);
-        fx.bulbMat.emissiveIntensity = on ? (isNight ? 2.4 : isDusk ? 1.5 : 0.85) * bright : 0;
+        let k = on ? (isNight ? 2.4 : isDusk ? 1.5 : 0.85) * bright : 0;
+        const cmax = Math.max(col.r, col.g, col.b, 0.001);
+        const cmin = Math.min(col.r, col.g, col.b);
+        if (on && (cmax - cmin) / cmax > 0.35) k = Math.min(k, 1.1 / cmax);
+        fx.bulbMat.emissiveIntensity = k;
       }
 
       if (fx.splashMat && fx.splashMesh) {
@@ -3357,23 +3530,58 @@ export class HouseScene {
         ? fx.localPos.y
         : (this.floorGroups[fx.floorIndex]?.position.y || 0) + fx.localPos.y;
       pl.position.set(fx.localPos.x, wy, fx.localPos.z);
-      pl.color.copy(col);
+      pl.color.copy(fx.isExterior ? vividColor(col) : col);
       pl.distance = fx.radius;
       pl.decay = 1.65;
-      pl.intensity = poolMult * bright * fx.scale;
+      {
+        const cmx = Math.max(col.r, col.g, col.b, 0.001);
+        const tinted = (cmx - Math.min(col.r, col.g, col.b)) / cmx > 0.25;
+        pl.intensity = poolMult * bright * fx.scale * (fx.isExterior && tinted ? 0.28 : 1);
+      }
     }
 
-    // 3. Exterior bulbs (eave strings, deck globes, shower lights, floods)
+    // 3. Exterior bulbs (deck globes, shower lights, floods, porch) — keep saturated colors from blowing out to white
     for (const ext of this.exteriorLights) {
       const s = states[ext.entity_id];
       const on = s && s.state === "on";
-      const col = on ? parseLightColor(s) : new THREE.Color(0x000000);
+      const col = on ? vividColor(parseLightColor(s)) : new THREE.Color(0x000000);
       const bright = on ? getLightBrightness(s) : 0;
+      const mx = Math.max(col.r, col.g, col.b, 0.001);
+      const nrm = new THREE.Color(col.r / mx, col.g / mx, col.b / mx);
       for (const mat of ext.mats) {
-        mat.emissive.copy(col);
-        mat.emissiveIntensity = on ? (isNight ? 2.6 : 1.2) * bright : 0;
+        mat.emissive.copy(on ? nrm : col);
+        mat.color.setRGB(0.12 + nrm.r * 0.28, 0.12 + nrm.g * 0.28, 0.12 + nrm.b * 0.28);
+        if (!on) mat.color.setHex(0xffffff);
+        mat.emissiveIntensity = on ? (isNight ? 1.0 : 0.8) * Math.max(0.35, bright) : 0;
+      }
+      if (ext.glows) {
+        for (const gm of ext.glows) {
+          if (!gm) continue;
+          gm.color.copy(on ? nrm : col);
+          const tintedGlow = (mx - Math.min(col.r, col.g, col.b)) / mx > 0.25;
+          gm.opacity = on ? (isNight ? 0.85 : isDusk ? 0.5 : 0.12) * Math.max(0.4, bright) * (tintedGlow ? 0.4 : 1) : 0;
+        }
       }
     }
+
+    // 3b. Permanent WLED / Lumary eave puck strings: per-puck animated colors + cone wall wash
+    this._env = { isNight, isDusk };
+    this._lastStates = states;
+    let anyAnimated = false;
+    for (const run of this.wledRuns) {
+      const s = states[run.entity_id];
+      run.on = Boolean(s && s.state === "on");
+      if (run.on) {
+        const primary = parseLightColor(s);
+        const bright = getLightBrightness(s);
+        run.cfg = resolveWledConfig(states, run.entity_id, primary, bright, this.options.stringColors);
+        if (run.cfg.animated && this.options.animateLights !== false) anyAnimated = true;
+      } else {
+        run.cfg = null;
+      }
+      this._paintWledRun(run, performance.now() / 1000);
+    }
+    this.isAnimating = anyAnimated;
 
     // 4. Exterior window warm night glow matching each room's live lighting color/brightness
     for (const wg of this.windowGlows) {
