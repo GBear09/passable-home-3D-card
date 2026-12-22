@@ -1,6 +1,6 @@
 {
   "name": "passable-home-3d-card",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "type": "module",
   "description": "Passable Home 3D Card - Interactive Material 3 Expressive Three.js 3D home model card for Home Assistant built from CubiCasa floor plan data.",
   "main": "passable-home-3d-card.js",

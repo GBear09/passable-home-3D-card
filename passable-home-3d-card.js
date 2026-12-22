@@ -46843,7 +46843,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.4.1";
+var CARD_VERSION = "1.4.2";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -46898,6 +46898,7 @@ var PassableHome3DCard = class extends LitElement {
       height: 540,
       quality: "auto",
       render_scale: 1,
+      bottom_offset: 0,
       show_labels: true,
       show_heatmap: false,
       lighting_mode: "auto",
@@ -46960,12 +46961,15 @@ var PassableHome3DCard = class extends LitElement {
     const quality = config.quality || "auto";
     const rawScale = Number(config.render_scale);
     const renderScale = Number.isFinite(rawScale) ? Math.max(0.4, Math.min(1, rawScale)) : quality === "low" ? 0.68 : 1;
+    const rawBottomOffset = Number(config.bottom_offset);
+    const bottomOffset = Number.isFinite(rawBottomOffset) ? Math.max(0, rawBottomOffset) : 0;
     this._config = {
       title: config.title || "",
       default_view: config.default_view || "exterior",
       height,
       quality,
       render_scale: renderScale,
+      bottom_offset: bottomOffset,
       show_labels: config.show_labels !== false,
       show_heatmap: Boolean(config.show_heatmap),
       lighting_mode: config.lighting_mode || "auto",
@@ -47466,7 +47470,7 @@ var PassableHome3DCard = class extends LitElement {
   render() {
     const summary = this._computeSummary();
     const lightIcon = this._lightingMode === "day" ? "mdi:weather-sunny" : this._lightingMode === "night" ? "mdi:weather-night" : "mdi:theme-light-dark";
-    const viewportStyle = this._config.height === "fill" || this._config.height === "auto" ? "height: calc(100dvh - 16px); min-height: 420px;" : `height: ${this._config.height}px;`;
+    const viewportStyle = this._config.height === "fill" || this._config.height === "auto" ? `--home3d-bottom-offset: ${this._config.bottom_offset}px; height: var(--home3d-avail-height); min-height: 360px;` : `--home3d-bottom-offset: ${this._config.bottom_offset}px; height: ${this._config.height}px;`;
     return html`
       <ha-card class="home3d-card">
         <div
@@ -47810,6 +47814,9 @@ var PassableHome3DCard = class extends LitElement {
         position: relative;
         width: 100%;
         min-height: 320px;
+        --home3d-avail-height: calc(
+          100dvh - var(--header-height, 56px) - var(--passable-navbar-bottom-offset, 0px) - var(--home3d-bottom-offset, 0px) - 16px
+        );
         background: linear-gradient(
           180deg,
           var(--home3d-bg-top) 0%,
@@ -48018,6 +48025,9 @@ var PassableHome3DCard = class extends LitElement {
         display: flex;
         align-items: center;
         gap: 4px;
+        max-width: 100%;
+        overflow-x: auto;
+        scrollbar-width: none;
         padding: 5px;
         border-radius: 999px;
         background: color-mix(
@@ -48028,12 +48038,18 @@ var PassableHome3DCard = class extends LitElement {
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
       }
 
+      .floor-bar::-webkit-scrollbar {
+        display: none;
+      }
+
       .floor-pill {
         border: none;
         background: transparent;
         color: var(--md-sys-color-on-surface-variant, inherit);
         display: inline-flex;
         align-items: center;
+        flex-shrink: 0;
+        white-space: nowrap;
         gap: 5px;
         padding: 7px 12px;
         border-radius: 999px;
@@ -48063,6 +48079,30 @@ var PassableHome3DCard = class extends LitElement {
         }
         .floor-pill {
           padding: 7px 9px;
+        }
+      }
+
+      @container (max-width: 480px) {
+        .hud-bottom {
+          bottom: 10px;
+          left: 8px;
+          right: 8px;
+        }
+        .floor-bar {
+          gap: 2px;
+          padding: 4px;
+        }
+        .floor-pill {
+          padding: 6px 8px;
+          gap: 3px;
+          font-size: 11px;
+          --mdc-icon-size: 15px;
+        }
+      }
+
+      @media (max-width: 768px) {
+        .viewport {
+          max-height: var(--home3d-avail-height);
         }
       }
 
