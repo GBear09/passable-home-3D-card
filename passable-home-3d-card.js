@@ -45944,6 +45944,9 @@ var HouseScene = class {
       if (x > -14 && x < 22.6 && z > -12 && z < 4.5) {
         y = -8.5;
       }
+      if (z >= 28.8) {
+        y = -1.52;
+      }
       pos.setY(i, y);
     }
     groundGeo.computeVertexNormals();
@@ -45964,8 +45967,8 @@ var HouseScene = class {
       color: 12762806,
       roughness: 0.88
     });
-    const driveway = new Mesh(new BoxGeometry(15.5, 0.2, 41.5), dwMat);
-    driveway.position.set(-23.2, -1.18, 8.75);
+    const driveway = new Mesh(new BoxGeometry(15.5, 0.2, 36.4), dwMat);
+    driveway.position.set(-23.2, -1.18, 6.2);
     driveway.receiveShadow = true;
     g.add(driveway);
     const shedX = -26.8;
@@ -46030,10 +46033,27 @@ var HouseScene = class {
       post.castShadow = !isLow;
       g.add(post);
     }
-    const sidewalk = new Mesh(new BoxGeometry(88, 0.22, 4.2), this.mats.concrete);
-    sidewalk.position.set(0, -1.16, 26.5);
+    const sidewalk = new Mesh(new BoxGeometry(148, 0.24, 4.2), this.mats.concrete);
+    sidewalk.position.set(8, -1.15, 26.5);
     sidewalk.receiveShadow = true;
     g.add(sidewalk);
+    const curb = new Mesh(new BoxGeometry(148, 0.42, 0.45), this.mats.concrete);
+    curb.position.set(8, -1.2, 28.8);
+    curb.receiveShadow = true;
+    g.add(curb);
+    const asphaltMat = new MeshStandardMaterial({
+      map: this.textures.gravel,
+      color: 4936026,
+      roughness: 0.94,
+      metalness: 0.02
+    });
+    const street = new Mesh(new BoxGeometry(148, 0.24, 27.2), asphaltMat);
+    street.position.set(8, -1.36, 42.6);
+    street.receiveShadow = true;
+    g.add(street);
+    const drainGrate = new Mesh(new BoxGeometry(2.4, 0.04, 1.4), this.mats.darkMetal);
+    drainGrate.position.set(30.5, -1.23, 30);
+    g.add(drainGrate);
     const walkway = makeTiledBox(4.4, 0.22, 10.5, this.mats.brickStep, 3, false);
     walkway.position.set(-7.8, -1.15, 20.5);
     g.add(walkway);
@@ -46377,7 +46397,49 @@ var HouseScene = class {
       tg.position.set(x, baseY, z);
       g.add(tg);
     };
-    buildTree(27.5, 18.5, 1.05, 5978941, false);
+    const rmGroup = new Group();
+    const rmX = 21.5;
+    const rmZ = 22.8;
+    const rmBaseY = getTerrainY(rmX, rmZ);
+    const rmPlanter = new Mesh(new BoxGeometry(4.8, 0.42, 3), this.mats.stoneWall);
+    rmPlanter.position.set(0, 0.16, 0);
+    rmPlanter.receiveShadow = true;
+    rmGroup.add(rmPlanter);
+    const rmTrunk = new Mesh(new CylinderGeometry(0.95, 1.38, 16.5, 10), barkMat);
+    rmTrunk.position.set(0, 7.9, 0);
+    rmTrunk.castShadow = !isLow;
+    rmGroup.add(rmTrunk);
+    const rmLimbGeo = new CylinderGeometry(0.38, 0.62, 6.8, 7);
+    const rmLimbs = [
+      { pos: [-2.4, 15.8, 0.2], rotZ: 0.62, rotX: 0.08 },
+      { pos: [2.6, 15.6, 0.1], rotZ: -0.66, rotX: -0.05 },
+      { pos: [0.2, 16.4, -1.9], rotZ: -0.08, rotX: -0.58 }
+    ];
+    for (const lb of rmLimbs) {
+      const lm = new Mesh(rmLimbGeo, barkMat);
+      lm.position.set(lb.pos[0], lb.pos[1], lb.pos[2]);
+      lm.rotation.set(lb.rotX, 0, lb.rotZ);
+      rmGroup.add(lm);
+    }
+    const rmCanopyMat = new MeshStandardMaterial({ color: 4399913, roughness: 0.92 });
+    const rmLobes = [
+      { r: 7.4, pos: [0.4, 22.8, 0], cast: true },
+      { r: 6.2, pos: [-0.6, 26.8, -0.5], cast: true },
+      { r: 6.2, pos: [-5.8, 21.2, 0.4], cast: true },
+      { r: 5.2, pos: [-4.8, 25, -0.6], cast: false },
+      { r: 6.6, pos: [6, 21.4, 0.2], cast: true },
+      { r: 5.4, pos: [4.8, 25.4, -0.5], cast: false },
+      { r: 5.4, pos: [0.2, 20.5, 4.4], cast: false },
+      { r: 5.2, pos: [0.5, 20.8, -4.4], cast: false }
+    ];
+    for (const l of rmLobes) {
+      const mesh = new Mesh(new DodecahedronGeometry(l.r, 1), rmCanopyMat);
+      mesh.position.set(l.pos[0], l.pos[1], l.pos[2]);
+      mesh.castShadow = !isLow && l.cast;
+      rmGroup.add(mesh);
+    }
+    rmGroup.position.set(rmX, rmBaseY, rmZ);
+    g.add(rmGroup);
     buildTree(-15.5, -41.5, 1.05, 3103794, false);
     buildTree(1.5, -43, 1, 3630646, false);
     buildTree(12.5, -46, 1.05, 2971952, false);
@@ -46781,7 +46843,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.4.0";
+var CARD_VERSION = "1.4.1";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );

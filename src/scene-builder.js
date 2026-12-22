@@ -2502,6 +2502,10 @@ export class HouseScene {
       if (x > -14.0 && x < 22.6 && z > -12.0 && z < 4.5) {
         y = -8.5;
       }
+      // Drop terrain slightly beneath the asphalt street so no grass Z-fights through it
+      if (z >= 28.8) {
+        y = -1.52;
+      }
       pos.setY(i, y);
     }
     groundGeo.computeVertexNormals();
@@ -2525,8 +2529,8 @@ export class HouseScene {
       color: 0xc2beb6,
       roughness: 0.88,
     });
-    const driveway = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.2, 41.5), dwMat);
-    driveway.position.set(-23.2, -1.18, 8.75);
+    const driveway = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.2, 36.4), dwMat);
+    driveway.position.set(-23.2, -1.18, 6.2);
     driveway.receiveShadow = true;
     g.add(driveway);
 
@@ -2595,11 +2599,31 @@ export class HouseScene {
       g.add(post);
     }
 
-    // 3. Front Concrete Sidewalk + Red Brick Walkway
-    const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(88, 0.22, 4.2), this.mats.concrete);
-    sidewalk.position.set(0, -1.16, 26.5);
+    // 3. Full-width Front Concrete Sidewalk + Curb + Asphalt Street + Red Brick Walkway
+    const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(148, 0.24, 4.2), this.mats.concrete);
+    sidewalk.position.set(8, -1.15, 26.5);
     sidewalk.receiveShadow = true;
     g.add(sidewalk);
+
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(148, 0.42, 0.45), this.mats.concrete);
+    curb.position.set(8, -1.20, 28.8);
+    curb.receiveShadow = true;
+    g.add(curb);
+
+    const asphaltMat = new THREE.MeshStandardMaterial({
+      map: this.textures.gravel,
+      color: 0x4b515a,
+      roughness: 0.94,
+      metalness: 0.02,
+    });
+    const street = new THREE.Mesh(new THREE.BoxGeometry(148, 0.24, 27.2), asphaltMat);
+    street.position.set(8, -1.36, 42.6);
+    street.receiveShadow = true;
+    g.add(street);
+
+    const drainGrate = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.04, 1.4), this.mats.darkMetal);
+    drainGrate.position.set(30.5, -1.23, 30.0);
+    g.add(drainGrate);
 
     const walkway = makeTiledBox(4.4, 0.22, 10.5, this.mats.brickStep, 3.0, false);
     walkway.position.set(-7.8, -1.15, 20.5);
@@ -3003,8 +3027,59 @@ export class HouseScene {
       g.add(tg);
     };
 
-    // Existing front-right maple tree (off to the side so front facade & solar stay unobstructed!)
-    buildTree(27.5, 18.5, 1.05, 0x5b3b3d, false);
+    // Front Crimson King Red Maple tree — positioned almost directly in front of the playroom window,
+    // taller than the house peak (~31.7 ft world) with a wide spreading burgundy canopy matching the photo!
+    const rmGroup = new THREE.Group();
+    const rmX = 21.5;
+    const rmZ = 22.8;
+    const rmBaseY = getTerrainY(rmX, rmZ);
+
+    // Low stone planter edging at the base of the trunk behind the sidewalk
+    const rmPlanter = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.42, 3.0), this.mats.stoneWall);
+    rmPlanter.position.set(0, 0.16, 0);
+    rmPlanter.receiveShadow = true;
+    rmGroup.add(rmPlanter);
+
+    // Tall sturdy trunk rising cleanly past the 1st-floor roofline so playroom window stays visible below
+    const rmTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.38, 16.5, 10), barkMat);
+    rmTrunk.position.set(0, 7.9, 0);
+    rmTrunk.castShadow = !isLow;
+    rmGroup.add(rmTrunk);
+
+    // Three spreading upper limbs supporting the wide canopy
+    const rmLimbGeo = new THREE.CylinderGeometry(0.38, 0.62, 6.8, 7);
+    const rmLimbs = [
+      { pos: [-2.4, 15.8, 0.2], rotZ: 0.62, rotX: 0.08 },
+      { pos: [2.6, 15.6, 0.1], rotZ: -0.66, rotX: -0.05 },
+      { pos: [0.2, 16.4, -1.9], rotZ: -0.08, rotX: -0.58 },
+    ];
+    for (const lb of rmLimbs) {
+      const lm = new THREE.Mesh(rmLimbGeo, barkMat);
+      lm.position.set(lb.pos[0], lb.pos[1], lb.pos[2]);
+      lm.rotation.set(lb.rotX, 0, lb.rotZ);
+      rmGroup.add(lm);
+    }
+
+    // Wide deep burgundy/purple-red canopy (7+ overlapping lobes reaching above the 24.85 ft house peak)
+    const rmCanopyMat = new THREE.MeshStandardMaterial({ color: 0x432329, roughness: 0.92 });
+    const rmLobes = [
+      { r: 7.4, pos: [0.4, 22.8, 0], cast: true },
+      { r: 6.2, pos: [-0.6, 26.8, -0.5], cast: true },
+      { r: 6.2, pos: [-5.8, 21.2, 0.4], cast: true },
+      { r: 5.2, pos: [-4.8, 25.0, -0.6], cast: false },
+      { r: 6.6, pos: [6.0, 21.4, 0.2], cast: true },
+      { r: 5.4, pos: [4.8, 25.4, -0.5], cast: false },
+      { r: 5.4, pos: [0.2, 20.5, 4.4], cast: false },
+      { r: 5.2, pos: [0.5, 20.8, -4.4], cast: false },
+    ];
+    for (const l of rmLobes) {
+      const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(l.r, 1), rmCanopyMat);
+      mesh.position.set(l.pos[0], l.pos[1], l.pos[2]);
+      mesh.castShadow = !isLow && l.cast;
+      rmGroup.add(mesh);
+    }
+    rmGroup.position.set(rmX, rmBaseY, rmZ);
+    g.add(rmGroup);
     // 4 backyard Maple trees (green circles in annotated screenshot)
     buildTree(-15.5, -41.5, 1.05, 0x2f5c32, false);
     buildTree(1.5, -43.0, 1.0, 0x376636, false);
