@@ -1,6 +1,6 @@
 /**
  * Passable Home 3D Card
- * Version: 1.3.0
+ * Version: 1.4.0
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
@@ -13,7 +13,7 @@ import houseData from "./house-data.json";
 import interiorOverrides from "./interior-overrides.json";
 import { HouseScene } from "./scene-builder.js";
 
-const CARD_VERSION = "1.3.0";
+const CARD_VERSION = "1.4.0";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -81,6 +81,7 @@ class PassableHome3DCard extends LitElement {
       default_view: "exterior",
       height: 540,
       quality: "auto",
+      render_scale: 1.0,
       show_labels: true,
       show_heatmap: false,
       lighting_mode: "auto",
@@ -143,11 +144,25 @@ class PassableHome3DCard extends LitElement {
 
   setConfig(config) {
     if (!config) throw new Error("Invalid configuration");
+    const rawHeight = config.height;
+    const height =
+      rawHeight === "fill" || rawHeight === "auto"
+        ? rawHeight
+        : Math.max(320, Number(rawHeight || 540));
+    const quality = config.quality || "auto";
+    const rawScale = Number(config.render_scale);
+    const renderScale = Number.isFinite(rawScale)
+      ? Math.max(0.4, Math.min(1.0, rawScale))
+      : quality === "low"
+      ? 0.68
+      : 1.0;
+
     this._config = {
       title: config.title || "",
       default_view: config.default_view || "exterior",
-      height: Math.max(320, Number(config.height || 540)),
-      quality: config.quality || "auto",
+      height,
+      quality,
+      render_scale: renderScale,
       show_labels: config.show_labels !== false,
       show_heatmap: Boolean(config.show_heatmap),
       lighting_mode: config.lighting_mode || "auto",
@@ -171,12 +186,22 @@ class PassableHome3DCard extends LitElement {
     super.connectedCallback();
     if (this._renderer) {
       this._requestRender();
+    } else if (this.hasUpdated) {
+      // Lovelace caches & re-attaches card elements when switching views; firstUpdated() does not re-fire.
+      this.updateComplete.then(() => {
+        if (this.isConnected && !this._renderer) {
+          this._initThree();
+        }
+      });
     }
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._stopLoop();
+    this._destroyPopupCard();
+    this._selectedRoom = null;
+    this._customPopup = null;
     if (this._resizeObserver) {
       this._resizeObserver.disconnect();
       this._resizeObserver = null;
@@ -193,6 +218,8 @@ class PassableHome3DCard extends LitElement {
       this._renderer.dispose();
       this._renderer = null;
     }
+    const container = this.renderRoot?.querySelector(".canvas-stage");
+    if (container) container.innerHTML = "";
   }
 
   firstUpdated() {
@@ -207,31 +234,41 @@ class PassableHome3DCard extends LitElement {
   }
 
   _initThree() {
+    if (this._renderer) return;
     const container = this.renderRoot.querySelector(".canvas-stage");
     if (!container) return;
 
     try {
+      const isLow = this._config.quality === "low";
       const width = container.clientWidth || 640;
-      const height = this._config.height || 540;
+      const height =
+        container.clientHeight ||
+        (typeof this._config.height === "number" ? this._config.height : 540);
 
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 280);
 
       const renderer = new THREE.WebGLRenderer({
-        antialias: this._config.quality !== "low",
+        antialias: !isLow,
         alpha: true,
+        precision: isLow ? "mediump" : "highp",
         powerPreference: "high-performance",
       });
-      const maxDpr = this._config.quality === "low" ? 1 : this._config.quality === "high" ? 2 : 1.5;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+      const maxDpr = isLow ? 1 : this._config.quality === "high" ? 2 : 1.5;
+      const scale = this._config.render_scale || (isLow ? 0.68 : 1.0);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * scale);
       renderer.setSize(width, height);
       renderer.shadowMap.enabled = this._config.enable_shadows !== false;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       if ("SRGBColorSpace" in THREE) {
         renderer.outputColorSpace = THREE.SRGBColorSpace;
       }
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.06;
+      if (isLow) {
+        renderer.toneMapping = THREE.NoToneMapping;
+      } else {
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.06;
+      }
 
       container.innerHTML = "";
       container.appendChild(renderer.domElement);
@@ -241,7 +278,7 @@ class PassableHome3DCard extends LitElement {
 
       const controls = new OrbitControls(camera, renderer.domElement);
       controls.enableDamping = true;
-      controls.dampingFactor = 0.08;
+      controls.dampingFactor = isLow ? 0.14 : 0.08;
       controls.maxPolarAngle = Math.PI * 0.49;
       controls.minDistance = 12;
       controls.maxDistance = 115;
@@ -294,8 +331,9 @@ class PassableHome3DCard extends LitElement {
     if (!this._renderer || !this._camera) return;
     const container = this.renderRoot.querySelector(".canvas-stage");
     if (!container) return;
-    const w = container.clientWidth || 640;
-    const h = container.clientHeight || this._config.height || 540;
+    const w = container.clientWidth || 0;
+    const h = container.clientHeight || 0;
+    if (w < 10 || h < 10) return;
     this._camera.aspect = w / h;
     this._camera.updateProjectionMatrix();
     this._renderer.setSize(w, h);
@@ -708,11 +746,16 @@ class PassableHome3DCard extends LitElement {
         ? "mdi:weather-night"
         : "mdi:theme-light-dark";
 
+    const viewportStyle =
+      this._config.height === "fill" || this._config.height === "auto"
+        ? "height: calc(100dvh - 16px); min-height: 420px;"
+        : `height: ${this._config.height}px;`;
+
     return html`
       <ha-card class="home3d-card">
         <div
           class="viewport"
-          style="height: ${this._config.height}px;"
+          style="${viewportStyle}"
         >
           <div class="canvas-stage"></div>
 
@@ -1660,9 +1703,20 @@ class PassableHome3DCardEditor extends LitElement {
             type="number"
             min="320"
             max="1200"
-            .value=${String(c.height || 540)}
+            .value=${typeof c.height === "number" ? String(c.height) : "540"}
             @change=${(e) => this._update("height", Number(e.target.value))}
           />
+        </label>
+        <label>
+          <span>Quality</span>
+          <select
+            .value=${c.quality || "auto"}
+            @change=${(e) => this._update("quality", e.target.value)}
+          >
+            <option value="auto">Auto</option>
+            <option value="low">Low (RPi / Wallpanel)</option>
+            <option value="high">High</option>
+          </select>
         </label>
         <label>
           <span>Lighting Mode</span>

@@ -38989,7 +38989,7 @@ var house_data_default = {
     ],
     totalLivingAreaAboveGround: 1777,
     totalNonLivingAreaBelowGround: 759,
-    generatedAt: "2026-12-22T19:29:11.122Z"
+    generatedAt: "2026-12-22T20:09:37.730Z"
   },
   floors: [
     {
@@ -44232,7 +44232,7 @@ var HouseScene = class {
     this.fillLight = new DirectionalLight(12768496, 0.48);
     this.fillLight.position.set(-28, 22, -26);
     this.root.add(this.fillLight);
-    const poolSize = this.options.quality === "low" ? 4 : 8;
+    const poolSize = this.options.quality === "low" ? 2 : 8;
     for (let i = 0; i < poolSize; i++) {
       const pl = new PointLight(16769202, 0, 20, 1.65);
       pl.castShadow = false;
@@ -45710,137 +45710,182 @@ var HouseScene = class {
     };
     const porchBulb = mkBulb(porchX, 6.2, porchZ + 1.9, 0.32, 16766346);
     this.exteriorLights.push({ entity_id: "light.front_porch", mats: [porchBulb.mat] });
-    const addLightRun = (pts, spacing, colorHex, outMats) => {
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = pts[i];
-        const b = pts[i + 1];
-        const dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-        const count = Math.max(2, Math.round(dist / spacing));
-        for (let k = 0; k < count; k++) {
-          const t = k / count;
-          const x = a[0] + (b[0] - a[0]) * t;
-          const y = a[1] + (b[1] - a[1]) * t;
-          const z = a[2] + (b[2] - a[2]) * t;
-          outMats.push(mkBulb(x, y, z, 0.16, colorHex).mat);
+    const addInstancedLightRun = (runs, r, colorHex, entityId) => {
+      const mat = new MeshStandardMaterial({
+        color: 16777215,
+        emissive: new Color(colorHex),
+        emissiveIntensity: 0
+      });
+      const positions = [];
+      for (const { pts, spacing } of runs) {
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          const dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+          const count = Math.max(2, Math.round(dist / spacing));
+          for (let k = 0; k < count; k++) {
+            const t = k / count;
+            positions.push([
+              a[0] + (b[0] - a[0]) * t,
+              a[1] + (b[1] - a[1]) * t,
+              a[2] + (b[2] - a[2]) * t
+            ]);
+          }
         }
+        const last = pts[pts.length - 1];
+        positions.push([last[0], last[1], last[2]]);
       }
-      const last = pts[pts.length - 1];
-      outMats.push(mkBulb(last[0], last[1], last[2], 0.16, colorHex).mat);
+      const inst = new InstancedMesh(new SphereGeometry(r, 8, 8), mat, positions.length);
+      const dummy = new Object3D();
+      positions.forEach(([x, y, z], idx) => {
+        dummy.position.set(x, y, z);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx, dummy.matrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      g.add(inst);
+      this.exteriorLights.push({ entity_id: entityId, mats: [mat] });
     };
-    const leftMats = [];
-    addLightRun(
+    addInstancedLightRun(
       [
-        [-21.05, 8.42, -10.9],
-        [-21.05, 8.42, 2.2],
-        [-14.4, 8.42, 2.2]
+        {
+          pts: [
+            [-21.05, 8.42, -10.9],
+            [-21.05, 8.42, 2.2],
+            [-14.4, 8.42, 2.2]
+          ],
+          spacing: 2.6
+        },
+        {
+          pts: [
+            [-14.88, 9, -12.8],
+            [-14.88, 20.85, -6.8],
+            [-14.88, 24.85, 0.05],
+            [-14.88, 20.85, 6.9],
+            [-14.88, 9, 13]
+          ],
+          spacing: 2.6
+        },
+        {
+          pts: [
+            [-14.8, 8.52, 13.2],
+            [-11.55, 8.52, 13.2],
+            [-11.55, 7.62, 16.05],
+            [-4.05, 7.62, 16.05]
+          ],
+          spacing: 2.2
+        }
       ],
-      2.6,
+      0.16,
       10084607,
-      leftMats
+      "light.light_string_left_side"
     );
-    addLightRun(
+    addInstancedLightRun(
       [
-        [-14.88, 9, -12.8],
-        [-14.88, 20.85, -6.8],
-        [-14.88, 24.85, 0.05],
-        [-14.88, 20.85, 6.9],
-        [-14.88, 9, 13]
+        {
+          pts: [
+            [-4.05, 8.52, 13.2],
+            [14.1, 8.52, 13.2]
+          ],
+          spacing: 2.6
+        },
+        {
+          pts: [
+            [14.1, 8.32, 12.75],
+            [23.65, 8.32, 12.75],
+            [23.65, 8.32, -2.2]
+          ],
+          spacing: 2.6
+        },
+        {
+          pts: [
+            [14.48, 9, 13],
+            [14.48, 20.85, 6.9],
+            [14.48, 24.85, 0.05],
+            [14.48, 20.85, -6.8],
+            [14.48, 9, -12.8]
+          ],
+          spacing: 2.6
+        }
       ],
-      2.6,
-      10084607,
-      leftMats
-    );
-    addLightRun(
-      [
-        [-14.8, 8.52, 13.2],
-        [-11.55, 8.52, 13.2],
-        [-11.55, 7.62, 16.05],
-        [-4.05, 7.62, 16.05]
-      ],
-      2.2,
-      10084607,
-      leftMats
-    );
-    this.exteriorLights.push({ entity_id: "light.light_string_left_side", mats: leftMats });
-    const rightMats = [];
-    addLightRun(
-      [
-        [-4.05, 8.52, 13.2],
-        [14.1, 8.52, 13.2]
-      ],
-      2.6,
+      0.16,
       16762496,
-      rightMats
+      "light.light_string_right_side"
     );
-    addLightRun(
-      [
-        [14.1, 8.32, 12.75],
-        [23.65, 8.32, 12.75],
-        [23.65, 8.32, -2.2]
-      ],
-      2.6,
-      16762496,
-      rightMats
-    );
-    addLightRun(
-      [
-        [14.48, 9, 13],
-        [14.48, 20.85, 6.9],
-        [14.48, 24.85, 0.05],
-        [14.48, 20.85, -6.8],
-        [14.48, 9, -12.8]
-      ],
-      2.6,
-      16762496,
-      rightMats
-    );
-    this.exteriorLights.push({ entity_id: "light.light_string_right_side", mats: rightMats });
     const dwBulb = mkBulb(mainMinX - 0.5, 8, mainMaxZ - 1.2, 0.24, 15660799);
     this.exteriorLights.push({ entity_id: "light.driveway_floodlight", mats: [dwBulb.mat] });
     const deckMats = [
       mkBulb(4.5, 2.85, -17.45, 0.2, 16768160).mat,
-      mkBulb(9.3, 2.85, -17.45, 0.2, 16768160).mat,
-      mkBulb(12.7, 2.85, -17.45, 0.2, 16768160).mat,
+      mkBulb(7, 2.85, -17.45, 0.2, 16768160).mat,
+      mkBulb(10.2, 2.85, -17.45, 0.2, 16768160).mat,
       mkBulb(22.6, 2.85, -17.45, 0.2, 16768160).mat
     ];
     this.exteriorLights.push({ entity_id: "light.back_deck_deck_lights", mats: deckMats });
-    const strMats = [];
-    addLightRun(
+    addInstancedLightRun(
       [
-        [4.5, 8.52, -13.1],
-        [14, 8.52, -13.1]
+        {
+          pts: [
+            [4.5, 8.52, -13.1],
+            [14, 8.52, -13.1]
+          ],
+          spacing: 2.4
+        },
+        {
+          pts: [
+            [14.5, 8.42, -1.75],
+            [22.5, 8.42, -1.75]
+          ],
+          spacing: 2.6
+        }
       ],
-      2.4,
+      0.16,
       16764807,
-      strMats
+      "light.backyard_switch_string_lights"
     );
-    addLightRun(
-      [
-        [14.5, 8.42, -1.75],
-        [22.5, 8.42, -1.75]
-      ],
-      2.6,
-      16764807,
-      strMats
-    );
-    this.exteriorLights.push({ entity_id: "light.backyard_switch_string_lights", mats: strMats });
     const byBulb = mkBulb(22.7, 8, -3.5, 0.24, 15660799);
     this.exteriorLights.push({ entity_id: "light.backyard_floodlight", mats: [byBulb.mat] });
-    const shMats = [];
+    const shMat = new MeshStandardMaterial({
+      color: 16777215,
+      emissive: new Color(16760427),
+      emissiveIntensity: 0
+    });
+    const shInst = new InstancedMesh(new SphereGeometry(0.18, 8, 8), shMat, 4);
+    const shDummy = new Object3D();
     for (let i = 0; i < 4; i++) {
-      shMats.push(mkBulb(-3.5 + i * 1.4, -0.6, -15.3, 0.18, 16760427).mat);
+      shDummy.position.set(-3.5 + i * 1.4, -0.6, -15.3);
+      shDummy.updateMatrix();
+      shInst.setMatrixAt(i, shDummy.matrix);
     }
-    this.exteriorLights.push({ entity_id: "light.outdoor_shower_string_lights", mats: shMats });
+    shInst.instanceMatrix.needsUpdate = true;
+    g.add(shInst);
+    this.exteriorLights.push({ entity_id: "light.outdoor_shower_string_lights", mats: [shMat] });
   }
   _buildSiteAndBackyard() {
     const g = this.siteGroup;
-    const groundGeo = new PlaneGeometry(140, 120, 56, 48);
-    groundGeo.rotateX(-Math.PI / 2);
-    groundGeo.translate(8, 0, -4);
-    const pos = groundGeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
+    const isLow = this.options.quality === "low";
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const smoothstep2 = (t) => t * t * (3 - 2 * t);
+    const fpX = 34.5;
+    const fpZ = -28.5;
+    const fpY = -10.5;
+    const fpR = 8.2;
+    const getRetainingWallZ = (x) => {
+      if (x < -11.5) return -40.5;
+      if (x <= -4.5) {
+        const t = (x - -11.5) / 7;
+        return -40.5 + t * (-45.5 - -40.5);
+      }
+      if (x <= 5.5) {
+        const t = (x - -4.5) / 10;
+        return -45.5 + t * (-48.5 - -45.5);
+      }
+      if (x <= 16.5) {
+        const t = (x - 5.5) / 11;
+        return -48.5 + t * (-49 - -48.5);
+      }
+      return -49;
+    };
+    const getTerrainY = (x, z) => {
       let y = -1.25;
       if (x <= -14.8) {
         if (z < -11.5 && z > -17.5) {
@@ -45848,6 +45893,9 @@ var HouseScene = class {
           y = -1.25 - t * 6.95;
         } else if (z <= -17.5) {
           y = -8.2;
+          if (z < -34) {
+            y -= (-34 - z) * 0.14 + Math.max(0, 10 - x) * 0.03;
+          }
         }
       } else {
         if (z < 6 && z > -14) {
@@ -45855,11 +45903,44 @@ var HouseScene = class {
           y = -1.25 - t * 6.95;
         } else if (z <= -14) {
           y = -8.2;
-          if (z < -34) {
-            y -= (-34 - z) * 0.14 + Math.max(0, 10 - x) * 0.03;
+          if (z < -20) {
+            const hillT = smoothstep2(clamp01((-20 - z) / 9));
+            const rightT = z > -27 ? smoothstep2(clamp01((x - 16) / 8)) : 1;
+            const dropFactor = z <= -27 ? hillT : hillT * rightT;
+            y -= dropFactor * 2.3;
+          }
+          if (z < -37) {
+            y -= (-37 - z) * 0.1;
           }
         }
       }
+      if (x >= -13 && x <= 18.5) {
+        const wz = getRetainingWallZ(x);
+        if (z < wz) {
+          const dropT = smoothstep2(clamp01((wz - z) / 3.2));
+          y -= dropT * 2.4;
+        }
+      }
+      const distFp = Math.hypot(x - fpX, z - fpZ);
+      if (distFp < fpR + 1) {
+        const innerY = fpY - 0.18;
+        if (distFp <= fpR + 0.45) {
+          y = Math.min(y, innerY);
+        } else if (z <= fpZ + 2.5) {
+          const blend = smoothstep2(clamp01((distFp - (fpR + 0.45)) / 0.55));
+          y = innerY * (1 - blend) + y * blend;
+        }
+      }
+      return y;
+    };
+    const groundGeo = new PlaneGeometry(148, 132, 64, 56);
+    groundGeo.rotateX(-Math.PI / 2);
+    groundGeo.translate(8, 0, -10);
+    const pos = groundGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      let y = getTerrainY(x, z);
       if (x > -14 && x < 22.6 && z > -12 && z < 4.5) {
         y = -8.5;
       }
@@ -45878,17 +45959,15 @@ var HouseScene = class {
       map: this.textures.gravel,
       roughness: 0.95
     });
+    const paverMat = new MeshStandardMaterial({
+      map: this.textures.concrete,
+      color: 12762806,
+      roughness: 0.88
+    });
     const driveway = new Mesh(new BoxGeometry(15.5, 0.2, 41.5), dwMat);
     driveway.position.set(-23.2, -1.18, 8.75);
     driveway.receiveShadow = true;
     g.add(driveway);
-    const fpPathLen = Math.hypot(34.5 - 16.5, -28.5 - -17.5);
-    const fpPathAng = Math.atan2(-28.5 - -17.5, 34.5 - 16.5);
-    const fpPath = new Mesh(new BoxGeometry(fpPathLen, 0.18, 3), dwMat);
-    fpPath.position.set((16.5 + 34.5) / 2, -8.14, (-17.5 + -28.5) / 2);
-    fpPath.rotation.y = -fpPathAng;
-    fpPath.receiveShadow = true;
-    g.add(fpPath);
     const shedX = -26.8;
     const shedW = 8;
     const shedFrontZ = -12.07;
@@ -45908,7 +45987,7 @@ var HouseScene = class {
     const dwShed = new Mesh(shedGeo, this.mats.clapboard);
     dwShed.rotation.y = Math.PI / 2;
     dwShed.position.set(shedX - shedW / 2, 0, 0);
-    dwShed.castShadow = true;
+    dwShed.castShadow = !isLow;
     dwShed.receiveShadow = true;
     const dwShedRim = new Mesh(new BoxGeometry(shedW + 0.25, 0.35, 10.25), this.mats.wood);
     dwShedRim.position.set(shedX, shedFloorY - 0.12, shedZ);
@@ -45948,7 +46027,7 @@ var HouseScene = class {
     ]) {
       const post = new Mesh(shedPostGeo, this.mats.wood);
       post.position.set(px2, -4.75, pz2);
-      post.castShadow = true;
+      post.castShadow = !isLow;
       g.add(post);
     }
     const sidewalk = new Mesh(new BoxGeometry(88, 0.22, 4.2), this.mats.concrete);
@@ -45960,18 +46039,18 @@ var HouseScene = class {
     g.add(walkway);
     const deckMain = new Mesh(new BoxGeometry(18.2, 0.55, 5.55), this.mats.redDeckBase);
     deckMain.position.set(13.6, -0.45, -14.78);
-    deckMain.castShadow = true;
+    deckMain.castShadow = !isLow;
     deckMain.receiveShadow = true;
     const deckWing = new Mesh(new BoxGeometry(8.75, 0.55, 10.65), this.mats.redDeckBase);
     deckWing.position.set(18.32, -0.45, -6.78);
-    deckWing.castShadow = true;
+    deckWing.castShadow = !isLow;
     deckWing.receiveShadow = true;
     g.add(deckMain, deckWing);
     const rMat = this.mats.trim;
-    const rBackL = new Mesh(new BoxGeometry(4.8, 3, 0.22), rMat);
-    rBackL.position.set(6.9, 1.25, -17.45);
-    const rBackR = new Mesh(new BoxGeometry(10, 3, 0.22), rMat);
-    rBackR.position.set(17.7, 1.25, -17.45);
+    const rBackL = new Mesh(new BoxGeometry(2.5, 3, 0.22), rMat);
+    rBackL.position.set(5.75, 1.25, -17.45);
+    const rBackR = new Mesh(new BoxGeometry(12.4, 3, 0.22), rMat);
+    rBackR.position.set(16.4, 1.25, -17.45);
     const rLeft = new Mesh(new BoxGeometry(0.22, 3, 5.55), rMat);
     rLeft.position.set(4.5, 1.25, -14.78);
     const rRight = new Mesh(new BoxGeometry(0.22, 3, 16), rMat);
@@ -45987,33 +46066,119 @@ var HouseScene = class {
       post.position.set(px2, -4.4, pz2);
       g.add(post);
     }
-    for (let s = 0; s < 8; s++) {
-      const ds = new Mesh(new BoxGeometry(3.4, 0.35, 0.95), rMat);
-      ds.position.set(11, -0.75 - s * 0.95, -18 - s * 0.95);
+    const stairLanding = new Mesh(new BoxGeometry(3.4, 0.55, 3.1), this.mats.redDeckBase);
+    stairLanding.position.set(8.6, -0.45, -19);
+    stairLanding.castShadow = !isLow;
+    stairLanding.receiveShadow = true;
+    const landRailL = new Mesh(new BoxGeometry(0.22, 3, 3.1), rMat);
+    landRailL.position.set(6.95, 1.25, -19);
+    const landRailBack = new Mesh(new BoxGeometry(3.4, 3, 0.22), rMat);
+    landRailBack.position.set(8.6, 1.25, -20.5);
+    g.add(stairLanding, landRailL, landRailBack);
+    for (const [px2, pz2] of [
+      [7.1, -20.3],
+      [10.1, -20.3]
+    ]) {
+      const lp = new Mesh(new BoxGeometry(0.4, 7.6, 0.4), rMat);
+      lp.position.set(px2, -4.4, pz2);
+      g.add(lp);
+    }
+    for (let s = 0; s < 9; s++) {
+      const ds = new Mesh(new BoxGeometry(1.15, 0.35, 3.1), rMat);
+      ds.position.set(10.75 + s * 1.1, -0.85 - s * 0.9, -19);
       ds.receiveShadow = true;
       g.add(ds);
     }
+    const railStart = new Vector3(10.2, 2.2, -20.45);
+    const railEnd = new Vector3(20.1, -5, -20.45);
+    const railLen = railStart.distanceTo(railEnd);
+    const railMid = new Vector3().addVectors(railStart, railEnd).multiplyScalar(0.5);
+    const railDir = new Vector3().subVectors(railEnd, railStart).normalize();
+    const stairHandrail = new Mesh(new BoxGeometry(railLen, 0.22, 0.22), rMat);
+    stairHandrail.position.copy(railMid);
+    stairHandrail.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), railDir);
+    const botNewel = new Mesh(new BoxGeometry(0.32, 3.4, 0.32), rMat);
+    botNewel.position.set(20.1, -6.5, -20.45);
+    g.add(stairHandrail, botNewel);
+    const strStart = new Vector3(10.2, -0.95, -20.45);
+    const strEnd = new Vector3(20.1, -8.15, -20.45);
+    const strLen = strStart.distanceTo(strEnd);
+    const strMid = new Vector3().addVectors(strStart, strEnd).multiplyScalar(0.5);
+    const strDir = new Vector3().subVectors(strEnd, strStart).normalize();
+    const stairStringer = new Mesh(new BoxGeometry(strLen, 0.36, 0.2), rMat);
+    stairStringer.position.copy(strMid);
+    stairStringer.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), strDir);
+    g.add(stairStringer);
     const patio = new Mesh(new BoxGeometry(15, 0.22, 9.5), this.mats.concrete);
     patio.position.set(12.2, -8.15, -16.8);
     patio.receiveShadow = true;
     g.add(patio);
-    const fpX = 34.5;
-    const fpZ = -28.5;
-    const fpBase = new Mesh(new CylinderGeometry(8.2, 8.2, 0.22, 20), dwMat);
-    fpBase.position.set(fpX, -8.12, fpZ);
+    const pathStart = new Vector3(20, -8.12, -19);
+    const pathEnd = new Vector3(27.9, fpY + 0.14, -24.5);
+    const pathSegs = 10;
+    const pathPts = [];
+    for (let i = 0; i <= pathSegs; i++) {
+      const t = i / pathSegs;
+      const px2 = pathStart.x + (pathEnd.x - pathStart.x) * t;
+      const pz2 = pathStart.z + (pathEnd.z - pathStart.z) * t;
+      const linY = pathStart.y + (pathEnd.y - pathStart.y) * t;
+      const py2 = Math.max(linY, getTerrainY(px2, pz2) + 0.22);
+      pathPts.push(new Vector3(px2, py2, pz2));
+    }
+    for (let i = 0; i < pathSegs; i++) {
+      const a = pathPts[i];
+      const b = pathPts[i + 1];
+      const segLen = a.distanceTo(b) + 0.35;
+      const segMid = new Vector3().addVectors(a, b).multiplyScalar(0.5);
+      const segDir = new Vector3().subVectors(b, a).normalize();
+      const slab = new Mesh(new BoxGeometry(segLen, 0.28, 3.2), paverMat);
+      slab.position.copy(segMid);
+      slab.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), segDir);
+      slab.receiveShadow = true;
+      g.add(slab);
+    }
+    const fpBase = new Mesh(new CylinderGeometry(fpR, fpR, 0.36, 24), paverMat);
+    fpBase.position.set(fpX, fpY, fpZ);
     fpBase.receiveShadow = true;
-    const fpWall = new Mesh(
-      new CylinderGeometry(8.4, 8.4, 1.85, 20, 1, true, 0, Math.PI * 1.35),
-      this.mats.stoneWall
-    );
-    fpWall.position.set(fpX, -7.2, fpZ);
     const fpPit = new Mesh(new CylinderGeometry(1.75, 1.75, 1.4, 16), this.mats.stoneWall);
-    fpPit.position.set(fpX, -7.35, fpZ);
-    g.add(fpBase, fpWall, fpPit);
+    fpPit.position.set(fpX, fpY + 0.78, fpZ);
+    g.add(fpBase, fpPit);
+    const buildFirepitRetainingArc = (startDeg, endDeg, rIn, rOut, h, yBottom) => {
+      const segs = Math.max(6, Math.round(Math.abs(endDeg - startDeg) / 5));
+      const shape = new Shape();
+      for (let i = 0; i <= segs; i++) {
+        const a = (startDeg + (endDeg - startDeg) * (i / segs)) * Math.PI / 180;
+        const px2 = rOut * Math.cos(a);
+        const py2 = -rOut * Math.sin(a);
+        if (i === 0) shape.moveTo(px2, py2);
+        else shape.lineTo(px2, py2);
+      }
+      for (let i = segs; i >= 0; i--) {
+        const a = (startDeg + (endDeg - startDeg) * (i / segs)) * Math.PI / 180;
+        shape.lineTo(rIn * Math.cos(a), -rIn * Math.sin(a));
+      }
+      shape.closePath();
+      const wallGeo = new ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+      wallGeo.rotateX(-Math.PI / 2);
+      const wall = new Mesh(wallGeo, this.mats.stoneWall);
+      wall.position.set(fpX, yBottom, fpZ);
+      wall.castShadow = !isLow;
+      wall.receiveShadow = true;
+      g.add(wall);
+      const capGeo = new ExtrudeGeometry(shape, { depth: 0.16, bevelEnabled: false });
+      capGeo.rotateX(-Math.PI / 2);
+      const cap = new Mesh(capGeo, paverMat);
+      cap.position.set(fpX, yBottom + h, fpZ);
+      cap.scale.set(1.015, 1, 1.015);
+      cap.receiveShadow = true;
+      g.add(cap);
+    };
+    buildFirepitRetainingArc(0, 128, 8.05, 8.9, 2.55, fpY);
+    buildFirepitRetainingArc(166, 198, 8.05, 8.9, 2.55, fpY);
     for (let i = 0; i < 4; i++) {
       const ang = i / 4 * Math.PI * 2 + 0.5;
       const chair = new Mesh(new BoxGeometry(2, 2.2, 2), this.mats.navyChair);
-      chair.position.set(fpX + Math.cos(ang) * 4.5, -7, fpZ + Math.sin(ang) * 4.5);
+      chair.position.set(fpX + Math.cos(ang) * 4.5, fpY + 1.12, fpZ + Math.sin(ang) * 4.5);
       chair.rotation.y = -ang;
       g.add(chair);
     }
@@ -46026,7 +46191,7 @@ var HouseScene = class {
         new MeshStandardMaterial({ color: 8093829, roughness: 0.55, metalness: 0.35 })
       );
       body.position.y = 1.85;
-      body.castShadow = true;
+      body.castShadow = !isLow;
       const fanMat = new MeshStandardMaterial({
         color: 1974824,
         emissive: new Color(0),
@@ -46044,7 +46209,7 @@ var HouseScene = class {
     const shGroup = new Group();
     const shWalls = new Mesh(new BoxGeometry(4.8, 6.2, 3.9), this.mats.wood);
     shWalls.position.y = 3.1;
-    shWalls.castShadow = true;
+    shWalls.castShadow = !isLow;
     shWalls.receiveShadow = true;
     const pergola = new Mesh(
       new BoxGeometry(5.6, 0.18, 4.7),
@@ -46060,76 +46225,164 @@ var HouseScene = class {
     shGroup.position.set(-1.3, -8.2, -15.3);
     g.add(shGroup);
     const fenceRightX = 46.5;
-    const fenceBackZ = -41.5;
-    const fenceLeftX = -22;
     const frontFenceW = fenceRightX - 22.8;
     const fenceFront = new Mesh(new BoxGeometry(frontFenceW, 4.2, 0.3), this.mats.wood);
     fenceFront.position.set(22.8 + frontFenceW / 2, 0.85, 11.2);
-    fenceFront.castShadow = true;
+    fenceFront.castShadow = !isLow;
     fenceFront.receiveShadow = true;
     g.add(fenceFront);
+    const sideZs = [11.2, 6, -14, -20, -29, -41.5];
     const sideFenceShape = new Shape();
-    sideFenceShape.moveTo(-11.2, -1.25);
-    sideFenceShape.lineTo(-6, -1.25);
-    sideFenceShape.lineTo(14, -8.2);
-    sideFenceShape.lineTo(-fenceBackZ, -8.2);
-    sideFenceShape.lineTo(-fenceBackZ, -4);
-    sideFenceShape.lineTo(14, -4);
-    sideFenceShape.lineTo(-6, 2.95);
-    sideFenceShape.lineTo(-11.2, 2.95);
+    sideZs.forEach((z, idx) => {
+      const y = getTerrainY(fenceRightX, z);
+      if (idx === 0) sideFenceShape.moveTo(-z, y);
+      else sideFenceShape.lineTo(-z, y);
+    });
+    for (let idx = sideZs.length - 1; idx >= 0; idx--) {
+      const z = sideZs[idx];
+      sideFenceShape.lineTo(-z, getTerrainY(fenceRightX, z) + 4.2);
+    }
     sideFenceShape.closePath();
     const sideFenceGeo = new ExtrudeGeometry(sideFenceShape, { depth: 0.3, bevelEnabled: false });
     scaleShapeUVs(sideFenceGeo, 4);
     const sideFenceMesh = new Mesh(sideFenceGeo, this.mats.wood);
     sideFenceMesh.rotation.y = Math.PI / 2;
     sideFenceMesh.position.set(fenceRightX - 0.15, 0, 0);
-    sideFenceMesh.castShadow = true;
+    sideFenceMesh.castShadow = !isLow;
     sideFenceMesh.receiveShadow = true;
     g.add(sideFenceMesh);
-    const addAluminumFenceRun = (x1, z1, x2, z2, yBase = -8.2, height = 4) => {
-      const len = Math.hypot(x2 - x1, z2 - z1);
-      const ang = Math.atan2(z2 - z1, x2 - x1);
-      const fg = new Group();
-      fg.position.set((x1 + x2) / 2, yBase, (z1 + z2) / 2);
-      fg.rotation.y = -ang;
-      const topRail = new Mesh(new BoxGeometry(len, 0.14, 0.14), this.mats.darkMetal);
-      topRail.position.y = height - 0.18;
-      const botRail = new Mesh(new BoxGeometry(len, 0.14, 0.14), this.mats.darkMetal);
-      botRail.position.y = 0.25;
-      fg.add(topRail, botRail);
-      const postCount = Math.max(2, Math.round(len / 8) + 1);
-      for (let i = 0; i < postCount; i++) {
-        const px2 = -len / 2 + i / (postCount - 1) * len;
-        const post = new Mesh(new BoxGeometry(0.22, height + 0.12, 0.22), this.mats.darkMetal);
-        post.position.set(px2, height / 2, 0);
-        fg.add(post);
+    const blackFencePts = [
+      [2.2, -12.1],
+      [2.2, -23],
+      [1.2, -29.5],
+      [-3, -35.5],
+      [-11, -40.5],
+      [-4.5, -45.5],
+      [5.5, -48.5],
+      [16.5, -49],
+      [27.5, -46.8],
+      [37.5, -44.2],
+      [46.5, -41.5]
+    ];
+    const fenceHeight = 4;
+    const postMatrices = [];
+    const picketMatrices = [];
+    const dummy = new Object3D();
+    const xAxis = new Vector3(1, 0, 0);
+    for (let i = 0; i < blackFencePts.length - 1; i++) {
+      const [x1, z1] = blackFencePts[i];
+      const [x2, z2] = blackFencePts[i + 1];
+      const y1 = getTerrainY(x1, z1);
+      const y2 = getTerrainY(x2, z2);
+      const p1 = new Vector3(x1, y1, z1);
+      const p2 = new Vector3(x2, y2, z2);
+      const segLen = p1.distanceTo(p2);
+      const segDir = new Vector3().subVectors(p2, p1).normalize();
+      const segMid = new Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+      const railGeo = new BoxGeometry(segLen, 0.14, 0.14);
+      const topRail = new Mesh(railGeo, this.mats.darkMetal);
+      topRail.position.set(segMid.x, segMid.y + fenceHeight - 0.18, segMid.z);
+      topRail.quaternion.setFromUnitVectors(xAxis, segDir);
+      const botRail = new Mesh(railGeo, this.mats.darkMetal);
+      botRail.position.set(segMid.x, segMid.y + 0.25, segMid.z);
+      botRail.quaternion.setFromUnitVectors(xAxis, segDir);
+      g.add(topRail, botRail);
+      dummy.position.set(x1, y1 + fenceHeight / 2, z1);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      postMatrices.push(dummy.matrix.clone());
+      if (i === blackFencePts.length - 2) {
+        dummy.position.set(x2, y2 + fenceHeight / 2, z2);
+        dummy.updateMatrix();
+        postMatrices.push(dummy.matrix.clone());
       }
-      const picketCount = Math.max(2, Math.floor(len / 1.5));
-      for (let i = 1; i < picketCount; i++) {
-        const px2 = -len / 2 + i / picketCount * len;
-        const picket = new Mesh(new BoxGeometry(0.08, height - 0.2, 0.08), this.mats.darkMetal);
-        picket.position.set(px2, height / 2, 0);
-        fg.add(picket);
+      const picketCount = Math.max(2, Math.floor(segLen / 1.5));
+      for (let k = 1; k < picketCount; k++) {
+        const t = k / picketCount;
+        const px2 = x1 + (x2 - x1) * t;
+        const pz2 = z1 + (z2 - z1) * t;
+        const py2 = y1 + (y2 - y1) * t;
+        dummy.position.set(px2, py2 + fenceHeight / 2, pz2);
+        dummy.updateMatrix();
+        picketMatrices.push(dummy.matrix.clone());
       }
-      g.add(fg);
-    };
-    addAluminumFenceRun(fenceRightX, fenceBackZ, fenceLeftX, fenceBackZ);
-    addAluminumFenceRun(fenceLeftX, fenceBackZ, fenceLeftX, -22.3);
-    addAluminumFenceRun(fenceLeftX, -22.3, -14.4, -22.3);
-    const trunk = new Mesh(
-      new CylinderGeometry(0.65, 0.9, 11.5, 8),
-      new MeshStandardMaterial({ color: 5391675, roughness: 0.95 })
+    }
+    const postInst = new InstancedMesh(
+      new BoxGeometry(0.22, fenceHeight + 0.14, 0.22),
+      this.mats.darkMetal,
+      postMatrices.length
     );
-    trunk.position.set(27.5, 4.5, 18.5);
-    const canopyMat = new MeshStandardMaterial({ color: 5978941, roughness: 0.9 });
-    const canopy1 = new Mesh(new DodecahedronGeometry(4.8, 1), canopyMat);
-    canopy1.position.set(27.5, 13, 18.5);
-    canopy1.castShadow = true;
-    const canopy2 = new Mesh(new DodecahedronGeometry(3.6, 1), canopyMat);
-    canopy2.position.set(30.4, 11.2, 17.5);
-    const canopy3 = new Mesh(new DodecahedronGeometry(3.2, 1), canopyMat);
-    canopy3.position.set(25.2, 11.4, 19.6);
-    g.add(trunk, canopy1, canopy2, canopy3);
+    postMatrices.forEach((mat, idx) => postInst.setMatrixAt(idx, mat));
+    postInst.instanceMatrix.needsUpdate = true;
+    g.add(postInst);
+    const picketInst = new InstancedMesh(
+      new BoxGeometry(0.08, fenceHeight - 0.2, 0.08),
+      this.mats.darkMetal,
+      picketMatrices.length
+    );
+    picketMatrices.forEach((mat, idx) => picketInst.setMatrixAt(idx, mat));
+    picketInst.instanceMatrix.needsUpdate = true;
+    g.add(picketInst);
+    const rwPts = [
+      [-11, -40.5],
+      [-4.5, -45.5],
+      [5.5, -48.5],
+      [16.5, -49]
+    ];
+    for (let i = 0; i < rwPts.length - 1; i++) {
+      const [x1, z1] = rwPts[i];
+      const [x2, z2] = rwPts[i + 1];
+      const segLen = Math.hypot(x2 - x1, z2 - z1) + 0.35;
+      const ang = Math.atan2(z2 - z1, x2 - x1);
+      const midX = (x1 + x2) / 2;
+      const midZ = (z1 + z2) / 2 - 0.6;
+      const topY = getTerrainY(midX, (z1 + z2) / 2 + 0.4) + 0.15;
+      const rwH = 2.85;
+      const block = new Mesh(new BoxGeometry(segLen, rwH, 1.15), this.mats.stoneWall);
+      block.position.set(midX, topY - rwH / 2, midZ);
+      block.rotation.y = -ang;
+      block.castShadow = !isLow;
+      block.receiveShadow = true;
+      g.add(block);
+    }
+    const barkMat = new MeshStandardMaterial({ color: 5391675, roughness: 0.95 });
+    const buildTree = (x, z, scale = 1, canopyHex = 3366964, isWalnut = false) => {
+      const tg = new Group();
+      const baseY = getTerrainY(x, z);
+      const trunkH = (isWalnut ? 13 : 10.5) * scale;
+      const tMesh = new Mesh(
+        new CylinderGeometry(0.55 * scale, 0.85 * scale, trunkH, 8),
+        barkMat
+      );
+      tMesh.position.y = trunkH / 2 - 0.35;
+      tMesh.castShadow = !isLow;
+      tg.add(tMesh);
+      const cMat = new MeshStandardMaterial({ color: canopyHex, roughness: 0.92 });
+      const topY = trunkH - 0.5;
+      const mainR = (isWalnut ? 5.2 : 4.5) * scale;
+      const c1 = new Mesh(new DodecahedronGeometry(mainR, 1), cMat);
+      c1.position.set(0, topY + mainR * 0.45, 0);
+      c1.castShadow = !isLow;
+      const c2 = new Mesh(new DodecahedronGeometry(mainR * 0.72, 1), cMat);
+      c2.position.set(mainR * 0.58, topY + mainR * 0.12, -mainR * 0.2);
+      const c3 = new Mesh(new DodecahedronGeometry(mainR * 0.68, 1), cMat);
+      c3.position.set(-mainR * 0.52, topY + mainR * 0.18, mainR * 0.28);
+      tg.add(c1, c2, c3);
+      if (isWalnut) {
+        const c4 = new Mesh(new DodecahedronGeometry(mainR * 0.6, 1), cMat);
+        c4.position.set(0, topY + mainR * 0.95, 0);
+        tg.add(c4);
+      }
+      tg.position.set(x, baseY, z);
+      g.add(tg);
+    };
+    buildTree(27.5, 18.5, 1.05, 5978941, false);
+    buildTree(-15.5, -41.5, 1.05, 3103794, false);
+    buildTree(1.5, -43, 1, 3630646, false);
+    buildTree(12.5, -46, 1.05, 2971952, false);
+    buildTree(51, -26.5, 1.05, 3432756, false);
+    buildTree(33.5, -48.5, 1.28, 4875052, true);
   }
   _buildCameraPins() {
     const realCams = [
@@ -46528,7 +46781,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.3.0";
+var CARD_VERSION = "1.4.0";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -46582,6 +46835,7 @@ var PassableHome3DCard = class extends LitElement {
       default_view: "exterior",
       height: 540,
       quality: "auto",
+      render_scale: 1,
       show_labels: true,
       show_heatmap: false,
       lighting_mode: "auto",
@@ -46639,11 +46893,17 @@ var PassableHome3DCard = class extends LitElement {
   }
   setConfig(config) {
     if (!config) throw new Error("Invalid configuration");
+    const rawHeight = config.height;
+    const height = rawHeight === "fill" || rawHeight === "auto" ? rawHeight : Math.max(320, Number(rawHeight || 540));
+    const quality = config.quality || "auto";
+    const rawScale = Number(config.render_scale);
+    const renderScale = Number.isFinite(rawScale) ? Math.max(0.4, Math.min(1, rawScale)) : quality === "low" ? 0.68 : 1;
     this._config = {
       title: config.title || "",
       default_view: config.default_view || "exterior",
-      height: Math.max(320, Number(config.height || 540)),
-      quality: config.quality || "auto",
+      height,
+      quality,
+      render_scale: renderScale,
       show_labels: config.show_labels !== false,
       show_heatmap: Boolean(config.show_heatmap),
       lighting_mode: config.lighting_mode || "auto",
@@ -46665,11 +46925,20 @@ var PassableHome3DCard = class extends LitElement {
     super.connectedCallback();
     if (this._renderer) {
       this._requestRender();
+    } else if (this.hasUpdated) {
+      this.updateComplete.then(() => {
+        if (this.isConnected && !this._renderer) {
+          this._initThree();
+        }
+      });
     }
   }
   disconnectedCallback() {
     super.disconnectedCallback();
     this._stopLoop();
+    this._destroyPopupCard();
+    this._selectedRoom = null;
+    this._customPopup = null;
     if (this._resizeObserver) {
       this._resizeObserver.disconnect();
       this._resizeObserver = null;
@@ -46686,6 +46955,8 @@ var PassableHome3DCard = class extends LitElement {
       this._renderer.dispose();
       this._renderer = null;
     }
+    const container = this.renderRoot?.querySelector(".canvas-stage");
+    if (container) container.innerHTML = "";
   }
   firstUpdated() {
     this._initThree();
@@ -46697,28 +46968,36 @@ var PassableHome3DCard = class extends LitElement {
     }
   }
   _initThree() {
+    if (this._renderer) return;
     const container = this.renderRoot.querySelector(".canvas-stage");
     if (!container) return;
     try {
+      const isLow = this._config.quality === "low";
       const width = container.clientWidth || 640;
-      const height = this._config.height || 540;
+      const height = container.clientHeight || (typeof this._config.height === "number" ? this._config.height : 540);
       const scene = new Scene();
       const camera = new PerspectiveCamera(42, width / height, 0.5, 280);
       const renderer = new WebGLRenderer({
-        antialias: this._config.quality !== "low",
+        antialias: !isLow,
         alpha: true,
+        precision: isLow ? "mediump" : "highp",
         powerPreference: "high-performance"
       });
-      const maxDpr = this._config.quality === "low" ? 1 : this._config.quality === "high" ? 2 : 1.5;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+      const maxDpr = isLow ? 1 : this._config.quality === "high" ? 2 : 1.5;
+      const scale = this._config.render_scale || (isLow ? 0.68 : 1);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * scale);
       renderer.setSize(width, height);
       renderer.shadowMap.enabled = this._config.enable_shadows !== false;
       renderer.shadowMap.type = PCFSoftShadowMap;
       if ("SRGBColorSpace" in three_module_exports) {
         renderer.outputColorSpace = SRGBColorSpace;
       }
-      renderer.toneMapping = ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.06;
+      if (isLow) {
+        renderer.toneMapping = NoToneMapping;
+      } else {
+        renderer.toneMapping = ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.06;
+      }
       container.innerHTML = "";
       container.appendChild(renderer.domElement);
       renderer.domElement.style.display = "block";
@@ -46726,7 +47005,7 @@ var PassableHome3DCard = class extends LitElement {
       renderer.domElement.style.height = "100%";
       const controls = new OrbitControls(camera, renderer.domElement);
       controls.enableDamping = true;
-      controls.dampingFactor = 0.08;
+      controls.dampingFactor = isLow ? 0.14 : 0.08;
       controls.maxPolarAngle = Math.PI * 0.49;
       controls.minDistance = 12;
       controls.maxDistance = 115;
@@ -46770,8 +47049,9 @@ var PassableHome3DCard = class extends LitElement {
     if (!this._renderer || !this._camera) return;
     const container = this.renderRoot.querySelector(".canvas-stage");
     if (!container) return;
-    const w = container.clientWidth || 640;
-    const h = container.clientHeight || this._config.height || 540;
+    const w = container.clientWidth || 0;
+    const h = container.clientHeight || 0;
+    if (w < 10 || h < 10) return;
     this._camera.aspect = w / h;
     this._camera.updateProjectionMatrix();
     this._renderer.setSize(w, h);
@@ -47124,11 +47404,12 @@ var PassableHome3DCard = class extends LitElement {
   render() {
     const summary = this._computeSummary();
     const lightIcon = this._lightingMode === "day" ? "mdi:weather-sunny" : this._lightingMode === "night" ? "mdi:weather-night" : "mdi:theme-light-dark";
+    const viewportStyle = this._config.height === "fill" || this._config.height === "auto" ? "height: calc(100dvh - 16px); min-height: 420px;" : `height: ${this._config.height}px;`;
     return html`
       <ha-card class="home3d-card">
         <div
           class="viewport"
-          style="height: ${this._config.height}px;"
+          style="${viewportStyle}"
         >
           <div class="canvas-stage"></div>
 
@@ -48038,9 +48319,20 @@ var PassableHome3DCardEditor = class extends LitElement {
             type="number"
             min="320"
             max="1200"
-            .value=${String(c.height || 540)}
+            .value=${typeof c.height === "number" ? String(c.height) : "540"}
             @change=${(e) => this._update("height", Number(e.target.value))}
           />
+        </label>
+        <label>
+          <span>Quality</span>
+          <select
+            .value=${c.quality || "auto"}
+            @change=${(e) => this._update("quality", e.target.value)}
+          >
+            <option value="auto">Auto</option>
+            <option value="low">Low (RPi / Wallpanel)</option>
+            <option value="high">High</option>
+          </select>
         </label>
         <label>
           <span>Lighting Mode</span>
