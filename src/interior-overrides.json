@@ -1,0 +1,49 @@
+{
+  "version": "2.0.0",
+  "description": "Interior finishes and wall colors derived from the 40 interior photos.",
+  "roomColors": {
+    "front_foyer": "#e5dfd5",
+    "kitchen": "#c6c8c4",
+    "dining_room": "#ccc3b6",
+    "living_room": "#c9c4bb",
+    "playroom": "#c4c8bf",
+    "mudroom": "#c8c4bc",
+    "downstairs_bath": "#e8e5dc",
+    "master_bedroom": "#bdb4ab",
+    "maggie_s_room": "#4b8e9e",
+    "max_s_room": "#5f706c",
+    "office": "#223347",
+    "upstairs_bath": "#d8d5cc",
+    "upstairs_hallway": "#b9b8b2",
+    "madeleine_s_room": "#9fc5d6",
+    "basement_exercise_area": "#a0a798",
+    "laundry_room": "#b5c2b2",
+    "workshop": "#8f908a",
+    "basement_storage": "#c7c5be"
+  },
+  "accentWalls": {
+    "master_bedroom": "#4f5878"
+  },
+  "floorMaterials": {
+    "front_foyer": "slateDarkTile",
+    "kitchen": "hardwood",
+    "dining_room": "hardwood",
+    "living_room": "hardwood",
+    "playroom": "hardwood",
+    "mudroom": "darkSquareTile",
+    "downstairs_bath": "darkSquareTile",
+    "master_bedroom": "hardwood",
+    "maggie_s_room": "hardwood",
+    "max_s_room": "carpetCream",
+    "office": "hardwood",
+    "upstairs_bath": "whiteMosaicTile",
+    "upstairs_hallway": "hardwood",
+    "madeleine_s_room": "walnutWood",
+    "basement_exercise_area": "carpetCharcoal",
+    "laundry_room": "whiteMosaicTile",
+    "workshop": "concrete",
+    "basement_storage": "tileLight"
+  },
+  "customFurniture": {},
+  "fixtureOffsets": {}
+}

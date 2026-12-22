@@ -1,0 +1,4058 @@
+{
+  "meta": {
+    "address": "216 Holbrook Avenue, Swanzey, New Hampshire 03446, United States",
+    "compassHeading": 161,
+    "unit": "ft",
+    "centerInches": [
+      270,
+      215
+    ],
+    "totalLivingAreaAboveGround": 1777,
+    "totalNonLivingAreaBelowGround": 759,
+    "generatedAt": "2026-12-22T14:38:46.089Z"
+  },
+  "floors": [
+    {
+      "index": 0,
+      "id": "basement",
+      "label": "Basement",
+      "shortLabel": "B",
+      "floorY": -8.25,
+      "ceilingHeight": 7.4167,
+      "slopedRoof": false,
+      "belowGround": true,
+      "bounds": {
+        "minX": -14.425,
+        "maxX": 22.8917,
+        "minZ": -12.0667,
+        "maxZ": 12.1583
+      },
+      "spaces": [
+        {
+          "id": "7a370a18-5373-4a99-8b29-5849aa5131ee",
+          "area_id": "laundry_room",
+          "name": "Laundry Room",
+          "rawName": "LAUNDRY",
+          "spaceType": "Laundry",
+          "isCloset": false,
+          "polygon": [
+            [
+              1.675,
+              11.9083
+            ],
+            [
+              -4.7583,
+              11.9083
+            ],
+            [
+              -4.7583,
+              8.7167
+            ],
+            [
+              -2.6,
+              6.1667
+            ],
+            [
+              1.675,
+              6.1667
+            ]
+          ],
+          "centroid": [
+            -1.7533,
+            8.9733
+          ],
+          "areaSqFt": 34.2,
+          "fixedFurniture": [
+            {
+              "class": "ElectricalAppliance TumbleDryer",
+              "polygon": [
+                [
+                  1.6667,
+                  6.5333
+                ],
+                [
+                  1.6667,
+                  8.525
+                ],
+                [
+                  -0.3167,
+                  8.525
+                ],
+                [
+                  -0.3167,
+                  6.5333
+                ]
+              ]
+            },
+            {
+              "class": "ElectricalAppliance WashingMachine",
+              "polygon": [
+                [
+                  1.6667,
+                  9.1917
+                ],
+                [
+                  1.6667,
+                  11.175
+                ],
+                [
+                  -0.3167,
+                  11.175
+                ],
+                [
+                  -0.3167,
+                  9.1917
+                ]
+              ]
+            }
+          ],
+          "fixedStructures": []
+        },
+        {
+          "id": "c0160032-2e32-446a-8aad-e23b9ab90a59",
+          "area_id": "basement_exercise_area",
+          "name": "Bonus Room",
+          "rawName": "BASEMENT",
+          "spaceType": "Basement",
+          "isCloset": false,
+          "polygon": [
+            [
+              13.7833,
+              5.8333
+            ],
+            [
+              -2.7583,
+              5.8333
+            ],
+            [
+              -5.0917,
+              8.6
+            ],
+            [
+              -5.0917,
+              11.9083
+            ],
+            [
+              -14.175,
+              11.9083
+            ],
+            [
+              -14.175,
+              0.6917
+            ],
+            [
+              4.675,
+              0.6917
+            ],
+            [
+              4.675,
+              0.3583
+            ],
+            [
+              2.0083,
+              0.3583
+            ],
+            [
+              2.0083,
+              -11.8167
+            ],
+            [
+              13.7833,
+              -11.8167
+            ]
+          ],
+          "centroid": [
+            -0.0326,
+            2.05
+          ],
+          "areaSqFt": 348.2,
+          "fixedFurniture": [
+            {
+              "class": "ElectricalAppliance Refrigerator",
+              "polygon": [
+                [
+                  -14.175,
+                  3.0833
+                ],
+                [
+                  -14.175,
+                  1.0917
+                ],
+                [
+                  -12.1833,
+                  1.0917
+                ],
+                [
+                  -12.1833,
+                  3.0833
+                ]
+              ]
+            }
+          ],
+          "fixedStructures": [
+            {
+              "class": "Stairs",
+              "polygon": [
+                [
+                  -14.175,
+                  5.4583
+                ],
+                [
+                  -9.425,
+                  5.4583
+                ],
+                [
+                  -9.425,
+                  11.9167
+                ],
+                [
+                  -14.175,
+                  11.9167
+                ]
+              ]
+            },
+            {
+              "class": "Railing",
+              "polygon": [
+                [
+                  -9.425,
+                  8.825
+                ],
+                [
+                  -11.0917,
+                  8.8333
+                ],
+                [
+                  -10.7583,
+                  8.5
+                ],
+                [
+                  -9.4333,
+                  8.4917
+                ]
+              ]
+            },
+            {
+              "class": "Railing",
+              "polygon": [
+                [
+                  -11.0917,
+                  8.8333
+                ],
+                [
+                  -11.0917,
+                  5.4583
+                ],
+                [
+                  -10.7583,
+                  5.4583
+                ],
+                [
+                  -10.7583,
+                  8.5
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dc2615c6-9036-44de-a92a-502930ed690e",
+          "area_id": "workshop",
+          "name": "Workshop",
+          "rawName": "WORKSHOP",
+          "spaceType": "RecreationRoom",
+          "isCloset": false,
+          "polygon": [
+            [
+              1.675,
+              0.3583
+            ],
+            [
+              -14.175,
+              0.3583
+            ],
+            [
+              -14.175,
+              -11.8167
+            ],
+            [
+              1.675,
+              -11.8167
+            ]
+          ],
+          "centroid": [
+            -6.25,
+            -5.7292
+          ],
+          "areaSqFt": 192.8,
+          "fixedFurniture": [],
+          "fixedStructures": []
+        },
+        {
+          "id": "3e674162-6bc1-4cd1-bc75-71ce94fc31f4",
+          "area_id": "basement_storage",
+          "name": "Basement Storage",
+          "rawName": "STORAGE",
+          "spaceType": "Storage",
+          "isCloset": false,
+          "polygon": [
+            [
+              22.6417,
+              10.5917
+            ],
+            [
+              14.2833,
+              10.5917
+            ],
+            [
+              14.2833,
+              -1.45
+            ],
+            [
+              22.6417,
+              -1.45
+            ]
+          ],
+          "centroid": [
+            18.4625,
+            4.5708
+          ],
+          "areaSqFt": 100.6,
+          "fixedFurniture": [],
+          "fixedStructures": []
+        }
+      ],
+      "walls": {
+        "external": [
+          {
+            "start": [
+              22.8917,
+              10.8417
+            ],
+            "end": [
+              22.8917,
+              -1.7
+            ],
+            "thickness": 0.7071,
+            "length": 12.5417,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": []
+          },
+          {
+            "start": [
+              -14.425,
+              12.1583
+            ],
+            "end": [
+              -14.425,
+              -12.0667
+            ],
+            "thickness": 0.7071,
+            "length": 24.225,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 3.3333,
+                "dEnd": 6.2833,
+                "width": 2.95,
+                "entry": false,
+                "operationType": null,
+                "area_id": "basement_exercise_area",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              14.0333,
+              -12.0667
+            ],
+            "end": [
+              -14.425,
+              -12.0667
+            ],
+            "thickness": 0.7071,
+            "length": 28.4583,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 3.5416,
+                "dEnd": 6.5,
+                "width": 2.9584,
+                "entry": false,
+                "operationType": null,
+                "area_id": "basement_exercise_area",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 12.7083,
+                "dEnd": 15.6583,
+                "width": 2.95,
+                "entry": false,
+                "operationType": null,
+                "area_id": "workshop",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 22.1833,
+                "dEnd": 25.1333,
+                "width": 2.95,
+                "entry": false,
+                "operationType": null,
+                "area_id": "workshop",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              14.0333,
+              -1.7
+            ],
+            "end": [
+              14.0333,
+              -12.0667
+            ],
+            "thickness": 0.7071,
+            "length": 10.3667,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 2.8083,
+                "dEnd": 8.375,
+                "width": 5.5667,
+                "entry": true,
+                "operationType": "Swing",
+                "area_id": "basement_exercise_area",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              22.8917,
+              10.8417
+            ],
+            "end": [
+              14.0333,
+              10.8417
+            ],
+            "thickness": 0.7071,
+            "length": 8.8584,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": []
+          },
+          {
+            "start": [
+              1.925,
+              12.1583
+            ],
+            "end": [
+              -14.425,
+              12.1583
+            ],
+            "thickness": 0.7071,
+            "length": 16.35,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": []
+          },
+          {
+            "start": [
+              22.8917,
+              -1.7
+            ],
+            "end": [
+              14.0333,
+              -1.7
+            ],
+            "thickness": 0.7071,
+            "length": 8.8584,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": []
+          },
+          {
+            "start": [
+              14.0333,
+              6.0833
+            ],
+            "end": [
+              1.925,
+              6.0833
+            ],
+            "thickness": 0.7071,
+            "length": 12.1083,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": []
+          },
+          {
+            "start": [
+              1.925,
+              6.0833
+            ],
+            "end": [
+              1.925,
+              12.1583
+            ],
+            "thickness": 0.7071,
+            "length": 6.075,
+            "angle": 1.570796,
+            "isExternal": true,
+            "openings": []
+          },
+          {
+            "start": [
+              14.0333,
+              10.8417
+            ],
+            "end": [
+              14.0333,
+              6.0833
+            ],
+            "thickness": 0.7071,
+            "length": 4.7584,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": []
+          }
+        ],
+        "internal": [
+          {
+            "start": [
+              1.8417,
+              0.3583
+            ],
+            "end": [
+              1.8417,
+              -12.3167
+            ],
+            "thickness": 0.3333,
+            "length": 12.675,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": []
+          },
+          {
+            "start": [
+              4.675,
+              0.525
+            ],
+            "end": [
+              -14.675,
+              0.525
+            ],
+            "thickness": 0.3334,
+            "length": 19.35,
+            "angle": 3.141593,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 10.9583,
+                "dEnd": 13.5917,
+                "width": 2.6334,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "basement_exercise_area",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              1.675,
+              6
+            ],
+            "end": [
+              -2.6791,
+              6
+            ],
+            "thickness": 0.3512,
+            "length": 4.3541,
+            "angle": 3.141593,
+            "isExternal": false,
+            "openings": []
+          },
+          {
+            "start": [
+              -2.6791,
+              6
+            ],
+            "end": [
+              -4.925,
+              8.6583
+            ],
+            "thickness": 0.3612,
+            "length": 3.48,
+            "angle": 2.27228,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 0.4721,
+                "dEnd": 3.1097,
+                "width": 2.6375,
+                "entry": false,
+                "operationType": "None",
+                "area_id": "laundry_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -4.925,
+              8.6583
+            ],
+            "end": [
+              -4.925,
+              12.4083
+            ],
+            "thickness": 0.3433,
+            "length": 3.75,
+            "angle": 1.570796,
+            "isExternal": false,
+            "openings": []
+          },
+          {
+            "start": [
+              14.0333,
+              -1.45
+            ],
+            "end": [
+              14.0333,
+              5.8333
+            ],
+            "thickness": 0.5,
+            "length": 7.2833,
+            "angle": 1.570796,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 1.8333,
+                "dEnd": 4.475,
+                "width": 2.6417,
+                "entry": false,
+                "operationType": "None",
+                "area_id": "basement_exercise_area",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "index": 1,
+      "id": "downstairs",
+      "label": "1st Floor",
+      "shortLabel": "1st",
+      "floorY": 0,
+      "ceilingHeight": 8.25,
+      "slopedRoof": false,
+      "belowGround": false,
+      "bounds": {
+        "minX": -22.0333,
+        "maxX": 22.8917,
+        "minZ": -12.0667,
+        "maxZ": 12.1583
+      },
+      "spaces": [
+        {
+          "id": "7a4082ca-e1c9-4f71-a010-bc06e381b40f",
+          "area_id": "front_foyer",
+          "name": "Front Foyer",
+          "rawName": "FOYER",
+          "spaceType": "Foyer",
+          "isCloset": false,
+          "polygon": [
+            [
+              -11.0917,
+              6.1583
+            ],
+            [
+              -10.7583,
+              6.1583
+            ],
+            [
+              -10.7583,
+              0.6917
+            ],
+            [
+              -7.7417,
+              0.6917
+            ],
+            [
+              -7.7417,
+              4.125
+            ],
+            [
+              -5.475,
+              4.125
+            ],
+            [
+              -5.475,
+              11.9083
+            ],
+            [
+              -14.175,
+              11.9083
+            ],
+            [
+              -14.175,
+              0.6917
+            ],
+            [
+              -11.0917,
+              0.6917
+            ]
+          ],
+          "centroid": [
+            -9.8483,
+            4.715
+          ],
+          "areaSqFt": 87.8,
+          "fixedFurniture": [],
+          "fixedStructures": [
+            {
+              "class": "Stairs",
+              "polygon": [
+                [
+                  -14.1833,
+                  0.6917
+                ],
+                [
+                  -11.0833,
+                  0.6917
+                ],
+                [
+                  -11.0833,
+                  6.3
+                ],
+                [
+                  -14.1833,
+                  6.3
+                ]
+              ]
+            },
+            {
+              "class": "Stairs",
+              "polygon": [
+                [
+                  -14.175,
+                  7.15
+                ],
+                [
+                  -10.2,
+                  7.15
+                ],
+                [
+                  -10.2,
+                  11.9167
+                ],
+                [
+                  -14.175,
+                  11.9167
+                ]
+              ]
+            },
+            {
+              "class": "Railing",
+              "polygon": [
+                [
+                  -10.7583,
+                  6.1583
+                ],
+                [
+                  -10.7583,
+                  8.8333
+                ],
+                [
+                  -11.0917,
+                  8.8333
+                ],
+                [
+                  -11.0917,
+                  6.1583
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "db0cefbf-f29b-4cb2-ac9e-6e7a5c36eea1",
+          "area_id": "dining_room",
+          "name": "Dining Room",
+          "rawName": "DINING AREA",
+          "spaceType": "Dining",
+          "isCloset": false,
+          "polygon": [
+            [
+              13.7833,
+              0.3583
+            ],
+            [
+              2.0083,
+              0.3583
+            ],
+            [
+              2.0083,
+              -11.8167
+            ],
+            [
+              13.7833,
+              -11.8167
+            ]
+          ],
+          "centroid": [
+            7.8958,
+            -5.7292
+          ],
+          "areaSqFt": 143.2,
+          "fixedFurniture": [],
+          "fixedStructures": []
+        },
+        {
+          "id": "08ad00c0-0755-4a2e-942c-e4620ef0a330",
+          "area_id": "living_room",
+          "name": "Living Room",
+          "rawName": "LIVING ROOM",
+          "spaceType": "LivingRoom",
+          "isCloset": false,
+          "polygon": [
+            [
+              1.675,
+              0.6917
+            ],
+            [
+              13.7833,
+              0.6917
+            ],
+            [
+              13.7833,
+              11.9083
+            ],
+            [
+              -5.1417,
+              11.9083
+            ],
+            [
+              -5.1417,
+              0.6917
+            ],
+            [
+              -3.8667,
+              0.6917
+            ],
+            [
+              -3.8667,
+              -2.425
+            ],
+            [
+              1.675,
+              -2.425
+            ]
+          ],
+          "centroid": [
+            1.6125,
+            2.7167
+          ],
+          "areaSqFt": 229.4,
+          "fixedFurniture": [
+            {
+              "class": "RaisedPlatform",
+              "polygon": [
+                [
+                  1.675,
+                  0.6917
+                ],
+                [
+                  1.675,
+                  1.6167
+                ],
+                [
+                  -3.8583,
+                  1.6167
+                ],
+                [
+                  -3.8667,
+                  0.6917
+                ]
+              ]
+            },
+            {
+              "class": "Fireplace",
+              "polygon": [
+                [
+                  -3.8667,
+                  -2.4333
+                ],
+                [
+                  1.675,
+                  -2.4333
+                ],
+                [
+                  1.675,
+                  0.6917
+                ],
+                [
+                  -3.8667,
+                  0.6917
+                ]
+              ]
+            }
+          ],
+          "fixedStructures": []
+        },
+        {
+          "id": "65d28878-a53c-4a31-b5df-bfec24898aee",
+          "area_id": "front_foyer",
+          "name": "Coat Closet",
+          "rawName": "UNDEFINED",
+          "spaceType": "Undefined",
+          "isCloset": true,
+          "polygon": [
+            [
+              -5.475,
+              3.7917
+            ],
+            [
+              -7.4083,
+              3.7917
+            ],
+            [
+              -7.4083,
+              0.6917
+            ],
+            [
+              -5.475,
+              0.6917
+            ]
+          ],
+          "centroid": [
+            -6.4417,
+            2.2417
+          ],
+          "areaSqFt": 6,
+          "fixedFurniture": [],
+          "fixedStructures": []
+        },
+        {
+          "id": "b23cac95-d9a5-4e32-9337-65f763e5251e",
+          "area_id": "mudroom",
+          "name": "Mudroom",
+          "rawName": "ENTRY",
+          "spaceType": "Entry",
+          "isCloset": false,
+          "polygon": [
+            [
+              -14.5083,
+              1.575
+            ],
+            [
+              -21.7833,
+              1.575
+            ],
+            [
+              -21.7833,
+              -4.5333
+            ],
+            [
+              -14.5083,
+              -4.5333
+            ]
+          ],
+          "centroid": [
+            -18.1458,
+            -1.4792
+          ],
+          "areaSqFt": 44.4,
+          "fixedFurniture": [
+            {
+              "class": "CoatCloset",
+              "polygon": [
+                [
+                  -21.775,
+                  1.575
+                ],
+                [
+                  -21.775,
+                  -4.5333
+                ],
+                [
+                  -20.7917,
+                  -4.5333
+                ],
+                [
+                  -20.7917,
+                  1.575
+                ]
+              ]
+            }
+          ],
+          "fixedStructures": [
+            {
+              "class": "Stairs",
+              "polygon": [
+                [
+                  -15.3333,
+                  -2.7
+                ],
+                [
+                  -14.525,
+                  -2.7
+                ],
+                [
+                  -14.525,
+                  -0.025
+                ],
+                [
+                  -15.3333,
+                  -0.025
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "771cd55b-5e8b-4293-bca8-79377cad8ee0",
+          "area_id": "kitchen",
+          "name": "Kitchen",
+          "rawName": "KITCHEN",
+          "spaceType": "Kitchen",
+          "isCloset": false,
+          "polygon": [
+            [
+              1.675,
+              -2.7583
+            ],
+            [
+              -4.2,
+              -2.7583
+            ],
+            [
+              -4.2,
+              0.3583
+            ],
+            [
+              -14.175,
+              0.3583
+            ],
+            [
+              -14.175,
+              -11.8167
+            ],
+            [
+              1.675,
+              -11.8167
+            ]
+          ],
+          "centroid": [
+            -5.5667,
+            -4.7389
+          ],
+          "areaSqFt": 174.5,
+          "fixedFurniture": [
+            {
+              "class": "BaseCabinet",
+              "polygon": [
+                [
+                  -5.9917,
+                  -3.6917
+                ],
+                [
+                  -11.4917,
+                  -3.6917
+                ],
+                [
+                  -11.4917,
+                  -6.95
+                ],
+                [
+                  -5.9917,
+                  -6.95
+                ]
+              ]
+            },
+            {
+              "class": "BaseCabinet",
+              "polygon": [
+                [
+                  1.675,
+                  -7.1083
+                ],
+                [
+                  -0.2917,
+                  -7.1083
+                ],
+                [
+                  -0.2917,
+                  -9.8417
+                ],
+                [
+                  -14.175,
+                  -9.8417
+                ],
+                [
+                  -14.175,
+                  -11.8167
+                ],
+                [
+                  1.675,
+                  -11.8167
+                ]
+              ]
+            },
+            {
+              "class": "ElectricalAppliance Dishwasher",
+              "polygon": [
+                [
+                  -13.6167,
+                  -11.8167
+                ],
+                [
+                  -11.6333,
+                  -11.8167
+                ],
+                [
+                  -11.6333,
+                  -9.8333
+                ],
+                [
+                  -13.6167,
+                  -9.8333
+                ]
+              ]
+            },
+            {
+              "class": "DoubleSinkLeft",
+              "polygon": [
+                [
+                  -10.25,
+                  -11.8083
+                ],
+                [
+                  -7.95,
+                  -11.8083
+                ],
+                [
+                  -7.95,
+                  -9.8417
+                ],
+                [
+                  -10.25,
+                  -9.8417
+                ]
+              ]
+            },
+            {
+              "class": "ElectricalAppliance DoubleRefrigerator",
+              "polygon": [
+                [
+                  0.3,
+                  -2.7583
+                ],
+                [
+                  -2.6667,
+                  -2.7583
+                ],
+                [
+                  -2.6667,
+                  -4.9083
+                ],
+                [
+                  0.3,
+                  -4.9083
+                ]
+              ]
+            },
+            {
+              "class": "ElectricalAppliance Stove",
+              "polygon": [
+                [
+                  -6.4917,
+                  -11.8167
+                ],
+                [
+                  -4.525,
+                  -11.8167
+                ],
+                [
+                  -4.525,
+                  -9.8417
+                ],
+                [
+                  -6.4917,
+                  -9.8417
+                ]
+              ]
+            },
+            {
+              "class": "WallCabinet",
+              "polygon": [
+                [
+                  -14.175,
+                  -11.8167
+                ],
+                [
+                  -10.725,
+                  -11.8167
+                ],
+                [
+                  -10.725,
+                  -10.825
+                ],
+                [
+                  -14.175,
+                  -10.825
+                ]
+              ]
+            },
+            {
+              "class": "WallCabinet",
+              "polygon": [
+                [
+                  -7.4667,
+                  -11.8083
+                ],
+                [
+                  -2.2667,
+                  -11.8083
+                ],
+                [
+                  -2.2667,
+                  -10.825
+                ],
+                [
+                  -7.4667,
+                  -10.825
+                ]
+              ]
+            },
+            {
+              "class": "WallCabinet",
+              "polygon": [
+                [
+                  1.675,
+                  -11.8167
+                ],
+                [
+                  1.675,
+                  -7.1083
+                ],
+                [
+                  0.6917,
+                  -7.1083
+                ],
+                [
+                  0.6917,
+                  -11.8167
+                ]
+              ]
+            },
+            {
+              "class": "Closet",
+              "polygon": [
+                [
+                  1.675,
+                  -2.7583
+                ],
+                [
+                  0.3,
+                  -2.7583
+                ],
+                [
+                  0.3,
+                  -4.2917
+                ],
+                [
+                  1.675,
+                  -4.2917
+                ]
+              ]
+            }
+          ],
+          "fixedStructures": []
+        },
+        {
+          "id": "742ee762-7244-43c1-8e14-efe34218e020",
+          "area_id": "downstairs_bath",
+          "name": "Downstairs Bath",
+          "rawName": "WC",
+          "spaceType": "Toilet",
+          "isCloset": false,
+          "polygon": [
+            [
+              -14.5083,
+              -4.8667
+            ],
+            [
+              -20.4083,
+              -4.8667
+            ],
+            [
+              -20.4083,
+              -10.4
+            ],
+            [
+              -14.5083,
+              -10.4
+            ]
+          ],
+          "centroid": [
+            -17.4583,
+            -7.6333
+          ],
+          "areaSqFt": 32.7,
+          "fixedFurniture": [
+            {
+              "class": "BaseCabinet",
+              "polygon": [
+                [
+                  -20.4083,
+                  -10.4
+                ],
+                [
+                  -18.4333,
+                  -10.4
+                ],
+                [
+                  -18.4333,
+                  -8.4333
+                ],
+                [
+                  -20.4083,
+                  -8.4333
+                ]
+              ]
+            },
+            {
+              "class": "Toilet",
+              "polygon": [
+                [
+                  -14.5333,
+                  -9.8417
+                ],
+                [
+                  -14.5333,
+                  -8.4833
+                ],
+                [
+                  -16.875,
+                  -8.4833
+                ],
+                [
+                  -16.875,
+                  -9.8417
+                ]
+              ]
+            },
+            {
+              "class": "Sink",
+              "polygon": [
+                [
+                  -20.4083,
+                  -10.4
+                ],
+                [
+                  -18.4333,
+                  -10.4
+                ],
+                [
+                  -18.4333,
+                  -8.425
+                ],
+                [
+                  -20.4083,
+                  -8.425
+                ]
+              ]
+            }
+          ],
+          "fixedStructures": []
+        },
+        {
+          "id": "1eb42a68-82ef-447c-873a-9877082de2eb",
+          "area_id": "playroom",
+          "name": "Playroom",
+          "rawName": "PLAYROOM",
+          "spaceType": "SunRoom",
+          "isCloset": false,
+          "polygon": [
+            [
+              22.6417,
+              11.9083
+            ],
+            [
+              14.2833,
+              11.9083
+            ],
+            [
+              14.2833,
+              -1.45
+            ],
+            [
+              22.6417,
+              -1.45
+            ]
+          ],
+          "centroid": [
+            18.4625,
+            5.2292
+          ],
+          "areaSqFt": 111.5,
+          "fixedFurniture": [],
+          "fixedStructures": []
+        }
+      ],
+      "walls": {
+        "external": [
+          {
+            "start": [
+              -14.425,
+              -10.65
+            ],
+            "end": [
+              -14.425,
+              -12.0667
+            ],
+            "thickness": 0.7071,
+            "length": 1.4167,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": []
+          },
+          {
+            "start": [
+              -22.0333,
+              1.825
+            ],
+            "end": [
+              -22.0333,
+              -4.7833
+            ],
+            "thickness": 0.7071,
+            "length": 6.6083,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": [],
+            "materialTag": "mudroom_siding"
+          },
+          {
+            "start": [
+              22.8917,
+              12.1583
+            ],
+            "end": [
+              22.8917,
+              -1.7
+            ],
+            "thickness": 0.7071,
+            "length": 13.8583,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 0.475,
+                "dEnd": 3.6916,
+                "width": 3.2166,
+                "entry": false,
+                "operationType": null,
+                "area_id": "playroom",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 3.6916,
+                "dEnd": 6.9083,
+                "width": 3.2167,
+                "entry": false,
+                "operationType": null,
+                "area_id": "playroom",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 6.9083,
+                "dEnd": 10.125,
+                "width": 3.2167,
+                "entry": false,
+                "operationType": null,
+                "area_id": "playroom",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 10.125,
+                "dEnd": 13.3416,
+                "width": 3.2166,
+                "entry": false,
+                "operationType": null,
+                "area_id": "playroom",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -14.425,
+              12.1583
+            ],
+            "end": [
+              -14.425,
+              1.825
+            ],
+            "thickness": 0.7071,
+            "length": 10.3333,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 0.775,
+                "dEnd": 4.05,
+                "width": 3.275,
+                "entry": false,
+                "operationType": null,
+                "area_id": "front_foyer",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -14.425,
+              -10.65
+            ],
+            "end": [
+              -20.6583,
+              -10.65
+            ],
+            "thickness": 0.7071,
+            "length": 6.2333,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": []
+          },
+          {
+            "start": [
+              22.8917,
+              -1.7
+            ],
+            "end": [
+              14.0333,
+              -1.7
+            ],
+            "thickness": 0.7071,
+            "length": 8.8584,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 0.425,
+                "dEnd": 3.6417,
+                "width": 3.2167,
+                "entry": false,
+                "operationType": null,
+                "area_id": "playroom",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 3.6417,
+                "dEnd": 6.8584,
+                "width": 3.2167,
+                "entry": false,
+                "operationType": null,
+                "area_id": "playroom",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -20.6583,
+              -4.7833
+            ],
+            "end": [
+              -22.0333,
+              -4.7833
+            ],
+            "thickness": 0.7071,
+            "length": 1.375,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": []
+          },
+          {
+            "start": [
+              -20.6583,
+              -4.7833
+            ],
+            "end": [
+              -20.6583,
+              -10.65
+            ],
+            "thickness": 0.7071,
+            "length": 5.8667,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 0.9334,
+                "dEnd": 3.7667,
+                "width": 2.8333,
+                "entry": false,
+                "operationType": null,
+                "area_id": "downstairs_bath",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -14.425,
+              1.825
+            ],
+            "end": [
+              -22.0333,
+              1.825
+            ],
+            "thickness": 0.7071,
+            "length": 7.6083,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 2.2833,
+                "dEnd": 4.8917,
+                "width": 2.6084,
+                "entry": true,
+                "operationType": "Swing",
+                "area_id": "mudroom",
+                "sensor": null,
+                "lock": "lock.mudroom_door",
+                "contact": "binary_sensor.mudroom_door_open",
+                "label": "Mudroom Door"
+              }
+            ],
+            "materialTag": "mudroom_siding"
+          },
+          {
+            "start": [
+              22.8917,
+              12.1583
+            ],
+            "end": [
+              -14.425,
+              12.1583
+            ],
+            "thickness": 0.7071,
+            "length": 37.3167,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 0.5417,
+                "dEnd": 3.7584,
+                "width": 3.2167,
+                "entry": false,
+                "operationType": null,
+                "area_id": "playroom",
+                "sensor": "binary_sensor.playroom_window_front_right_open",
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 3.7584,
+                "dEnd": 6.975,
+                "width": 3.2166,
+                "entry": false,
+                "operationType": null,
+                "area_id": "playroom",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 13.75,
+                "dEnd": 16.1584,
+                "width": 2.4084,
+                "entry": false,
+                "operationType": null,
+                "area_id": "living_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 16.1584,
+                "dEnd": 20.95,
+                "width": 4.7916,
+                "entry": false,
+                "operationType": null,
+                "area_id": "living_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 20.975,
+                "dEnd": 23.375,
+                "width": 2.4,
+                "entry": false,
+                "operationType": null,
+                "area_id": "living_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "door",
+                "dStart": 29.2584,
+                "dEnd": 32.2167,
+                "width": 2.9583,
+                "entry": true,
+                "operationType": "Swing",
+                "area_id": "front_foyer",
+                "sensor": null,
+                "lock": "lock.front_door",
+                "contact": "binary_sensor.front_door_open",
+                "label": "Front Door"
+              }
+            ]
+          },
+          {
+            "start": [
+              14.0333,
+              -12.0667
+            ],
+            "end": [
+              -14.425,
+              -12.0667
+            ],
+            "thickness": 0.7071,
+            "length": 28.4583,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 2.75,
+                "dEnd": 5.7,
+                "width": 2.95,
+                "entry": false,
+                "operationType": null,
+                "area_id": "dining_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 5.7,
+                "dEnd": 8.6583,
+                "width": 2.9583,
+                "entry": false,
+                "operationType": null,
+                "area_id": "dining_room",
+                "sensor": "binary_sensor.dining_room_window_left_open",
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 13.0416,
+                "dEnd": 16.3083,
+                "width": 3.2667,
+                "entry": false,
+                "operationType": null,
+                "area_id": "kitchen",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 21.4666,
+                "dEnd": 24.7333,
+                "width": 3.2667,
+                "entry": false,
+                "operationType": null,
+                "area_id": "kitchen",
+                "sensor": "binary_sensor.kitchen_window_sink_open",
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              14.0333,
+              -1.7
+            ],
+            "end": [
+              14.0333,
+              -12.0667
+            ],
+            "thickness": 0.7071,
+            "length": 10.3667,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 2.9583,
+                "dEnd": 5.575,
+                "width": 2.6167,
+                "entry": true,
+                "operationType": "Swing",
+                "area_id": "dining_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          }
+        ],
+        "internal": [
+          {
+            "start": [
+              -5.3083,
+              12.4083
+            ],
+            "end": [
+              -5.3083,
+              0.3583
+            ],
+            "thickness": 0.3333,
+            "length": 12.05,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 3.1416,
+                "dEnd": 8.075,
+                "width": 4.9334,
+                "entry": false,
+                "operationType": "None",
+                "area_id": "front_foyer",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -4.0334,
+              0.525
+            ],
+            "end": [
+              -4.0334,
+              -2.5917
+            ],
+            "thickness": 0.4714,
+            "length": 3.1166,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": []
+          },
+          {
+            "start": [
+              -14.175,
+              -4.7
+            ],
+            "end": [
+              -20.4083,
+              -4.7
+            ],
+            "thickness": 0.3334,
+            "length": 6.2333,
+            "angle": 3.141593,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 2.5417,
+                "dEnd": 5.15,
+                "width": 2.6083,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "mudroom",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -14.3417,
+              1.575
+            ],
+            "end": [
+              -14.3417,
+              -10.4
+            ],
+            "thickness": 0.3333,
+            "length": 11.975,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 1.6,
+                "dEnd": 4.2333,
+                "width": 2.6333,
+                "entry": false,
+                "operationType": "None",
+                "area_id": "mudroom",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -7.575,
+              3.9584
+            ],
+            "end": [
+              -7.575,
+              0.3583
+            ],
+            "thickness": 0.4024,
+            "length": 3.6001,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 0.4167,
+                "dEnd": 3.0501,
+                "width": 2.6334,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "front_foyer",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              14.1167,
+              0.525
+            ],
+            "end": [
+              1.8417,
+              0.525
+            ],
+            "thickness": 0.4024,
+            "length": 12.2751,
+            "angle": 3.141593,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 3.4834,
+                "dEnd": 8.7168,
+                "width": 5.2333,
+                "entry": false,
+                "operationType": "None",
+                "area_id": "dining_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -4.0334,
+              0.525
+            ],
+            "end": [
+              -14.5083,
+              0.525
+            ],
+            "thickness": 0.4024,
+            "length": 10.4749,
+            "angle": 3.141593,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 3.9749,
+                "dEnd": 6.6083,
+                "width": 2.6334,
+                "entry": false,
+                "operationType": "None",
+                "area_id": "front_foyer",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              1.8417,
+              0.525
+            ],
+            "end": [
+              1.8417,
+              -12.3167
+            ],
+            "thickness": 0.4024,
+            "length": 12.8417,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 4.8833,
+                "dEnd": 7.5167,
+                "width": 2.6334,
+                "entry": false,
+                "operationType": "None",
+                "area_id": "dining_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              2.0083,
+              -2.5917
+            ],
+            "end": [
+              -4.0334,
+              -2.5917
+            ],
+            "thickness": 0.4023,
+            "length": 6.0417,
+            "angle": 3.141593,
+            "isExternal": false,
+            "openings": []
+          },
+          {
+            "start": [
+              -5.1417,
+              3.9584
+            ],
+            "end": [
+              -7.575,
+              3.9584
+            ],
+            "thickness": 0.4024,
+            "length": 2.4333,
+            "angle": 3.141593,
+            "isExternal": false,
+            "openings": []
+          },
+          {
+            "start": [
+              -10.925,
+              6.1583
+            ],
+            "end": [
+              -10.925,
+              0.3583
+            ],
+            "thickness": 0.3334,
+            "length": 5.8,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 2.7166,
+                "dEnd": 5.3333,
+                "width": 2.6167,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "front_foyer",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              14.0333,
+              12.4083
+            ],
+            "end": [
+              14.0333,
+              -1.95
+            ],
+            "thickness": 0.5,
+            "length": 14.3583,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 3.9666,
+                "dEnd": 8.9,
+                "width": 4.9334,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "living_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "index": 2,
+      "id": "upstairs",
+      "label": "2nd Floor",
+      "shortLabel": "2nd",
+      "floorY": 9.0833,
+      "ceilingHeight": 7.75,
+      "slopedRoof": false,
+      "belowGround": false,
+      "bounds": {
+        "minX": -14.425,
+        "maxX": 14.0333,
+        "minZ": -12.0667,
+        "maxZ": 12.1583
+      },
+      "spaces": [
+        {
+          "id": "ab96edd4-4e19-4280-beff-7db3185eaae0",
+          "area_id": "master_bedroom",
+          "name": "Master Bedroom",
+          "rawName": "PRIMARY BEDROOM",
+          "spaceType": "Bedroom",
+          "isCloset": false,
+          "polygon": [
+            [
+              13.7833,
+              11.9083
+            ],
+            [
+              -0.2167,
+              11.9083
+            ],
+            [
+              -0.2167,
+              3.9417
+            ],
+            [
+              2.3167,
+              1.5417
+            ],
+            [
+              13.7833,
+              1.5417
+            ]
+          ],
+          "centroid": [
+            5.89,
+            6.1683
+          ],
+          "areaSqFt": 141.9,
+          "fixedFurniture": [],
+          "fixedStructures": []
+        },
+        {
+          "id": "afa87ef9-64e7-438d-9823-a0bd8d2060ca",
+          "area_id": "master_bedroom",
+          "name": "Primary Closet",
+          "rawName": "UNDEFINED",
+          "spaceType": "Undefined",
+          "isCloset": true,
+          "polygon": [
+            [
+              -0.55,
+              11.9083
+            ],
+            [
+              -2.55,
+              11.9083
+            ],
+            [
+              -2.55,
+              4.125
+            ],
+            [
+              -0.55,
+              4.125
+            ]
+          ],
+          "centroid": [
+            -1.55,
+            8.0167
+          ],
+          "areaSqFt": 15.6,
+          "fixedFurniture": [
+            {
+              "class": "CoatCloset",
+              "polygon": [
+                [
+                  -2.55,
+                  11.9167
+                ],
+                [
+                  -2.55,
+                  4.125
+                ],
+                [
+                  -1.5583,
+                  4.125
+                ],
+                [
+                  -1.5583,
+                  11.9167
+                ]
+              ]
+            }
+          ],
+          "fixedStructures": []
+        },
+        {
+          "id": "2a24d4d2-7365-40c9-b580-4dc29c51d88a",
+          "area_id": "office",
+          "name": "Office",
+          "rawName": "OFFICE",
+          "spaceType": "Office",
+          "isCloset": false,
+          "polygon": [
+            [
+              -2.8833,
+              11.9083
+            ],
+            [
+              -10.7583,
+              11.9083
+            ],
+            [
+              -10.7583,
+              4.125
+            ],
+            [
+              -2.8833,
+              4.125
+            ]
+          ],
+          "centroid": [
+            -6.8208,
+            8.0167
+          ],
+          "areaSqFt": 61.2,
+          "fixedFurniture": [],
+          "fixedStructures": []
+        },
+        {
+          "id": "3dd4741b-be26-4ca6-a86c-8b14a82568d0",
+          "area_id": "upstairs_hallway",
+          "name": "Upstairs Hallway",
+          "rawName": "HALL",
+          "spaceType": "Hall",
+          "isCloset": false,
+          "polygon": [
+            [
+              2.1833,
+              1.2083
+            ],
+            [
+              -0.55,
+              3.7917
+            ],
+            [
+              -7.4083,
+              3.7917
+            ],
+            [
+              -7.4083,
+              0.6917
+            ],
+            [
+              -1.175,
+              0.6917
+            ],
+            [
+              -1.175,
+              -5.0833
+            ],
+            [
+              2.1833,
+              -5.0833
+            ]
+          ],
+          "centroid": [
+            -1.9071,
+            0.0012
+          ],
+          "areaSqFt": 45.6,
+          "fixedFurniture": [],
+          "fixedStructures": []
+        },
+        {
+          "id": "afeaa5a7-830b-4b68-8187-03d41c38552b",
+          "area_id": "maggie_s_room",
+          "name": "Maggie's Closet",
+          "rawName": "UNDEFINED",
+          "spaceType": "Undefined",
+          "isCloset": true,
+          "polygon": [
+            [
+              13.7833,
+              1.2083
+            ],
+            [
+              2.5167,
+              1.2083
+            ],
+            [
+              2.5167,
+              -0.1083
+            ],
+            [
+              13.7833,
+              -0.1083
+            ]
+          ],
+          "centroid": [
+            8.15,
+            0.55
+          ],
+          "areaSqFt": 14.9,
+          "fixedFurniture": [
+            {
+              "class": "CoatCloset",
+              "polygon": [
+                [
+                  13.7833,
+                  1.2083
+                ],
+                [
+                  2.5167,
+                  1.2083
+                ],
+                [
+                  2.5167,
+                  0.225
+                ],
+                [
+                  13.7833,
+                  0.225
+                ]
+              ]
+            }
+          ],
+          "fixedStructures": []
+        },
+        {
+          "id": "d64cc7e3-45bc-4627-9173-e45783d84f86",
+          "area_id": "upstairs_hallway",
+          "name": "Hall Closet",
+          "rawName": "UNDEFINED",
+          "spaceType": "Undefined",
+          "isCloset": true,
+          "polygon": [
+            [
+              -1.5083,
+              0.3583
+            ],
+            [
+              -3.8667,
+              0.3583
+            ],
+            [
+              -3.8667,
+              -5.0833
+            ],
+            [
+              -1.5083,
+              -5.0833
+            ]
+          ],
+          "centroid": [
+            -2.6875,
+            -2.3625
+          ],
+          "areaSqFt": 12.8,
+          "fixedFurniture": [],
+          "fixedStructures": []
+        },
+        {
+          "id": "6d41f1e9-9955-4522-9b9d-020a4486a199",
+          "area_id": "max_s_room",
+          "name": "Max's Room",
+          "rawName": "BEDROOM",
+          "spaceType": "Bedroom",
+          "isCloset": false,
+          "polygon": [
+            [
+              -4.2,
+              0.3583
+            ],
+            [
+              -14.175,
+              0.3583
+            ],
+            [
+              -14.175,
+              -11.8167
+            ],
+            [
+              -4.2,
+              -11.8167
+            ]
+          ],
+          "centroid": [
+            -9.1875,
+            -5.7292
+          ],
+          "areaSqFt": 121.3,
+          "fixedFurniture": [],
+          "fixedStructures": []
+        },
+        {
+          "id": "0a9d9acb-41f1-447c-9e0d-229fdcd254a7",
+          "area_id": "maggie_s_room",
+          "name": "Maggie's Room",
+          "rawName": "BEDROOM",
+          "spaceType": "Bedroom",
+          "isCloset": false,
+          "polygon": [
+            [
+              13.7833,
+              -0.4417
+            ],
+            [
+              2.5167,
+              -0.4417
+            ],
+            [
+              2.5167,
+              -11.8167
+            ],
+            [
+              13.7833,
+              -11.8167
+            ]
+          ],
+          "centroid": [
+            8.15,
+            -6.1292
+          ],
+          "areaSqFt": 128,
+          "fixedFurniture": [],
+          "fixedStructures": []
+        },
+        {
+          "id": "db42e2e5-7b14-4e99-8362-306ae472c392",
+          "area_id": "upstairs_bath",
+          "name": "Upstairs Bath",
+          "rawName": "BATH",
+          "spaceType": "FullBath",
+          "isCloset": false,
+          "polygon": [
+            [
+              2.1833,
+              -5.4167
+            ],
+            [
+              -3.8667,
+              -5.4167
+            ],
+            [
+              -3.8667,
+              -9.5083
+            ],
+            [
+              -1.1167,
+              -9.5083
+            ],
+            [
+              -1.1167,
+              -9.8417
+            ],
+            [
+              -3.8667,
+              -9.8417
+            ],
+            [
+              -3.8667,
+              -11.8167
+            ],
+            [
+              2.1833,
+              -11.8167
+            ]
+          ],
+          "centroid": [
+            -1.6667,
+            -9.1458
+          ],
+          "areaSqFt": 37.7,
+          "fixedFurniture": [
+            {
+              "class": "BaseCabinet",
+              "polygon": [
+                [
+                  2.175,
+                  -11.825
+                ],
+                [
+                  2.175,
+                  -8.9833
+                ],
+                [
+                  0.2,
+                  -8.9833
+                ],
+                [
+                  0.2,
+                  -11.825
+                ]
+              ]
+            },
+            {
+              "class": "Bathtub",
+              "polygon": [
+                [
+                  -3.8667,
+                  -5.4167
+                ],
+                [
+                  -3.8667,
+                  -9.5083
+                ],
+                [
+                  -1.1333,
+                  -9.5083
+                ],
+                [
+                  -1.1333,
+                  -5.4167
+                ]
+              ]
+            },
+            {
+              "class": "Toilet",
+              "polygon": [
+                [
+                  -3.875,
+                  -10.275
+                ],
+                [
+                  -3.875,
+                  -11.6333
+                ],
+                [
+                  -1.5333,
+                  -11.6333
+                ],
+                [
+                  -1.5333,
+                  -10.275
+                ]
+              ]
+            },
+            {
+              "class": "RoundSink",
+              "polygon": [
+                [
+                  2.1833,
+                  -10.7
+                ],
+                [
+                  2.1833,
+                  -9.1917
+                ],
+                [
+                  0.5417,
+                  -9.1917
+                ],
+                [
+                  0.5417,
+                  -10.7
+                ]
+              ]
+            },
+            {
+              "class": "WallCabinet",
+              "polygon": [
+                [
+                  -3.8667,
+                  -9.8333
+                ],
+                [
+                  -3.8667,
+                  -11.8167
+                ],
+                [
+                  -2.8833,
+                  -11.8167
+                ],
+                [
+                  -2.8833,
+                  -9.8333
+                ]
+              ]
+            },
+            {
+              "class": "Shower",
+              "polygon": [
+                [
+                  -2,
+                  -5.4167
+                ],
+                [
+                  -3.0667,
+                  -5.4167
+                ],
+                [
+                  -3.0667,
+                  -6.0583
+                ],
+                [
+                  -2,
+                  -6.0583
+                ]
+              ]
+            }
+          ],
+          "fixedStructures": []
+        },
+        {
+          "id": "94b1e8e4-c03d-40e0-8716-5c3ae2b0e9be",
+          "area_id": "upstairs_hallway",
+          "name": "Upstairs Hallway",
+          "rawName": "HALL",
+          "spaceType": "Hall",
+          "isCloset": false,
+          "polygon": [
+            [
+              -7.7417,
+              3.7917
+            ],
+            [
+              -11.0917,
+              3.7917
+            ],
+            [
+              -11.0917,
+              11.9083
+            ],
+            [
+              -14.175,
+              11.9083
+            ],
+            [
+              -14.175,
+              0.6917
+            ],
+            [
+              -7.7417,
+              0.6917
+            ]
+          ],
+          "centroid": [
+            -11.0028,
+            5.4639
+          ],
+          "areaSqFt": 44.9,
+          "fixedFurniture": [],
+          "fixedStructures": [
+            {
+              "class": "Stairs",
+              "polygon": [
+                [
+                  -14.1917,
+                  6.3
+                ],
+                [
+                  -11.0833,
+                  6.3
+                ],
+                [
+                  -11.0833,
+                  8.0083
+                ],
+                [
+                  -14.1917,
+                  8.0083
+                ]
+              ]
+            },
+            {
+              "class": "Stairs",
+              "polygon": [
+                [
+                  -14.1833,
+                  0.6917
+                ],
+                [
+                  -7.7417,
+                  0.6917
+                ],
+                [
+                  -7.7417,
+                  5.45
+                ],
+                [
+                  -14.1833,
+                  5.45
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "walls": {
+        "external": [
+          {
+            "start": [
+              14.0333,
+              12.1583
+            ],
+            "end": [
+              14.0333,
+              -12.0667
+            ],
+            "thickness": 0.7071,
+            "length": 24.225,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 6.4833,
+                "dEnd": 9.4416,
+                "width": 2.9583,
+                "entry": false,
+                "operationType": null,
+                "area_id": "master_bedroom",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 16.0083,
+                "dEnd": 18.975,
+                "width": 2.9667,
+                "entry": false,
+                "operationType": null,
+                "area_id": "maggie_s_room",
+                "sensor": "binary_sensor.maggie_s_window_side_yard",
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -14.425,
+              12.1583
+            ],
+            "end": [
+              -14.425,
+              -12.0667
+            ],
+            "thickness": 0.7071,
+            "length": 24.225,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 7.6583,
+                "dEnd": 10.625,
+                "width": 2.9667,
+                "entry": false,
+                "operationType": null,
+                "area_id": "upstairs_hallway",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 15.925,
+                "dEnd": 18.8916,
+                "width": 2.9666,
+                "entry": false,
+                "operationType": null,
+                "area_id": "max_s_room",
+                "sensor": "binary_sensor.max_s_window_driveway_open",
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              14.0333,
+              12.1583
+            ],
+            "end": [
+              -14.425,
+              12.1583
+            ],
+            "thickness": 0.7071,
+            "length": 28.4583,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 4.0166,
+                "dEnd": 7.2916,
+                "width": 3.275,
+                "entry": false,
+                "operationType": null,
+                "area_id": "master_bedroom",
+                "sensor": "binary_sensor.master_bed_window_front_right_open",
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 7.2916,
+                "dEnd": 10.5666,
+                "width": 3.275,
+                "entry": false,
+                "operationType": null,
+                "area_id": "master_bedroom",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 17.65,
+                "dEnd": 20.9333,
+                "width": 3.2833,
+                "entry": false,
+                "operationType": null,
+                "area_id": "office",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 20.9333,
+                "dEnd": 24.2083,
+                "width": 3.275,
+                "entry": false,
+                "operationType": null,
+                "area_id": "office",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              14.0333,
+              -12.0667
+            ],
+            "end": [
+              -14.425,
+              -12.0667
+            ],
+            "thickness": 0.7071,
+            "length": 28.4583,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 4.6166,
+                "dEnd": 7.5833,
+                "width": 2.9667,
+                "entry": false,
+                "operationType": null,
+                "area_id": "maggie_s_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 13.1916,
+                "dEnd": 16.1583,
+                "width": 2.9667,
+                "entry": false,
+                "operationType": null,
+                "area_id": "upstairs_bath",
+                "sensor": "binary_sensor.bathroom_window_open",
+                "lock": null,
+                "contact": null,
+                "label": null
+              },
+              {
+                "kind": "window",
+                "dStart": 22.5583,
+                "dEnd": 25.5166,
+                "width": 2.9583,
+                "entry": false,
+                "operationType": null,
+                "area_id": "max_s_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          }
+        ],
+        "internal": [
+          {
+            "start": [
+              -1.3417,
+              0.525
+            ],
+            "end": [
+              -1.3417,
+              -5.4167
+            ],
+            "thickness": 0.4024,
+            "length": 5.9417,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 2.725,
+                "dEnd": 5.3583,
+                "width": 2.6333,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "upstairs_hallway",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -2.7167,
+              12.4083
+            ],
+            "end": [
+              -2.7167,
+              3.7917
+            ],
+            "thickness": 0.3333,
+            "length": 8.6166,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": []
+          },
+          {
+            "start": [
+              -4.0334,
+              0.6917
+            ],
+            "end": [
+              -4.0334,
+              -12.3167
+            ],
+            "thickness": 0.3333,
+            "length": 13.0084,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": []
+          },
+          {
+            "start": [
+              -1.3417,
+              0.525
+            ],
+            "end": [
+              -14.675,
+              0.525
+            ],
+            "thickness": 0.4024,
+            "length": 13.3334,
+            "angle": 3.141593,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 3.15,
+                "dEnd": 5.7833,
+                "width": 2.6333,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "upstairs_hallway",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -10.925,
+              12.4083
+            ],
+            "end": [
+              -10.925,
+              3.9584
+            ],
+            "thickness": 0.4024,
+            "length": 8.45,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 0.9083,
+                "dEnd": 4.1833,
+                "width": 3.275,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "office",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              2.5167,
+              -5.25
+            ],
+            "end": [
+              -4.2,
+              -5.25
+            ],
+            "thickness": 0.3334,
+            "length": 6.7167,
+            "angle": 3.141593,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 0.6834,
+                "dEnd": 3.325,
+                "width": 2.6416,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "upstairs_hallway",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              14.2833,
+              1.375
+            ],
+            "end": [
+              2.25,
+              1.375
+            ],
+            "thickness": 0.3462,
+            "length": 12.0333,
+            "angle": 3.141593,
+            "isExternal": false,
+            "openings": []
+          },
+          {
+            "start": [
+              -7.575,
+              0.3583
+            ],
+            "end": [
+              -7.575,
+              4.125
+            ],
+            "thickness": 0.3334,
+            "length": 3.7667,
+            "angle": 1.570796,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 0.6667,
+                "dEnd": 3.3,
+                "width": 2.6333,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "upstairs_hallway",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              2.35,
+              1.5333
+            ],
+            "end": [
+              2.35,
+              -12.3167
+            ],
+            "thickness": 0.3334,
+            "length": 13.85,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 2.2333,
+                "dEnd": 4.875,
+                "width": 2.6417,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "upstairs_hallway",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -0.3834,
+              3.8667
+            ],
+            "end": [
+              -0.3834,
+              12.4083
+            ],
+            "thickness": 0.3494,
+            "length": 8.5416,
+            "angle": 1.570796,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 1.1083,
+                "dEnd": 7.3333,
+                "width": 6.225,
+                "entry": false,
+                "operationType": "Fold",
+                "area_id": "master_bedroom",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -0.2167,
+              3.9584
+            ],
+            "end": [
+              -10.925,
+              3.9584
+            ],
+            "thickness": 0.4024,
+            "length": 10.7083,
+            "angle": 3.141593,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 4.275,
+                "dEnd": 6.9,
+                "width": 2.625,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "office",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              2.25,
+              1.375
+            ],
+            "end": [
+              -0.3834,
+              3.8667
+            ],
+            "thickness": 0.3623,
+            "length": 3.6253,
+            "angle": 2.383826,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 0.4905,
+                "dEnd": 3.1256,
+                "width": 2.635,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "master_bedroom",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              2.1833,
+              -0.275
+            ],
+            "end": [
+              14.2833,
+              -0.275
+            ],
+            "thickness": 0.3334,
+            "length": 12.1,
+            "angle": 0,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 1.7,
+                "dEnd": 10.975,
+                "width": 9.275,
+                "entry": false,
+                "operationType": "None",
+                "area_id": "maggie_s_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              -4.2,
+              -9.675
+            ],
+            "end": [
+              -1.1167,
+              -9.675
+            ],
+            "thickness": 0.3334,
+            "length": 3.0833,
+            "angle": 0,
+            "isExternal": false,
+            "openings": []
+          }
+        ]
+      }
+    },
+    {
+      "index": 3,
+      "id": "attic",
+      "label": "Attic (3rd)",
+      "shortLabel": "3rd",
+      "floorY": 17.6667,
+      "ceilingHeight": 7,
+      "slopedRoof": true,
+      "belowGround": false,
+      "bounds": {
+        "minX": -14.425,
+        "maxX": 14.0333,
+        "minZ": -6.9167,
+        "maxZ": 7.3917
+      },
+      "spaces": [
+        {
+          "id": "9a5639d7-91b0-41c0-ab9c-07dfffb779ab",
+          "area_id": "madeleine_s_room",
+          "name": "Madeleine's Room",
+          "rawName": "BEDROOM",
+          "spaceType": "Bedroom",
+          "isCloset": false,
+          "polygon": [
+            [
+              13.7833,
+              7.1417
+            ],
+            [
+              -14.175,
+              7.1417
+            ],
+            [
+              -14.175,
+              -4.9167
+            ],
+            [
+              -8.775,
+              -4.9167
+            ],
+            [
+              -8.775,
+              -2.0917
+            ],
+            [
+              -8.4417,
+              -2.0917
+            ],
+            [
+              -8.4417,
+              -4.9167
+            ],
+            [
+              -6.0833,
+              -4.9167
+            ],
+            [
+              -6.0833,
+              -0.2833
+            ],
+            [
+              1.0917,
+              -0.2833
+            ],
+            [
+              4.1417,
+              -3.3333
+            ],
+            [
+              4.1417,
+              -4.9167
+            ],
+            [
+              5.9417,
+              -4.9167
+            ],
+            [
+              5.9417,
+              -6.6667
+            ],
+            [
+              13.7833,
+              -6.6667
+            ]
+          ],
+          "centroid": [
+            -1.7417,
+            -2.4422
+          ],
+          "areaSqFt": 307,
+          "fixedFurniture": [
+            {
+              "class": "Closet",
+              "polygon": [
+                [
+                  -8.4167,
+                  -4.9083
+                ],
+                [
+                  -6.0833,
+                  -4.9083
+                ],
+                [
+                  -6.0833,
+                  -2.8333
+                ],
+                [
+                  -8.4167,
+                  -2.8333
+                ]
+              ]
+            },
+            {
+              "class": "CoatCloset",
+              "polygon": [
+                [
+                  -14.175,
+                  -4.9083
+                ],
+                [
+                  -8.775,
+                  -4.9083
+                ],
+                [
+                  -8.775,
+                  -3.925
+                ],
+                [
+                  -14.175,
+                  -3.925
+                ]
+              ]
+            }
+          ],
+          "fixedStructures": [
+            {
+              "class": "Stairs",
+              "polygon": [
+                [
+                  -14.1833,
+                  0.6917
+                ],
+                [
+                  -11.0917,
+                  0.6917
+                ],
+                [
+                  -11.0917,
+                  7.15
+                ],
+                [
+                  -14.1833,
+                  7.15
+                ]
+              ]
+            },
+            {
+              "class": "Railing",
+              "polygon": [
+                [
+                  -11.0833,
+                  7.1417
+                ],
+                [
+                  -11.1167,
+                  3.7917
+                ],
+                [
+                  -10.7833,
+                  3.7833
+                ],
+                [
+                  -10.75,
+                  7.1417
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "921ee2da-d2c5-4db4-9015-afedd7cbc36b",
+          "area_id": "madeleine_s_room",
+          "name": "Attic Closet",
+          "rawName": "ROOM",
+          "spaceType": "Room",
+          "isCloset": true,
+          "polygon": [
+            [
+              3.8083,
+              -3.4667
+            ],
+            [
+              0.95,
+              -0.6167
+            ],
+            [
+              -5.7333,
+              -0.6167
+            ],
+            [
+              -5.7333,
+              -4.9167
+            ],
+            [
+              3.8083,
+              -4.9167
+            ]
+          ],
+          "centroid": [
+            -0.58,
+            -2.9067
+          ],
+          "areaSqFt": 36.9,
+          "fixedFurniture": [],
+          "fixedStructures": []
+        }
+      ],
+      "walls": {
+        "external": [
+          {
+            "start": [
+              14.0333,
+              -6.9167
+            ],
+            "end": [
+              5.6917,
+              -6.9167
+            ],
+            "thickness": 0.7071,
+            "length": 8.3416,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": []
+          },
+          {
+            "start": [
+              -14.425,
+              7.3917
+            ],
+            "end": [
+              -14.425,
+              -5.1667
+            ],
+            "thickness": 0.7071,
+            "length": 12.5584,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 5.8667,
+                "dEnd": 9.1417,
+                "width": 3.275,
+                "entry": false,
+                "operationType": null,
+                "area_id": "madeleine_s_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              14.0333,
+              7.3917
+            ],
+            "end": [
+              14.0333,
+              -6.9167
+            ],
+            "thickness": 0.7071,
+            "length": 14.3084,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": [
+              {
+                "kind": "window",
+                "dStart": 5.4584,
+                "dEnd": 8.7334,
+                "width": 3.275,
+                "entry": false,
+                "operationType": null,
+                "area_id": "madeleine_s_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          },
+          {
+            "start": [
+              14.0333,
+              7.3917
+            ],
+            "end": [
+              -14.425,
+              7.3917
+            ],
+            "thickness": 0.7071,
+            "length": 28.4583,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": []
+          },
+          {
+            "start": [
+              5.6917,
+              -5.1667
+            ],
+            "end": [
+              -14.425,
+              -5.1667
+            ],
+            "thickness": 0.7071,
+            "length": 20.1167,
+            "angle": 3.141593,
+            "isExternal": true,
+            "openings": []
+          },
+          {
+            "start": [
+              5.6917,
+              -5.1667
+            ],
+            "end": [
+              5.6917,
+              -6.9167
+            ],
+            "thickness": 0.7071,
+            "length": 1.75,
+            "angle": -1.570796,
+            "isExternal": true,
+            "openings": []
+          }
+        ],
+        "internal": [
+          {
+            "start": [
+              -8.6084,
+              -5.4167
+            ],
+            "end": [
+              -8.6084,
+              -2.0917
+            ],
+            "thickness": 0.3333,
+            "length": 3.325,
+            "angle": 1.570796,
+            "isExternal": false,
+            "openings": []
+          },
+          {
+            "start": [
+              3.975,
+              -5.4167
+            ],
+            "end": [
+              3.975,
+              -3.4
+            ],
+            "thickness": 0.3462,
+            "length": 2.0167,
+            "angle": 1.570796,
+            "isExternal": false,
+            "openings": []
+          },
+          {
+            "start": [
+              3.975,
+              -3.4
+            ],
+            "end": [
+              1.0208,
+              -0.45
+            ],
+            "thickness": 0.3607,
+            "length": 4.1749,
+            "angle": 2.356897,
+            "isExternal": false,
+            "openings": []
+          },
+          {
+            "start": [
+              1.0208,
+              -0.45
+            ],
+            "end": [
+              -5.9,
+              -0.45
+            ],
+            "thickness": 0.4169,
+            "length": 6.9208,
+            "angle": 3.141593,
+            "isExternal": false,
+            "openings": []
+          },
+          {
+            "start": [
+              -5.9,
+              -0.45
+            ],
+            "end": [
+              -5.9,
+              -5.4167
+            ],
+            "thickness": 0.4024,
+            "length": 4.9667,
+            "angle": -1.570796,
+            "isExternal": false,
+            "openings": [
+              {
+                "kind": "door",
+                "dStart": 0.2833,
+                "dEnd": 2.3417,
+                "width": 2.0584,
+                "entry": false,
+                "operationType": "Swing",
+                "area_id": "madeleine_s_room",
+                "sensor": null,
+                "lock": null,
+                "contact": null,
+                "label": null
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "defaultBindings": {
+    "sun": "sun.sun",
+    "climate": [
+      {
+        "entity_id": "climate.downstairs",
+        "area_id": "dining_room",
+        "label": "Downstairs HVAC",
+        "floorIndex": 1
+      },
+      {
+        "entity_id": "climate.upstairs",
+        "area_id": "upstairs_hallway",
+        "label": "Upstairs HVAC",
+        "floorIndex": 2
+      }
+    ],
+    "rooms": {
+      "basement_exercise_area": {
+        "lights": [
+          "light.basement_exercise_area_main_lights",
+          "light.basement_stairs_main_lights"
+        ],
+        "temperature": "sensor.basement_temperature",
+        "motion": "binary_sensor.basement_motion"
+      },
+      "laundry_room": {
+        "lights": [],
+        "temperature": null,
+        "motion": null
+      },
+      "workshop": {
+        "lights": [
+          "light.workshop_main_lights"
+        ],
+        "temperature": null,
+        "motion": null
+      },
+      "basement_storage": {
+        "lights": [
+          "light.basement_storage_room_lights"
+        ],
+        "temperature": null,
+        "motion": null
+      },
+      "front_foyer": {
+        "lights": [
+          "light.front_foyer_pendants",
+          "light.main_stairs_main_lights"
+        ],
+        "temperature": "sensor.entryway_sensor_temperature",
+        "motion": "binary_sensor.entryway_sensor_motion",
+        "locks": [
+          "lock.front_door"
+        ],
+        "contacts": [
+          "binary_sensor.front_door_open"
+        ]
+      },
+      "mudroom": {
+        "lights": [],
+        "temperature": null,
+        "motion": null,
+        "locks": [
+          "lock.mudroom_door"
+        ],
+        "contacts": [
+          "binary_sensor.mudroom_door_open"
+        ]
+      },
+      "downstairs_bath": {
+        "lights": [],
+        "temperature": "sensor.bathroom_temperature",
+        "motion": "binary_sensor.bathroom_motion"
+      },
+      "kitchen": {
+        "lights": [
+          "light.kitchen_main_lights",
+          "light.kitchen_island_pendants"
+        ],
+        "temperature": "sensor.kitchen_temperature",
+        "motion": "binary_sensor.kitchen_motion",
+        "windows": [
+          "binary_sensor.kitchen_window_sink_open"
+        ]
+      },
+      "dining_room": {
+        "lights": [
+          "light.dining_room_chandelier",
+          "light.buffet_lamp"
+        ],
+        "temperature": "sensor.downstairs_temperature",
+        "motion": "binary_sensor.downstairs_motion",
+        "windows": [
+          "binary_sensor.dining_room_window_left_open"
+        ]
+      },
+      "living_room": {
+        "lights": [
+          "light.hue_color_lamp_1",
+          "light.table_lamp"
+        ],
+        "temperature": "sensor.living_room_temperature",
+        "motion": "binary_sensor.living_room_confirmed_motion"
+      },
+      "playroom": {
+        "lights": [],
+        "temperature": "sensor.playroom_temperature",
+        "motion": "binary_sensor.playroom_motion",
+        "windows": [
+          "binary_sensor.playroom_window_front_right_open"
+        ]
+      },
+      "master_bedroom": {
+        "lights": [
+          "light.master_bedroom_main_lights",
+          "light.lamp"
+        ],
+        "temperature": "sensor.master_bedroom_temperature",
+        "motion": "binary_sensor.master_bedroom_motion",
+        "windows": [
+          "binary_sensor.master_bed_window_front_right_open"
+        ]
+      },
+      "maggie_s_room": {
+        "lights": [
+          "light.bedroom_1_main_lights",
+          "light.bookshelf_lamp",
+          "light.maggie_s_closet_lights"
+        ],
+        "temperature": "sensor.maggies_room_temperature",
+        "motion": "binary_sensor.maggies_room_motion",
+        "windows": [
+          "binary_sensor.maggie_s_window_side_yard"
+        ]
+      },
+      "max_s_room": {
+        "lights": [
+          "light.bedroom_2_main_lights",
+          "light.bookshelf_lamp_2"
+        ],
+        "temperature": "sensor.maxs_room_temperature",
+        "motion": "binary_sensor.maxs_room_motion",
+        "windows": [
+          "binary_sensor.max_s_window_driveway_open"
+        ]
+      },
+      "office": {
+        "lights": [
+          "light.office_main_lights"
+        ],
+        "temperature": "sensor.office_temperature",
+        "motion": "binary_sensor.office_motion"
+      },
+      "upstairs_bath": {
+        "lights": [],
+        "temperature": null,
+        "motion": null,
+        "windows": [
+          "binary_sensor.bathroom_window_open"
+        ]
+      },
+      "upstairs_hallway": {
+        "lights": [
+          "light.upstairs_hallway_main_lights"
+        ],
+        "temperature": "sensor.upstairs_temperature",
+        "motion": "binary_sensor.upstairs_motion",
+        "contacts": [
+          "binary_sensor.upstairs_hallway_door_contact"
+        ]
+      },
+      "madeleine_s_room": {
+        "lights": [
+          "light.bedroom_3_main_lights",
+          "light.bedroom_3_stairs",
+          "light.hue_color_lamp_2"
+        ],
+        "temperature": "sensor.madeleines_room_temperature",
+        "motion": "binary_sensor.motion_sensor_madeleine_s_room_occupancy"
+      }
+    },
+    "exteriorLights": [
+      {
+        "entity_id": "light.front_porch",
+        "label": "Front Porch",
+        "kind": "porch"
+      },
+      {
+        "entity_id": "light.light_string_left_side",
+        "label": "Left Eave Lights",
+        "kind": "eave_left"
+      },
+      {
+        "entity_id": "light.light_string_right_side",
+        "label": "Right Eave Lights",
+        "kind": "eave_right"
+      },
+      {
+        "entity_id": "light.driveway_floodlight",
+        "label": "Driveway Floodlight",
+        "kind": "driveway_flood"
+      },
+      {
+        "entity_id": "light.back_deck_deck_lights",
+        "label": "Back Deck Lights",
+        "kind": "deck"
+      },
+      {
+        "entity_id": "light.backyard_switch_string_lights",
+        "label": "Backyard String Lights",
+        "kind": "backyard_string"
+      },
+      {
+        "entity_id": "light.backyard_floodlight",
+        "label": "Backyard Floodlight",
+        "kind": "backyard_flood"
+      },
+      {
+        "entity_id": "light.outdoor_shower_string_lights",
+        "label": "Outdoor Shower Lights",
+        "kind": "shower_string"
+      }
+    ],
+    "cameras": [
+      {
+        "entity_id": "camera.front_porch",
+        "label": "Front Porch",
+        "pos": [
+          -7.2,
+          6.9,
+          13.8
+        ]
+      },
+      {
+        "entity_id": "camera.driveway",
+        "label": "Driveway",
+        "pos": [
+          -14.8,
+          8.2,
+          11.9
+        ]
+      },
+      {
+        "entity_id": "camera.backyard",
+        "label": "Backyard",
+        "pos": [
+          14.3,
+          8.6,
+          -12.3
+        ]
+      }
+    ]
+  }
+}

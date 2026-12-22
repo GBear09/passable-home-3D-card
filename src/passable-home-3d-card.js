@@ -1,0 +1,1585 @@
+/**
+ * Passable Home 3D Card
+ * Version: 1.0.0
+ *
+ * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
+ * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
+ * to real Home Assistant areas, lights, locks, windows, climate, and cameras.
+ */
+
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import houseData from "./house-data.json";
+import interiorOverrides from "./interior-overrides.json";
+import { HouseScene } from "./scene-builder.js";
+
+const CARD_VERSION = "1.0.0";
+
+const LitElement = Object.getPrototypeOf(
+  customElements.get("ha-panel-lovelace") ||
+    customElements.get("hui-entities-card") ||
+    customElements.get("hui-masonry-view") ||
+    customElements.get("hc-main")
+);
+const html = LitElement.prototype.html;
+const css = LitElement.prototype.css;
+
+console.info(
+  `%c PASSABLE-HOME-3D-CARD %c v${CARD_VERSION} IS LOADED `,
+  "color: white; background: #0284c7; font-weight: bold; padding: 2px 6px; border-radius: 4px 0 0 4px;",
+  "color: #0284c7; background: #e0f2fe; font-weight: bold; padding: 2px 6px; border-radius: 0 4px 4px 0;"
+);
+
+const VIEW_OPTIONS = [
+  { id: "exterior", label: "Exterior", short: "Ext", icon: "mdi:home" },
+  { id: "attic", label: "Attic", short: "3rd", icon: "mdi:home-roof" },
+  { id: "upstairs", label: "2nd Floor", short: "2nd", icon: "mdi:numeric-2-box-outline" },
+  { id: "downstairs", label: "1st Floor", short: "1st", icon: "mdi:numeric-1-box-outline" },
+  { id: "basement", label: "Basement", short: "B", icon: "mdi:stairs-down" },
+  { id: "dollhouse", label: "Exploded", short: "All", icon: "mdi:layers-triple-outline" },
+];
+
+function _fireMoreInfo(el, entityId) {
+  if (!entityId) return;
+  el.dispatchEvent(
+    new CustomEvent("hass-more-info", {
+      detail: { entityId },
+      bubbles: true,
+      composed: true,
+    })
+  );
+}
+
+function _prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+class PassableHome3DCard extends LitElement {
+  static get properties() {
+    return {
+      hass: { type: Object },
+      _config: { state: true },
+      _activeView: { state: true },
+      _showLabels: { state: true },
+      _heatmap: { state: true },
+      _lightingMode: { state: true },
+      _selectedRoom: { state: true },
+      _projectedLabels: { state: true },
+      _webglError: { state: true },
+    };
+  }
+
+  constructor() {
+    super();
+    this._config = {
+      title: "216 Holbrook Home",
+      default_view: "exterior",
+      height: 540,
+      quality: "auto",
+      show_labels: true,
+      show_heatmap: false,
+      lighting_mode: "auto",
+      enable_shadows: true,
+    };
+    this._activeView = "exterior";
+    this._showLabels = true;
+    this._heatmap = false;
+    this._lightingMode = "auto";
+    this._selectedRoom = null;
+    this._projectedLabels = [];
+    this._webglError = null;
+
+    this._renderer = null;
+    this._scene = null;
+    this._camera = null;
+    this._controls = null;
+    this._house = null;
+    this._raycaster = new THREE.Raycaster();
+    this._pointer = new THREE.Vector2();
+    this._downPos = { x: 0, y: 0 };
+    this._rafId = null;
+    this._camAnim = null;
+    this._resizeObserver = null;
+    this._needsRender = false;
+    this._isRenderingFrame = false;
+    this._labelCache = new Map();
+    this._lastLabelStateSig = "";
+    this._projVec = new THREE.Vector3();
+  }
+
+  static getStubConfig() {
+    return {
+      type: "custom:passable-home-3d-card",
+      title: "My Home 3D",
+      default_view: "exterior",
+      height: 540,
+      show_labels: true,
+      show_heatmap: false,
+      lighting_mode: "auto",
+      enable_shadows: true,
+    };
+  }
+
+  static getConfigElement() {
+    return document.createElement("passable-home-3d-card-editor");
+  }
+
+  getGridOptions() {
+    return {
+      columns: 12,
+      min_columns: 6,
+      rows: 7,
+      min_rows: 5,
+    };
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    this._config = {
+      title: config.title || "216 Holbrook Home",
+      default_view: config.default_view || "exterior",
+      height: Math.max(320, Number(config.height || 540)),
+      quality: config.quality || "auto",
+      show_labels: config.show_labels !== false,
+      show_heatmap: Boolean(config.show_heatmap),
+      lighting_mode: config.lighting_mode || "auto",
+      enable_shadows: config.enable_shadows !== false,
+    };
+    this._activeView = this._config.default_view;
+    this._showLabels = this._config.show_labels;
+    this._heatmap = this._config.show_heatmap;
+    this._lightingMode = this._config.lighting_mode;
+
+    if (this._house) {
+      this._house.setLightingMode(this._lightingMode);
+      this._house.setHeatmapMode(this._heatmap);
+      this._switchView(this._activeView, false);
+      this._syncHass();
+    }
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    if (this._renderer) {
+      this._requestRender();
+    }
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._stopLoop();
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
+    }
+    if (this._house) {
+      this._house.dispose();
+      this._house = null;
+    }
+    if (this._controls) {
+      this._controls.dispose();
+      this._controls = null;
+    }
+    if (this._renderer) {
+      this._renderer.dispose();
+      this._renderer = null;
+    }
+  }
+
+  firstUpdated() {
+    this._initThree();
+  }
+
+  updated(changed) {
+    if (changed.has("hass") && this._house) {
+      this._syncHass();
+    }
+  }
+
+  _initThree() {
+    const container = this.renderRoot.querySelector(".canvas-stage");
+    if (!container) return;
+
+    try {
+      const width = container.clientWidth || 640;
+      const height = this._config.height || 540;
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 280);
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: this._config.quality !== "low",
+        alpha: true,
+        powerPreference: "high-performance",
+      });
+      const maxDpr = this._config.quality === "low" ? 1 : this._config.quality === "high" ? 2 : 1.5;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+      renderer.setSize(width, height);
+      renderer.shadowMap.enabled = this._config.enable_shadows !== false;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      if ("SRGBColorSpace" in THREE) {
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+      }
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.06;
+
+      container.innerHTML = "";
+      container.appendChild(renderer.domElement);
+      renderer.domElement.style.display = "block";
+      renderer.domElement.style.width = "100%";
+      renderer.domElement.style.height = "100%";
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.maxPolarAngle = Math.PI * 0.49;
+      controls.minDistance = 12;
+      controls.maxDistance = 115;
+      controls.addEventListener("change", () => {
+        this._requestRender();
+      });
+
+      const house = new HouseScene(houseData, interiorOverrides, {
+        defaultView: this._activeView,
+        lightingMode: this._lightingMode,
+      });
+      scene.add(house.root);
+
+      this._scene = scene;
+      this._camera = camera;
+      this._renderer = renderer;
+      this._controls = controls;
+      this._house = house;
+
+      // Pointer click vs orbit drag detection
+      const dom = renderer.domElement;
+      dom.addEventListener("pointerdown", (e) => {
+        this._downPos = { x: e.clientX, y: e.clientY };
+      });
+      dom.addEventListener("pointerup", (e) => {
+        const dist = Math.hypot(e.clientX - this._downPos.x, e.clientY - this._downPos.y);
+        if (dist < 6) {
+          this._handleCanvasClick(e);
+        }
+      });
+
+      this._resizeObserver = new ResizeObserver(() => this._handleResize());
+      this._resizeObserver.observe(container);
+
+      house.setHeatmapMode(this._heatmap);
+      house.setLightingMode(this._lightingMode);
+      this._switchView(this._activeView, false);
+      this._syncHass();
+      this._requestRender();
+    } catch (err) {
+      console.error("[passable-home-3d-card] WebGL initialization failed:", err);
+      this._webglError = err?.message || "WebGL is unavailable on this device.";
+    }
+  }
+
+  _handleResize() {
+    if (!this._renderer || !this._camera) return;
+    const container = this.renderRoot.querySelector(".canvas-stage");
+    if (!container) return;
+    const w = container.clientWidth || 640;
+    const h = container.clientHeight || this._config.height || 540;
+    this._camera.aspect = w / h;
+    this._camera.updateProjectionMatrix();
+    this._renderer.setSize(w, h);
+    this._requestRender();
+  }
+
+  _switchView(view, animate = true) {
+    this._activeView = view;
+    if (!this._house || !this._camera || !this._controls) return;
+    this._house.setView(view);
+    const preset = this._house.getCameraPreset(view);
+    const targetPos = new THREE.Vector3(...preset.pos);
+    const targetLook = new THREE.Vector3(...preset.target);
+
+    if (!animate || _prefersReducedMotion()) {
+      this._camAnim = null;
+      this._camera.position.copy(targetPos);
+      this._controls.target.copy(targetLook);
+      this._controls.update();
+      this._requestRender();
+    } else {
+      this._camAnim = {
+        startTime: performance.now(),
+        duration: 520,
+        fromPos: this._camera.position.clone(),
+        toPos: targetPos,
+        fromLook: this._controls.target.clone(),
+        toLook: targetLook,
+      };
+      this._requestRender();
+    }
+  }
+
+  _syncHass() {
+    if (!this._house) return;
+    const env = this._house.updateFromHass(this.hass);
+    if (this._scene && env) {
+      this.toggleAttribute("data-night", Boolean(env.isNight));
+      this.toggleAttribute("data-dusk", Boolean(env.isDusk));
+    }
+    this._requestRender();
+  }
+
+  _requestRender() {
+    this._needsRender = true;
+    if (this._isRenderingFrame) return;
+    if (this._rafId == null) {
+      this._rafId = requestAnimationFrame((now) => this._renderFrame(now));
+    }
+  }
+
+  _stopLoop() {
+    if (this._rafId != null) {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = null;
+    }
+    this._needsRender = false;
+  }
+
+  _renderFrame(now) {
+    this._rafId = null;
+    if (!this._renderer || !this._scene || !this._camera) return;
+
+    this._isRenderingFrame = true;
+    this._needsRender = false;
+    let keepGoing = false;
+
+    if (this._camAnim) {
+      const t = Math.min(1, (now - this._camAnim.startTime) / this._camAnim.duration);
+      const ease = 1 - Math.pow(1 - t, 3);
+      this._camera.position.lerpVectors(this._camAnim.fromPos, this._camAnim.toPos, ease);
+      this._controls.target.lerpVectors(this._camAnim.fromLook, this._camAnim.toLook, ease);
+      if (t < 1) keepGoing = true;
+      else this._camAnim = null;
+    }
+
+    const dampingChanged = this._controls.update();
+    if (dampingChanged) keepGoing = true;
+
+    this._renderer.render(this._scene, this._camera);
+    this._updateProjectedLabels();
+
+    this._isRenderingFrame = false;
+
+    if ((keepGoing || this._needsRender) && this._rafId == null) {
+      this._rafId = requestAnimationFrame((t) => this._renderFrame(t));
+    }
+  }
+
+  _syncLabelList() {
+    if (!this._showLabels || !this._house) {
+      if (this._projectedLabels.length) {
+        this._projectedLabels = [];
+        this._lastLabelStateSig = "";
+        this._labelCache.clear();
+      }
+      return;
+    }
+    const entries = this._house.getRoomLabelsForView();
+    const states = this.hass?.states || {};
+    const bindings = houseData.defaultBindings?.rooms || {};
+    const labels = entries.map((entry) => {
+      const rb = bindings[entry.area_id] || {};
+      const tempState = rb.temperature ? states[rb.temperature]?.state : null;
+      const temp =
+        tempState !== null && tempState !== undefined && !Number.isNaN(Number(tempState))
+          ? `${Math.round(Number(tempState))}°`
+          : "";
+      const motion = rb.motion ? states[rb.motion]?.state === "on" : false;
+      const lightsOn = (rb.lights || []).filter((id) => states[id]?.state === "on").length;
+      return {
+        area_id: entry.area_id,
+        name: entry.name,
+        temp,
+        motion,
+        lightsOn,
+      };
+    });
+
+    const sig =
+      `${this._activeView}|` +
+      labels
+        .map((l) => `${l.area_id}:${l.temp},${l.motion ? 1 : 0},${l.lightsOn}`)
+        .join("|");
+    if (sig !== this._lastLabelStateSig) {
+      this._lastLabelStateSig = sig;
+      this._projectedLabels = labels;
+      this._labelCache.clear();
+      this.updateComplete.then(() => this._projectLabelPositions());
+    }
+  }
+
+  _updateProjectedLabels() {
+    if (!this._showLabels || !this._house || !this._camera || !this._renderer) {
+      if (this._projectedLabels.length) this._syncLabelList();
+      return;
+    }
+    this._syncLabelList();
+    this._projectLabelPositions();
+  }
+
+  _projectLabelPositions() {
+    if (!this._showLabels || !this._house || !this._camera || !this._renderer) return;
+    const entries = this._house.getRoomLabelsForView();
+    if (!entries.length) return;
+
+    const canvas = this._renderer.domElement;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (this._labelCache.size < entries.length) {
+      this._labelCache.clear();
+      this.renderRoot.querySelectorAll(".room-pill[data-area-id]").forEach((el) => {
+        this._labelCache.set(el.dataset.areaId, el);
+      });
+    }
+
+    for (const entry of entries) {
+      const el = this._labelCache.get(entry.area_id);
+      if (!el) continue;
+      this._projVec.copy(entry.worldPos).project(this._camera);
+      if (this._projVec.z > 1 || this._projVec.z < -1) {
+        el.style.display = "none";
+        continue;
+      }
+      const sx = Math.round((this._projVec.x * 0.5 + 0.5) * w);
+      const sy = Math.round((-this._projVec.y * 0.5 + 0.5) * h);
+      if (sx < 10 || sx > w - 10 || sy < 40 || sy > h - 55) {
+        el.style.display = "none";
+        continue;
+      }
+      el.style.display = "inline-flex";
+      el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+    }
+  }
+
+  _handleCanvasClick(e) {
+    if (!this._house || !this._camera || !this._renderer) return;
+    const rect = this._renderer.domElement.getBoundingClientRect();
+    this._pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    this._pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+    this._raycaster.setFromCamera(this._pointer, this._camera);
+    const hits = this._raycaster.intersectObjects(this._house.interactiveMeshes, false);
+    const visibleHits = hits.filter((h) => {
+      let obj = h.object;
+      while (obj) {
+        if (!obj.visible) return false;
+        obj = obj.parent;
+      }
+      return true;
+    });
+    if (!visibleHits.length) return;
+
+    // Prioritize interactive devices, cameras & locks over room floor polygons
+    const priorityHit = visibleHits.find(
+      (h) => h.object.userData?.type && h.object.userData.type !== "room"
+    );
+    const data = (priorityHit || visibleHits[0]).object.userData;
+    if (data.type === "device" || data.type === "camera") {
+      _fireMoreInfo(this, data.entity_id);
+      return;
+    }
+    if (data.type === "lock") {
+      this._toggleLock(data.lock);
+      return;
+    }
+    if (data.type === "room") {
+      this._openRoomPopup(data.area_id, data.roomName);
+    }
+  }
+
+  _openRoomPopup(areaId, roomName) {
+    this._selectedRoom = { area_id: areaId, name: roomName };
+  }
+
+  _closePopup() {
+    this._selectedRoom = null;
+  }
+
+  _toggleLight(entityId) {
+    if (!this.hass || !entityId) return;
+    this.hass.callService("light", "toggle", { entity_id: entityId });
+  }
+
+  _setLightBrightness(entityId, pct) {
+    if (!this.hass || !entityId) return;
+    const brightnessPct = Math.max(0, Math.min(100, Number(pct)));
+    if (brightnessPct === 0) {
+      this.hass.callService("light", "turn_off", { entity_id: entityId });
+    } else {
+      this.hass.callService("light", "turn_on", {
+        entity_id: entityId,
+        brightness_pct: brightnessPct,
+      });
+    }
+  }
+
+  _setRoomLightsAll(lightIds, on) {
+    if (!this.hass || !lightIds?.length) return;
+    this.hass.callService("light", on ? "turn_on" : "turn_off", {
+      entity_id: lightIds,
+    });
+  }
+
+  _toggleLock(entityId) {
+    if (!this.hass || !entityId) return;
+    const isLocked = this.hass.states?.[entityId]?.state === "locked";
+    this.hass.callService("lock", isLocked ? "unlock" : "lock", {
+      entity_id: entityId,
+    });
+  }
+
+  _cycleLightingMode() {
+    const order = ["auto", "day", "night"];
+    const next = order[(order.indexOf(this._lightingMode) + 1) % order.length];
+    this._lightingMode = next;
+    if (this._house) {
+      this._house.setLightingMode(next);
+      this._syncHass();
+    }
+  }
+
+  _toggleHeatmap() {
+    this._heatmap = !this._heatmap;
+    if (this._house) {
+      this._house.setHeatmapMode(this._heatmap);
+      this._syncHass();
+    }
+  }
+
+  _toggleLabels() {
+    this._showLabels = !this._showLabels;
+    this._requestRender();
+  }
+
+  _computeSummary() {
+    const states = this.hass?.states || {};
+    const rooms = houseData.defaultBindings?.rooms || {};
+    let lightsOn = 0;
+    let openWindows = 0;
+    let unlockedLocks = 0;
+    const temps = [];
+
+    for (const rb of Object.values(rooms)) {
+      for (const l of rb.lights || []) {
+        if (states[l]?.state === "on") lightsOn++;
+      }
+      for (const w of rb.windows || []) {
+        if (states[w]?.state === "on") openWindows++;
+      }
+      for (const lk of rb.locks || []) {
+        if (states[lk]?.state === "unlocked") unlockedLocks++;
+      }
+      if (rb.temperature && states[rb.temperature]) {
+        const v = Number(states[rb.temperature].state);
+        if (Number.isFinite(v)) temps.push(v);
+      }
+    }
+    const avgTemp = temps.length
+      ? `${(temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1)}°`
+      : "--";
+    return { lightsOn, openWindows, unlockedLocks, avgTemp };
+  }
+
+  render() {
+    const summary = this._computeSummary();
+    const lightIcon =
+      this._lightingMode === "day"
+        ? "mdi:weather-sunny"
+        : this._lightingMode === "night"
+        ? "mdi:weather-night"
+        : "mdi:theme-light-dark";
+
+    return html`
+      <ha-card class="home3d-card">
+        <div
+          class="viewport"
+          style="height: ${this._config.height}px;"
+        >
+          <div class="canvas-stage"></div>
+
+          ${this._webglError
+            ? html`
+                <div class="error-overlay">
+                  <ha-icon icon="mdi:alert-circle-outline"></ha-icon>
+                  <div>${this._webglError}</div>
+                </div>
+              `
+            : ""}
+
+          <!-- Top single-line M3 status strip -->
+          <div class="hud-top">
+            <div class="summary-strip-main">
+              <div class="hero-zone-title-row">
+                <ha-icon icon="mdi:cube-outline" class="title-icon"></ha-icon>
+                <span class="card-title">${this._config.title}</span>
+              </div>
+              <div class="strip-chips">
+                <span class="status-chip ${summary.lightsOn > 0 ? "chip-warm" : ""}">
+                  <ha-icon icon="mdi:lightbulb-on-outline"></ha-icon>
+                  ${summary.lightsOn}
+                </span>
+                <span class="status-chip strip-secondary-metric">
+                  <ha-icon icon="mdi:thermometer"></ha-icon>
+                  ${summary.avgTemp}
+                </span>
+                ${summary.openWindows > 0
+                  ? html`
+                      <span class="status-chip chip-alert">
+                        <ha-icon icon="mdi:window-open-variant"></ha-icon>
+                        ${summary.openWindows}
+                      </span>
+                    `
+                  : ""}
+                ${summary.unlockedLocks > 0
+                  ? html`
+                      <span class="status-chip chip-alert">
+                        <ha-icon icon="mdi:lock-open-variant-outline"></ha-icon>
+                        ${summary.unlockedLocks}
+                      </span>
+                    `
+                  : ""}
+              </div>
+              <div class="strip-actions">
+                <button
+                  class="icon-circle-btn ${this._heatmap ? "active" : ""}"
+                  title="Temperature Heatmap"
+                  @click=${() => this._toggleHeatmap()}
+                >
+                  <ha-icon icon="mdi:thermometer-lines"></ha-icon>
+                </button>
+                <button
+                  class="icon-circle-btn ${this._showLabels ? "active" : ""}"
+                  title="Room Labels"
+                  @click=${() => this._toggleLabels()}
+                >
+                  <ha-icon icon="mdi:label-outline"></ha-icon>
+                </button>
+                <button
+                  class="icon-circle-btn"
+                  title="Lighting: ${this._lightingMode}"
+                  @click=${() => this._cycleLightingMode()}
+                >
+                  <ha-icon icon="${lightIcon}"></ha-icon>
+                </button>
+                <button
+                  class="icon-circle-btn ${this._activeView === "back" ? "active" : ""}"
+                  title="Backyard View"
+                  @click=${() =>
+                    this._switchView(this._activeView === "back" ? "exterior" : "back")}
+                >
+                  <ha-icon icon="mdi:rotate-3d-variant"></ha-icon>
+                </button>
+                <button
+                  class="icon-circle-btn"
+                  title="Reset Camera"
+                  @click=${() => this._switchView(this._activeView, true)}
+                >
+                  <ha-icon icon="mdi:crosshairs-gps"></ha-icon>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Projected 2D room labels -->
+          ${this._showLabels && this._projectedLabels.length > 0
+            ? html`
+                <div class="label-layer">
+                  ${this._projectedLabels.map(
+                    (lbl) => html`
+                      <button
+                        class="room-pill ${lbl.lightsOn > 0 ? "is-lit" : ""}"
+                        data-area-id=${lbl.area_id}
+                        @click=${(e) => {
+                          e.stopPropagation();
+                          this._openRoomPopup(lbl.area_id, lbl.name);
+                        }}
+                      >
+                        ${lbl.motion ? html`<span class="motion-dot"></span>` : ""}
+                        <span class="pill-name">${lbl.name}</span>
+                        ${lbl.temp ? html`<span class="pill-temp">${lbl.temp}</span>` : ""}
+                      </button>
+                    `
+                  )}
+                </div>
+              `
+            : ""}
+
+          <!-- Bottom Floor Switcher Pill Bar -->
+          <div class="hud-bottom">
+            <div class="floor-bar" role="tablist">
+              ${VIEW_OPTIONS.map(
+                (v) => html`
+                  <button
+                    class="floor-pill ${this._activeView === v.id ? "active" : ""}"
+                    role="tab"
+                    aria-selected=${this._activeView === v.id}
+                    @click=${() => this._switchView(v.id, true)}
+                  >
+                    <ha-icon icon="${v.icon}"></ha-icon>
+                    <span class="floor-label-full">${v.label}</span>
+                    <span class="floor-label-short">${v.short}</span>
+                  </button>
+                `
+              )}
+            </div>
+          </div>
+        </div>
+
+        ${this._selectedRoom ? this._renderRoomPopup() : ""}
+      </ha-card>
+    `;
+  }
+
+  _renderRoomPopup() {
+    const { area_id, name } = this._selectedRoom;
+    const states = this.hass?.states || {};
+    const rb = houseData.defaultBindings?.rooms?.[area_id] || {};
+    const lights = rb.lights || [];
+    const windows = rb.windows || [];
+    const locks = rb.locks || [];
+    const contacts = rb.contacts || [];
+    const temp = rb.temperature ? states[rb.temperature]?.state : null;
+    const motion = rb.motion ? states[rb.motion]?.state === "on" : false;
+
+    return html`
+      <div class="popup-backdrop" @click=${() => this._closePopup()}>
+        <div class="popup-dialog" @click=${(e) => e.stopPropagation()}>
+          <div class="popup-header">
+            <button
+              class="close-button"
+              aria-label="Close"
+              @click=${() => this._closePopup()}
+            >
+              <ha-icon icon="mdi:close"></ha-icon>
+            </button>
+            <div class="popup-title-wrap">
+              <div class="popup-title">${name}</div>
+              <div class="popup-subtitle">
+                ${temp && !Number.isNaN(Number(temp)) ? `${Number(temp).toFixed(1)}°F` : ""}
+                ${motion ? " · Occupied" : ""}
+              </div>
+            </div>
+            ${lights.length > 0
+              ? html`
+                  <div class="popup-header-actions">
+                    <button
+                      class="mini-tonal-btn"
+                      @click=${() => this._setRoomLightsAll(lights, true)}
+                    >
+                      All On
+                    </button>
+                    <button
+                      class="mini-tonal-btn"
+                      @click=${() => this._setRoomLightsAll(lights, false)}
+                    >
+                      Off
+                    </button>
+                  </div>
+                `
+              : ""}
+          </div>
+
+          <div class="popup-body">
+            ${lights.length > 0
+              ? html`
+                  <div class="section-label">Lighting</div>
+                  <div class="light-list">
+                    ${lights.map((lid) => {
+                      const s = states[lid];
+                      const isOn = s?.state === "on";
+                      const fname = s?.attributes?.friendly_name || lid;
+                      const supportsDim =
+                        Number.isFinite(s?.attributes?.brightness) ||
+                        s?.attributes?.supported_color_modes?.some(
+                          (m) => m !== "onoff" && m !== "unknown"
+                        );
+                      const pct = isOn
+                        ? Number.isFinite(s?.attributes?.brightness)
+                          ? Math.round((s.attributes.brightness / 255) * 100)
+                          : 100
+                        : 0;
+                      return html`
+                        <div class="light-item-row ${isOn ? "on" : ""}">
+                          <div class="light-row-top">
+                            <button
+                              class="light-toggle-btn ${isOn ? "on" : ""}"
+                              @click=${() => this._toggleLight(lid)}
+                            >
+                              <ha-icon
+                                icon="${isOn ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"}"
+                              ></ha-icon>
+                            </button>
+                            <span
+                              class="light-name"
+                              @click=${() => _fireMoreInfo(this, lid)}
+                            >
+                              ${fname}
+                            </span>
+                            <span class="light-pct">${isOn ? `${pct}%` : "Off"}</span>
+                          </div>
+                          ${supportsDim
+                            ? html`
+                                <div class="slider-track">
+                                  <div
+                                    class="slider-fill"
+                                    style="width: ${pct}%;"
+                                  ></div>
+                                  <input
+                                    class="dimmer-range"
+                                    type="range"
+                                    min="0"
+                                    max="100"
+                                    .value=${String(pct)}
+                                    @change=${(e) =>
+                                      this._setLightBrightness(lid, e.target.value)}
+                                  />
+                                </div>
+                              `
+                            : ""}
+                        </div>
+                      `;
+                    })}
+                  </div>
+                `
+              : html`<div class="empty-note">No mapped lights in this room yet.</div>`}
+
+            ${locks.length > 0 || contacts.length > 0 || windows.length > 0
+              ? html`
+                  <div class="section-label">Openings & Security</div>
+                  <div class="chip-grid">
+                    ${locks.map((lk) => {
+                      const s = states[lk];
+                      const locked = s?.state === "locked";
+                      return html`
+                        <button
+                          class="entity-chip ${locked ? "ok" : "warn"}"
+                          @click=${() => this._toggleLock(lk)}
+                        >
+                          <ha-icon
+                            icon="${locked ? "mdi:lock" : "mdi:lock-open-variant"}"
+                          ></ha-icon>
+                          <span>${s?.attributes?.friendly_name || lk}: ${s?.state || "?"}</span>
+                        </button>
+                      `;
+                    })}
+                    ${contacts.map((cid) => {
+                      const s = states[cid];
+                      const open = s?.state === "on";
+                      return html`
+                        <button
+                          class="entity-chip ${open ? "warn" : "ok"}"
+                          @click=${() => _fireMoreInfo(this, cid)}
+                        >
+                          <ha-icon
+                            icon="${open ? "mdi:door-open" : "mdi:door-closed"}"
+                          ></ha-icon>
+                          <span>${s?.attributes?.friendly_name || cid}: ${open ? "Open" : "Closed"}</span>
+                        </button>
+                      `;
+                    })}
+                    ${windows.map((wid) => {
+                      const s = states[wid];
+                      const open = s?.state === "on";
+                      return html`
+                        <button
+                          class="entity-chip ${open ? "warn" : "ok"}"
+                          @click=${() => _fireMoreInfo(this, wid)}
+                        >
+                          <ha-icon
+                            icon="${open ? "mdi:window-open-variant" : "mdi:window-closed-variant"}"
+                          ></ha-icon>
+                          <span>${s?.attributes?.friendly_name || wid}: ${open ? "Open" : "Closed"}</span>
+                        </button>
+                      `;
+                    })}
+                  </div>
+                `
+              : ""}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  static get styles() {
+    return css`
+      :host {
+        display: block;
+        container-type: inline-size;
+        --home3d-bg-top: #cfe5ff;
+        --home3d-bg-mid: #e6f0fa;
+        --home3d-bg-bot: #d5e2d0;
+      }
+
+      :host([data-dusk]) {
+        --home3d-bg-top: #314169;
+        --home3d-bg-mid: #8b6a7a;
+        --home3d-bg-bot: #e3a27a;
+      }
+
+      :host([data-night]) {
+        --home3d-bg-top: #0c1426;
+        --home3d-bg-mid: #162238;
+        --home3d-bg-bot: #1a2433;
+      }
+
+      .home3d-card {
+        position: relative;
+        overflow: hidden;
+        padding: 0;
+        border-radius: var(--ha-card-border-radius, 24px);
+        background: var(--md-sys-color-surface-container, var(--card-background-color, #ffffff));
+        color: var(--md-sys-color-on-surface, var(--primary-text-color, #1a1c1e));
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.18));
+      }
+
+      .viewport {
+        position: relative;
+        width: 100%;
+        min-height: 320px;
+        background: linear-gradient(
+          180deg,
+          var(--home3d-bg-top) 0%,
+          var(--home3d-bg-mid) 58%,
+          var(--home3d-bg-bot) 100%
+        );
+        transition: background 0.6s var(--md-sys-motion-expressive-effects, ease);
+        user-select: none;
+        touch-action: none;
+      }
+
+      .canvas-stage {
+        position: absolute;
+        inset: 0;
+      }
+
+      .error-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        background: var(--md-sys-color-surface-container-high, rgba(255, 255, 255, 0.92));
+        color: var(--md-sys-color-error, #ba1a1a);
+        z-index: 20;
+      }
+
+      .hud-top {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        right: 12px;
+        z-index: 5;
+        pointer-events: none;
+      }
+
+      .summary-strip-main {
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 8px;
+        padding: 6px 8px 6px 12px;
+        border-radius: 999px;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, var(--card-background-color, #ffffff)) 94%,
+          transparent
+        );
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+      }
+
+      .hero-zone-title-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: nowrap;
+        gap: 6px;
+        min-width: 0;
+        overflow: hidden;
+        flex: 1 1 auto;
+      }
+
+      .title-icon {
+        --mdc-icon-size: 18px;
+        color: var(--md-sys-color-primary, #0284c7);
+        flex-shrink: 0;
+      }
+
+      .card-title {
+        font-size: 14px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .strip-chips {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+
+      .status-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--md-sys-color-surface-container-highest, rgba(128, 128, 128, 0.14));
+        color: var(--md-sys-color-on-surface, inherit);
+        --mdc-icon-size: 14px;
+      }
+
+      .status-chip.chip-warm {
+        background: rgba(245, 158, 11, 0.22);
+        color: #b45309;
+      }
+
+      .status-chip.chip-alert {
+        background: rgba(239, 68, 68, 0.2);
+        color: #b91c1c;
+      }
+
+      .strip-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+
+      .icon-circle-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        background: var(--md-sys-color-surface-container-high, rgba(128, 128, 128, 0.14));
+        color: var(--md-sys-color-on-surface, inherit);
+        --mdc-icon-size: 17px;
+        transition: background 0.2s var(--md-sys-motion-expressive-spatial, ease),
+          transform 0.15s var(--md-sys-motion-expressive-spatial, ease);
+      }
+
+      .icon-circle-btn.active {
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+      }
+
+      .icon-circle-btn:active {
+        transform: scale(0.92);
+      }
+
+      .label-layer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 4;
+      }
+
+      .room-pill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        display: none;
+        will-change: transform;
+        pointer-events: auto;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        border: 1px solid rgba(128, 128, 128, 0.22);
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container-high, #ffffff) 95%,
+          transparent
+        );
+        color: var(--md-sys-color-on-surface, #1a1c1e);
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: pointer;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+      }
+
+      .room-pill.is-lit {
+        border-color: rgba(245, 158, 11, 0.65);
+      }
+
+      .room-pill:hover {
+        filter: brightness(0.96);
+      }
+
+      .motion-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #22c55e;
+      }
+
+      .pill-temp {
+        opacity: 0.78;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .hud-bottom {
+        position: absolute;
+        bottom: 12px;
+        left: 12px;
+        right: 12px;
+        display: flex;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 5;
+      }
+
+      .floor-bar {
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 5px;
+        border-radius: 999px;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, var(--card-background-color, #ffffff)) 94%,
+          transparent
+        );
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+      }
+
+      .floor-pill {
+        border: none;
+        background: transparent;
+        color: var(--md-sys-color-on-surface-variant, inherit);
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 7px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        --mdc-icon-size: 16px;
+        transition: background 0.2s var(--md-sys-motion-expressive-spatial, ease),
+          color 0.2s var(--md-sys-motion-expressive-effects, ease);
+      }
+
+      .floor-pill.active {
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+      }
+
+      .floor-label-short {
+        display: none;
+      }
+
+      @container (max-width: 560px) {
+        .floor-label-full {
+          display: none;
+        }
+        .floor-label-short {
+          display: inline;
+        }
+        .floor-pill {
+          padding: 7px 9px;
+        }
+      }
+
+      @container (max-width: 420px) {
+        .strip-secondary-metric {
+          display: none;
+        }
+      }
+
+      /* M3 Expressive Popup Dialog */
+      .popup-backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.36);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        z-index: 30;
+        backdrop-filter: blur(4px);
+      }
+
+      .popup-dialog {
+        width: min(400px, 100%);
+        max-height: 92%;
+        overflow-y: auto;
+        border-radius: 28px;
+        background: var(--md-sys-color-surface-container-high, var(--card-background-color, #ffffff));
+        color: var(--md-sys-color-on-surface, var(--primary-text-color, #1a1c1e));
+        box-shadow: 0 12px 38px rgba(0, 0, 0, 0.28);
+        display: flex;
+        flex-direction: column;
+      }
+
+      .popup-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.16));
+      }
+
+      .close-button {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        background: var(--md-sys-color-surface-container-highest, rgba(128, 128, 128, 0.14));
+        color: var(--md-sys-color-on-surface, inherit);
+        --mdc-icon-size: 20px;
+      }
+
+      .popup-title-wrap {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      .popup-title {
+        font-size: 17px;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .popup-subtitle {
+        font-size: 12px;
+        opacity: 0.72;
+      }
+
+      .popup-header-actions {
+        display: flex;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .mini-tonal-btn {
+        border: none;
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        background: var(--md-sys-color-secondary-container, rgba(2, 132, 199, 0.14));
+        color: var(--md-sys-color-on-secondary-container, #0284c7);
+      }
+
+      .popup-body {
+        padding: 14px 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .section-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        opacity: 0.65;
+      }
+
+      .light-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .light-item-row {
+        padding: 10px 12px;
+        border-radius: 18px;
+        background: var(--md-sys-color-surface-container, rgba(128, 128, 128, 0.08));
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .light-row-top {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .light-toggle-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: none;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--md-sys-color-surface-container-highest, rgba(128, 128, 128, 0.18));
+        color: var(--md-sys-color-on-surface, inherit);
+        --mdc-icon-size: 18px;
+      }
+
+      .light-toggle-btn.on {
+        background: rgba(245, 158, 11, 0.25);
+        color: #d97706;
+      }
+
+      .light-name {
+        flex: 1;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .light-pct {
+        font-size: 12px;
+        font-weight: 600;
+        opacity: 0.72;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .slider-track {
+        position: relative;
+        height: 20px;
+        border-radius: 999px;
+        background: var(--md-sys-color-surface-container-highest, rgba(128, 128, 128, 0.2));
+        overflow: hidden;
+      }
+
+      .slider-fill {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        background: var(--md-sys-color-primary, #0284c7);
+        border-radius: 999px;
+        pointer-events: none;
+      }
+
+      .dimmer-range {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+
+      .chip-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .entity-chip {
+        border: none;
+        border-radius: 14px;
+        padding: 7px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        --mdc-icon-size: 16px;
+      }
+
+      .entity-chip.ok {
+        background: rgba(34, 197, 94, 0.16);
+        color: #15803d;
+      }
+
+      .entity-chip.warn {
+        background: rgba(245, 158, 11, 0.22);
+        color: #b45309;
+      }
+
+      .empty-note {
+        font-size: 13px;
+        opacity: 0.65;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .viewport,
+        .icon-circle-btn,
+        .room-pill,
+        .floor-pill {
+          transition: none !important;
+        }
+      }
+    `;
+  }
+}
+
+class PassableHome3DCardEditor extends LitElement {
+  static get properties() {
+    return {
+      hass: { type: Object },
+      _config: { state: true },
+    };
+  }
+
+  setConfig(config) {
+    this._config = { ...config };
+  }
+
+  _update(key, value) {
+    const next = { ...(this._config || {}), [key]: value };
+    this._config = next;
+    this.dispatchEvent(
+      new CustomEvent("config-changed", {
+        detail: { config: next },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  render() {
+    const c = this._config || {};
+    return html`
+      <div class="editor-grid">
+        <label>
+          <span>Title</span>
+          <input
+            type="text"
+            .value=${c.title || "216 Holbrook Home"}
+            @input=${(e) => this._update("title", e.target.value)}
+          />
+        </label>
+        <label>
+          <span>Default View</span>
+          <select
+            .value=${c.default_view || "exterior"}
+            @change=${(e) => this._update("default_view", e.target.value)}
+          >
+            ${VIEW_OPTIONS.map(
+              (v) => html`<option value=${v.id}>${v.label}</option>`
+            )}
+          </select>
+        </label>
+        <label>
+          <span>Height (px)</span>
+          <input
+            type="number"
+            min="320"
+            max="1200"
+            .value=${String(c.height || 540)}
+            @change=${(e) => this._update("height", Number(e.target.value))}
+          />
+        </label>
+        <label>
+          <span>Lighting Mode</span>
+          <select
+            .value=${c.lighting_mode || "auto"}
+            @change=${(e) => this._update("lighting_mode", e.target.value)}
+          >
+            <option value="auto">Auto (Follow Sun)</option>
+            <option value="day">Day</option>
+            <option value="night">Night</option>
+          </select>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.show_labels !== false}
+            @change=${(e) => this._update("show_labels", e.target.checked)}
+          />
+          <span>Show Room Labels</span>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${Boolean(c.show_heatmap)}
+            @change=${(e) => this._update("show_heatmap", e.target.checked)}
+          />
+          <span>Temperature Heatmap</span>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.enable_shadows !== false}
+            @change=${(e) => this._update("enable_shadows", e.target.checked)}
+          />
+          <span>Enable Shadows</span>
+        </label>
+      </div>
+    `;
+  }
+
+  static get styles() {
+    return css`
+      .editor-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 8px 0;
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      label.row {
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+      }
+      input[type="text"],
+      input[type="number"],
+      select {
+        padding: 8px 10px;
+        border-radius: 10px;
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.35));
+        background: var(--md-sys-color-surface-container, var(--card-background-color, #ffffff));
+        color: var(--md-sys-color-on-surface, inherit);
+        font-size: 14px;
+      }
+    `;
+  }
+}
+
+if (!customElements.get("passable-home-3d-card")) {
+  customElements.define("passable-home-3d-card", PassableHome3DCard);
+}
+if (!customElements.get("passable-home-3d-card-editor")) {
+  customElements.define("passable-home-3d-card-editor", PassableHome3DCardEditor);
+}
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "passable-home-3d-card",
+  name: "Passable Home 3D Card",
+  description:
+    "Interactive Material 3 Expressive 3D floor plan and exterior model built from CubiCasa data.",
+  preview: true,
+});

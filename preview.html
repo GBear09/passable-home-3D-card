@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Passable Home 3D Card — Local Preview</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230284c7'><path d='M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z'/></svg>" />
+    <style>
+      :root {
+        --md-sys-color-surface-container: #f3f6fa;
+        --md-sys-color-surface-container-high: #e8eef5;
+        --md-sys-color-surface-container-highest: #dce4ee;
+        --md-sys-color-primary: #0284c7;
+        --md-sys-color-on-primary: #ffffff;
+        --md-sys-color-secondary-container: #d3ebf9;
+        --md-sys-color-on-secondary-container: #075985;
+        --md-sys-color-on-surface: #182028;
+        --md-sys-color-on-surface-variant: #4c5a67;
+        --md-sys-color-outline-variant: rgba(24, 32, 40, 0.14);
+        --md-sys-motion-expressive-spatial: cubic-bezier(0.38, 1.21, 0.22, 1);
+        --md-sys-motion-expressive-effects: cubic-bezier(0.31, 0.94, 0.34, 1);
+        --page-bg: #e7edf4;
+      }
+      body.dark {
+        --md-sys-color-surface-container: #1f252d;
+        --md-sys-color-surface-container-high: #262e38;
+        --md-sys-color-surface-container-highest: #313b47;
+        --md-sys-color-primary: #5cc8ff;
+        --md-sys-color-on-primary: #00354a;
+        --md-sys-color-secondary-container: #0b4a69;
+        --md-sys-color-on-secondary-container: #ccecff;
+        --md-sys-color-on-surface: #e6ecf2;
+        --md-sys-color-on-surface-variant: #b3beca;
+        --md-sys-color-outline-variant: rgba(255, 255, 255, 0.14);
+        --page-bg: #12171d;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 18px;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        background: var(--page-bg);
+        color: var(--md-sys-color-on-surface);
+      }
+      .toolbar {
+        max-width: 1120px;
+        margin: 0 auto 12px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .toolbar button {
+        border: none;
+        border-radius: 999px;
+        padding: 8px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+      }
+      .toolbar button:hover {
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+      }
+      .card-wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+      }
+      .log {
+        max-width: 1120px;
+        margin: 10px auto 0;
+        font-size: 12px;
+        opacity: 0.72;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <strong>Preview Controls:</strong>
+      <button id="btn-window">Toggle Kitchen Window</button>
+      <button id="btn-all-on">All Lights On</button>
+      <button id="btn-all-off">All Lights Off</button>
+      <button id="btn-theme">Toggle Light/Dark</button>
+      <button id="btn-shower">Toggle Outdoor Shower Lights</button>
+    </div>
+
+    <div class="card-wrap">
+      <passable-home-3d-card id="card"></passable-home-3d-card>
+    </div>
+
+    <div class="log" id="log">Ready. Click any room in cutaway view to open its M3 popup.</div>
+
+    <script type="module">
+      import "./preview-bundle.js";
+      import "./passable-home-3d-card.js";
+
+      const logEl = document.getElementById("log");
+      const card = document.getElementById("card");
+
+      const states = {
+        "sun.sun": { state: "above_horizon", attributes: { elevation: 38, azimuth: 205 } },
+        "climate.downstairs": { state: "heat", attributes: { hvac_action: "heating", current_temperature: 68.9 } },
+        "climate.upstairs": { state: "heat", attributes: { hvac_action: "idle", current_temperature: 68.4 } },
+
+        // Lights
+        "light.kitchen_main_lights": { state: "on", attributes: { friendly_name: "Kitchen Main Lights", brightness: 220, supported_color_modes: ["brightness"] } },
+        "light.kitchen_island_pendants": { state: "on", attributes: { friendly_name: "Kitchen Island Pendants", brightness: 185, color_temp_kelvin: 2900, supported_color_modes: ["color_temp"] } },
+        "light.dining_room_chandelier": { state: "off", attributes: { friendly_name: "Dining Room Chandelier", supported_color_modes: ["brightness"] } },
+        "light.buffet_lamp": { state: "off", attributes: { friendly_name: "Buffet Lamp", supported_color_modes: ["brightness"] } },
+        "light.hue_color_lamp_1": { state: "on", attributes: { friendly_name: "Overhead Light", brightness: 195, rgb_color: [255, 214, 155], supported_color_modes: ["rgb"] } },
+        "light.table_lamp": { state: "on", attributes: { friendly_name: "Living Room Lamp", brightness: 150, color_temp_kelvin: 2700, supported_color_modes: ["color_temp"] } },
+        "light.front_foyer_pendants": { state: "on", attributes: { friendly_name: "Front Foyer Pendants", brightness: 210, supported_color_modes: ["brightness"] } },
+        "light.main_stairs_main_lights": { state: "on", attributes: { friendly_name: "Main Stairs Lights", brightness: 180, supported_color_modes: ["brightness"] } },
+        "light.master_bedroom_main_lights": { state: "on", attributes: { friendly_name: "Master Main Lights", brightness: 140, supported_color_modes: ["brightness"] } },
+        "light.lamp": { state: "off", attributes: { friendly_name: "Master Lamp", supported_color_modes: ["brightness"] } },
+        "light.bedroom_1_main_lights": { state: "off", attributes: { friendly_name: "Maggie's Main Lights", supported_color_modes: ["brightness"] } },
+        "light.bookshelf_lamp": { state: "off", attributes: { friendly_name: "Maggie's Lamp", supported_color_modes: ["brightness"] } },
+        "light.maggie_s_closet_lights": { state: "off", attributes: { friendly_name: "Maggie's Closet Light", supported_color_modes: ["onoff"] } },
+        "light.bedroom_2_main_lights": { state: "off", attributes: { friendly_name: "Max's Main Lights", supported_color_modes: ["brightness"] } },
+        "light.bookshelf_lamp_2": { state: "off", attributes: { friendly_name: "Max's Lamp", supported_color_modes: ["brightness"] } },
+        "light.office_main_lights": { state: "off", attributes: { friendly_name: "Office Main Lights", supported_color_modes: ["brightness"] } },
+        "light.upstairs_hallway_main_lights": { state: "on", attributes: { friendly_name: "Upstairs Hallway Lights", brightness: 120, supported_color_modes: ["brightness"] } },
+        "light.bedroom_3_main_lights": { state: "on", attributes: { friendly_name: "Madeleine's Main Lights", brightness: 200, supported_color_modes: ["brightness"] } },
+        "light.bedroom_3_stairs": { state: "on", attributes: { friendly_name: "Closet & Stairs", brightness: 160, supported_color_modes: ["brightness"] } },
+        "light.hue_color_lamp_2": { state: "off", attributes: { friendly_name: "Madeleine's Lamp", supported_color_modes: ["rgb"] } },
+        "light.basement_exercise_area_main_lights": { state: "off", attributes: { friendly_name: "Bonus Room Lights", supported_color_modes: ["brightness"] } },
+        "light.basement_stairs_main_lights": { state: "on", attributes: { friendly_name: "Basement Stairs Lights", brightness: 180, supported_color_modes: ["brightness"] } },
+        "light.workshop_main_lights": { state: "on", attributes: { friendly_name: "Workshop Lights", brightness: 255, supported_color_modes: ["onoff"] } },
+        "light.basement_storage_room_lights": { state: "off", attributes: { friendly_name: "Storage Lights", supported_color_modes: ["onoff"] } },
+
+        // Exterior lights
+        "light.front_porch": { state: "on", attributes: { friendly_name: "Front Porch", brightness: 230 } },
+        "light.light_string_left_side": { state: "on", attributes: { friendly_name: "Left Eave Lights", rgb_color: [110, 220, 255], brightness: 210 } },
+        "light.light_string_right_side": { state: "on", attributes: { friendly_name: "Right Eave Lights", rgb_color: [255, 190, 120], brightness: 210 } },
+        "light.driveway_floodlight": { state: "off", attributes: { friendly_name: "Driveway Floodlight" } },
+        "light.back_deck_deck_lights": { state: "on", attributes: { friendly_name: "Back Deck Lights", brightness: 200 } },
+        "light.backyard_switch_string_lights": { state: "off", attributes: { friendly_name: "Backyard String Lights" } },
+        "light.backyard_floodlight": { state: "off", attributes: { friendly_name: "Backyard Floodlight" } },
+        "light.outdoor_shower_string_lights": { state: "on", attributes: { friendly_name: "Outdoor Shower Lights", rgb_color: [255, 185, 95], brightness: 255 } },
+
+        // Temperatures
+        "sensor.basement_temperature": { state: "67.3" },
+        "sensor.bathroom_temperature": { state: "62.9" },
+        "sensor.downstairs_temperature": { state: "70.1" },
+        "sensor.entryway_sensor_temperature": { state: "66.9" },
+        "sensor.kitchen_temperature": { state: "67.1" },
+        "sensor.living_room_temperature": { state: "68.9" },
+        "sensor.playroom_temperature": { state: "68.8" },
+        "sensor.maggies_room_temperature": { state: "66.5" },
+        "sensor.maxs_room_temperature": { state: "66.4" },
+        "sensor.master_bedroom_temperature": { state: "67.9" },
+        "sensor.office_temperature": { state: "69.2" },
+        "sensor.upstairs_temperature": { state: "68.8" },
+        "sensor.madeleines_room_temperature": { state: "71.7" },
+
+        // Motion
+        "binary_sensor.basement_motion": { state: "on" },
+        "binary_sensor.bathroom_motion": { state: "off" },
+        "binary_sensor.downstairs_motion": { state: "on" },
+        "binary_sensor.entryway_sensor_motion": { state: "off" },
+        "binary_sensor.kitchen_motion": { state: "on" },
+        "binary_sensor.living_room_confirmed_motion": { state: "on" },
+        "binary_sensor.playroom_motion": { state: "off" },
+        "binary_sensor.maggies_room_motion": { state: "off" },
+        "binary_sensor.maxs_room_motion": { state: "off" },
+        "binary_sensor.master_bedroom_motion": { state: "on" },
+        "binary_sensor.office_motion": { state: "on" },
+        "binary_sensor.upstairs_motion": { state: "on" },
+        "binary_sensor.motion_sensor_madeleine_s_room_occupancy": { state: "on" },
+
+        // Windows & Doors & Locks
+        "binary_sensor.kitchen_window_sink_open": { state: "off", attributes: { friendly_name: "Kitchen Window (Sink)" } },
+        "binary_sensor.dining_room_window_left_open": { state: "off", attributes: { friendly_name: "Dining Room Window (Left)" } },
+        "binary_sensor.playroom_window_front_right_open": { state: "off", attributes: { friendly_name: "Playroom Window" } },
+        "binary_sensor.bathroom_window_open": { state: "off", attributes: { friendly_name: "Bathroom Window" } },
+        "binary_sensor.maggie_s_window_side_yard": { state: "off", attributes: { friendly_name: "Maggie's Window" } },
+        "binary_sensor.max_s_window_driveway_open": { state: "off", attributes: { friendly_name: "Max's Window" } },
+        "binary_sensor.master_bed_window_front_right_open": { state: "off", attributes: { friendly_name: "Master Bed Window" } },
+        "lock.front_door": { state: "unlocked", attributes: { friendly_name: "Front Door" } },
+        "binary_sensor.front_door_open": { state: "off", attributes: { friendly_name: "Front Door" } },
+        "lock.mudroom_door": { state: "locked", attributes: { friendly_name: "Mudroom Door" } },
+        "binary_sensor.mudroom_door_open": { state: "off", attributes: { friendly_name: "Mudroom Door" } },
+        "binary_sensor.upstairs_hallway_door_contact": { state: "on", attributes: { friendly_name: "Upstairs Hallway Door" } },
+
+        // Interactive Smart Devices & TVs
+        "media_player.living_room_tv_2": { state: "playing", attributes: { friendly_name: "Living Room TV" } },
+        "media_player.master_bedroom_tv": { state: "off", attributes: { friendly_name: "Master Bedroom TV" } },
+        "media_player.office_tv_2": { state: "on", attributes: { friendly_name: "Office TV" } },
+        "media_player.living_room_bravia_xr_55x90j": { state: "off", attributes: { friendly_name: "Basement Sony TV" } },
+        "vacuum.roborock_q_revo": { state: "docked", attributes: { friendly_name: "Roborock Q Revo" } },
+        "sensor.span_panel_current_power": { state: "1023.8", attributes: { friendly_name: "SPAN Smart Panel", unit_of_measurement: "W" } },
+        "sensor.my_home_percentage_charged": { state: "98.5", attributes: { friendly_name: "Tesla Powerwall", unit_of_measurement: "%" } },
+        "binary_sensor.span_panel_drive_car_charger_charging": { state: "off", attributes: { friendly_name: "SPAN Drive EV Charger" } },
+        "binary_sensor.washer_active": { state: "off", attributes: { friendly_name: "LG Washer" } },
+        "binary_sensor.dryer_active": { state: "on", attributes: { friendly_name: "LG Dryer" } },
+        "water_heater.dt507030_fridge": { state: "Normal", attributes: { friendly_name: "Café Fridge" } },
+        "water_heater.sqdr174020p_oven": { state: "off", attributes: { friendly_name: "Café Range" } },
+      };
+
+      function pushHass() {
+        card.hass = {
+          states: { ...states },
+          callService(domain, service, data) {
+            logEl.textContent = `callService: ${domain}.${service} ${JSON.stringify(data)}`;
+            const ids = Array.isArray(data.entity_id) ? data.entity_id : [data.entity_id];
+            for (const id of ids) {
+              if (!states[id]) continue;
+              if (domain === "light") {
+                if (service === "toggle") {
+                  states[id] = {
+                    ...states[id],
+                    state: states[id].state === "on" ? "off" : "on",
+                    attributes: { ...states[id].attributes, brightness: states[id].attributes?.brightness || 200 },
+                  };
+                } else if (service === "turn_on") {
+                  states[id] = {
+                    ...states[id],
+                    state: "on",
+                    attributes: {
+                      ...states[id].attributes,
+                      brightness: data.brightness_pct != null ? Math.round((data.brightness_pct / 100) * 255) : states[id].attributes?.brightness || 220,
+                    },
+                  };
+                } else if (service === "turn_off") {
+                  states[id] = { ...states[id], state: "off" };
+                }
+              } else if (domain === "lock") {
+                states[id] = { ...states[id], state: service === "lock" ? "locked" : "unlocked" };
+              }
+            }
+            pushHass();
+          },
+        };
+      }
+
+      card.addEventListener("hass-more-info", (e) => {
+        logEl.textContent = `hass-more-info: ${e.detail?.entityId}`;
+      });
+
+      card.setConfig({
+        type: "custom:passable-home-3d-card",
+        title: "216 Holbrook Home",
+        default_view: "exterior",
+        height: 580,
+        show_labels: true,
+        enable_shadows: true,
+      });
+      pushHass();
+
+      document.getElementById("btn-window").onclick = () => {
+        const cur = states["binary_sensor.kitchen_window_sink_open"].state;
+        states["binary_sensor.kitchen_window_sink_open"] = {
+          ...states["binary_sensor.kitchen_window_sink_open"],
+          state: cur === "on" ? "off" : "on",
+        };
+        pushHass();
+      };
+      document.getElementById("btn-all-on").onclick = () => {
+        for (const k of Object.keys(states)) {
+          if (k.startsWith("light.")) states[k] = { ...states[k], state: "on" };
+        }
+        pushHass();
+      };
+      document.getElementById("btn-all-off").onclick = () => {
+        for (const k of Object.keys(states)) {
+          if (k.startsWith("light.")) states[k] = { ...states[k], state: "off" };
+        }
+        pushHass();
+      };
+      document.getElementById("btn-shower").onclick = () => {
+        const cur = states["light.outdoor_shower_string_lights"].state;
+        states["light.outdoor_shower_string_lights"] = {
+          ...states["light.outdoor_shower_string_lights"],
+          state: cur === "on" ? "off" : "on",
+        };
+        pushHass();
+      };
+      document.getElementById("btn-theme").onclick = () => {
+        document.body.classList.toggle("dark");
+      };
+    </script>
+  </body>
+</html>

@@ -1,0 +1,313 @@
+import * as THREE from "three";
+
+function makeCanvas(w, h) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  return { canvas, ctx: canvas.getContext("2d") };
+}
+
+function finalizeTexture(canvas, repeatX = 1, repeatY = 1, srgb = true) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  if (srgb && "SRGBColorSpace" in THREE) {
+    tex.colorSpace = THREE.SRGBColorSpace;
+  }
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function hash2D(x, y) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+export function createBrickTexture(repeatX = 1, repeatY = 1) {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = "#b9b0a6";
+  ctx.fillRect(0, 0, 256, 256);
+
+  const rows = 12;
+  const cols = 4;
+  const brickH = 256 / rows;
+  const brickW = 256 / cols;
+  const mortar = 2.6;
+
+  for (let r = 0; r < rows; r++) {
+    const offset = r % 2 === 1 ? brickW / 2 : 0;
+    for (let c = -1; c <= cols; c++) {
+      const h = hash2D(c + r * 17, r * 31);
+      const red = Math.round(118 + h * 46 - (h > 0.82 ? 28 : 0));
+      const grn = Math.round(58 + h * 26 - (h > 0.82 ? 12 : 0));
+      const blu = Math.round(48 + h * 20);
+      ctx.fillStyle = `rgb(${red},${grn},${blu})`;
+      ctx.fillRect(
+        c * brickW + offset + mortar / 2,
+        r * brickH + mortar / 2,
+        brickW - mortar,
+        brickH - mortar
+      );
+      ctx.fillStyle = `rgba(255,245,235,${(h * 0.08).toFixed(3)})`;
+      ctx.fillRect(
+        c * brickW + offset + mortar / 2,
+        r * brickH + mortar / 2,
+        brickW - mortar,
+        2
+      );
+    }
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createSlateRoofTexture(repeatX = 3, repeatY = 2) {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = "#2b323b";
+  ctx.fillRect(0, 0, 256, 256);
+
+  const rows = 10;
+  const cols = 8;
+  const rowH = 256 / rows;
+  const colW = 256 / cols;
+
+  for (let r = 0; r < rows; r++) {
+    const offset = r % 2 === 1 ? colW / 2 : 0;
+    for (let c = -1; c <= cols; c++) {
+      const h = hash2D(c * 13 + r, r * 29);
+      const base = Math.round(58 + h * 24);
+      const blue = Math.round(base + 11 + h * 6);
+      ctx.fillStyle = `rgb(${base},${base + 5},${blue})`;
+      ctx.fillRect(c * colW + offset + 1, r * rowH + 1, colW - 2, rowH - 2);
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.fillRect(c * colW + offset, (r + 1) * rowH - 2, colW, 2);
+    }
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createClapboardTexture(repeatX = 1, repeatY = 1) {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  const planks = 14;
+  const plankH = 256 / planks;
+
+  for (let i = 0; i < planks; i++) {
+    const grad = ctx.createLinearGradient(0, i * plankH, 0, (i + 1) * plankH);
+    grad.addColorStop(0, "#b8b0a4");
+    grad.addColorStop(0.75, "#a9a093");
+    grad.addColorStop(1, "#857d72");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, i * plankH, 256, plankH);
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    ctx.fillRect(0, (i + 1) * plankH - 1.5, 256, 1.5);
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createConcreteTexture(repeatX = 2, repeatY = 2) {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = "#8a8a84";
+  ctx.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 900; i++) {
+    const x = hash2D(i, 1) * 256;
+    const y = hash2D(i, 2) * 256;
+    const r = 1 + hash2D(i, 3) * 4;
+    const shade = 115 + Math.round(hash2D(i, 4) * 35);
+    ctx.fillStyle = `rgba(${shade},${shade},${shade - 4},0.18)`;
+    ctx.fillRect(x, y, r, r);
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createHardwoodTexture(repeatX = 2, repeatY = 2, mode = "oak") {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  const planks = 10;
+  const plankH = 256 / planks;
+
+  for (let i = 0; i < planks; i++) {
+    const h = hash2D(i * 7, mode === "walnut" ? 37 : 19);
+    let r, g, b;
+    if (mode === "walnut") {
+      r = Math.round(112 + h * 30);
+      g = Math.round(92 + h * 24);
+      b = Math.round(74 + h * 18);
+    } else if (mode === "butcher") {
+      r = Math.round(168 + h * 34);
+      g = Math.round(122 + h * 26);
+      b = Math.round(76 + h * 20);
+    } else {
+      r = Math.round(182 + h * 26);
+      g = Math.round(142 + h * 22);
+      b = Math.round(92 + h * 18);
+    }
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(0, i * plankH, 256, plankH);
+
+    ctx.fillStyle = mode === "walnut" ? "rgba(48,36,26,0.14)" : "rgba(95,62,32,0.08)";
+    for (let s = 0; s < 3; s++) {
+      const sy = i * plankH + 4 + hash2D(i, s + 5) * (plankH - 8);
+      ctx.fillRect(0, sy, 256, 1.5);
+    }
+    ctx.fillStyle = "rgba(45,30,18,0.28)";
+    ctx.fillRect(0, (i + 1) * plankH - 1, 256, 1);
+    const jointX = Math.round(hash2D(i, 11) * 220 + 18);
+    ctx.fillRect(jointX, i * plankH, 1.2, plankH);
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createTileTexture(repeatX = 3, repeatY = 3, tone = "light") {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  let bg = "#d8d4cc";
+  let grout = "#b8b2a8";
+  let n = 4;
+
+  if (tone === "bath") {
+    bg = "#cfd7dc";
+    grout = "#a5b0b8";
+  } else if (tone === "darkSquare") {
+    bg = "#323538";
+    grout = "#787c80";
+    n = 4;
+  } else if (tone === "whiteMosaic") {
+    bg = "#ecebe6";
+    grout = "#bdbcb6";
+    n = 8;
+  } else if (tone === "slateDark") {
+    bg = "#202326";
+    grout = "#45423d";
+    n = 4;
+  }
+
+  ctx.fillStyle = grout;
+  ctx.fillRect(0, 0, 256, 256);
+
+  const sz = 256 / n;
+  const gap = tone === "whiteMosaic" ? 1.5 : 2.2;
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const h = hash2D(c + r * 5, r * 11);
+      ctx.fillStyle = bg;
+      ctx.fillRect(c * sz + gap, r * sz + gap, sz - gap * 2, sz - gap * 2);
+      if (tone === "slateDark") {
+        // Subtle weathered patina flecks matching foyer_entryway.jpg
+        ctx.fillStyle = h > 0.65 ? "rgba(130,96,72,0.18)" : "rgba(110,122,126,0.14)";
+        ctx.fillRect(c * sz + gap + 4, r * sz + gap + 4, (sz - gap * 2) * (0.4 + h * 0.4), (sz - gap * 2) * 0.5);
+      } else {
+        ctx.fillStyle = `rgba(255,255,255,${(h * 0.08).toFixed(3)})`;
+        ctx.fillRect(c * sz + gap, r * sz + gap, sz - gap * 2, sz - gap * 2);
+      }
+    }
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createCarpetTexture(repeatX = 3, repeatY = 3, tone = "cream") {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = tone === "charcoal" ? "#4e5053" : "#d8d1c4";
+  ctx.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 2400; i++) {
+    const x = hash2D(i, 31) * 256;
+    const y = hash2D(i, 47) * 256;
+    const h = hash2D(i, 61);
+    if (tone === "charcoal") {
+      const v = Math.round(62 + h * 40);
+      ctx.fillStyle = `rgba(${v},${v},${v + 2},0.35)`;
+    } else {
+      const v = Math.round(198 + h * 34);
+      ctx.fillStyle = `rgba(${v},${v - 5},${v - 14},0.38)`;
+    }
+    ctx.fillRect(x, y, 2, 2);
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createGraniteTexture(repeatX = 2, repeatY = 2) {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = "#222427";
+  ctx.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 1600; i++) {
+    const x = hash2D(i, 12) * 256;
+    const y = hash2D(i, 28) * 256;
+    const h = hash2D(i, 43);
+    const v = h > 0.85 ? 110 : Math.round(22 + h * 42);
+    ctx.fillStyle = `rgba(${v},${v},${v + 3},0.35)`;
+    ctx.fillRect(x, y, 2 + h * 2, 2 + h * 2);
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createGrassTexture(repeatX = 6, repeatY = 6) {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = "#5b8045";
+  ctx.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 1400; i++) {
+    const x = hash2D(i, 7) * 256;
+    const y = hash2D(i, 13) * 256;
+    const h = hash2D(i, 23);
+    ctx.fillStyle = h > 0.5 ? "rgba(116,154,78,0.28)" : "rgba(62,92,42,0.24)";
+    ctx.fillRect(x, y, 2 + h * 3, 2 + h * 3);
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createGravelTexture(repeatX = 3, repeatY = 5) {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = "#9d9e9b";
+  ctx.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 1800; i++) {
+    const x = hash2D(i, 3) * 256;
+    const y = hash2D(i, 9) * 256;
+    const h = hash2D(i, 17);
+    const v = Math.round(125 + h * 65);
+    ctx.fillStyle = `rgb(${v},${v},${v - 2})`;
+    ctx.fillRect(x, y, 2 + h * 2.5, 2 + h * 2.5);
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createWoodTexture(repeatX = 1, repeatY = 1) {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  const planks = 8;
+  const w = 256 / planks;
+  for (let i = 0; i < planks; i++) {
+    const h = hash2D(i, 41);
+    const r = Math.round(166 + h * 28);
+    const g = Math.round(122 + h * 22);
+    const b = Math.round(80 + h * 16);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(i * w + 1, 0, w - 2, 256);
+    ctx.fillStyle = "rgba(80,48,20,0.3)";
+    ctx.fillRect((i + 1) * w - 1, 0, 1, 256);
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createTextureLibrary() {
+  return {
+    brick: createBrickTexture(1, 1),
+    slate: createSlateRoofTexture(3, 2),
+    clapboard: createClapboardTexture(1, 1),
+    concrete: createConcreteTexture(2, 2),
+    hardwood: createHardwoodTexture(2, 2, "oak"),
+    walnutWood: createHardwoodTexture(2, 2, "walnut"),
+    butcherBlock: createHardwoodTexture(1, 1, "butcher"),
+    darkGranite: createGraniteTexture(2, 2),
+    tileLight: createTileTexture(2, 2, "light"),
+    tileBath: createTileTexture(2, 2, "bath"),
+    slateDarkTile: createTileTexture(2, 2, "slateDark"),
+    darkSquareTile: createTileTexture(2, 2, "darkSquare"),
+    whiteMosaicTile: createTileTexture(2, 2, "whiteMosaic"),
+    carpetCream: createCarpetTexture(3, 3, "cream"),
+    carpetCharcoal: createCarpetTexture(3, 3, "charcoal"),
+    grass: createGrassTexture(6, 6),
+    gravel: createGravelTexture(3, 5),
+    wood: createWoodTexture(1, 1),
+  };
+}
