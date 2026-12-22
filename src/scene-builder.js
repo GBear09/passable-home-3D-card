@@ -516,7 +516,7 @@ export class HouseScene {
     this.root.add(this.fillLight);
 
     // Pre-allocated fixed PointLight pool (zero dynamic shader recompiles, RPi 4 friendly!)
-    const poolSize = this.options.quality === "low" ? 2 : 8;
+    const poolSize = this.options.quality === "low" ? 2 : this.options.quality === "high" ? 8 : 4;
     for (let i = 0; i < poolSize; i++) {
       const pl = new THREE.PointLight(0xffe0b2, 0, 20, 1.65);
       pl.castShadow = false;

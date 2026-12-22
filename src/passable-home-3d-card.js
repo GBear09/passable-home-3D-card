@@ -1,6 +1,6 @@
 /**
  * Passable Home 3D Card
- * Version: 1.4.2
+ * Version: 1.4.3
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
@@ -13,7 +13,7 @@ import houseData from "./house-data.json";
 import interiorOverrides from "./interior-overrides.json";
 import { HouseScene } from "./scene-builder.js";
 
-const CARD_VERSION = "1.4.2";
+const CARD_VERSION = "1.4.3";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -115,6 +115,11 @@ class PassableHome3DCard extends LitElement {
     this._labelCache = new Map();
     this._lastLabelStateSig = "";
     this._projVec = new THREE.Vector3();
+    this._lastW = 0;
+    this._lastH = 0;
+    this._lastHassSig = "";
+    this._trackedEntityIds = null;
+    this._lastShadowEnvKey = "";
   }
 
   static getStubConfig() {
@@ -182,7 +187,7 @@ class PassableHome3DCard extends LitElement {
       this._house.setLightingMode(this._lightingMode);
       this._house.setHeatmapMode(this._heatmap);
       this._switchView(this._activeView, false);
-      this._syncHass();
+      this._syncHass(true);
     }
   }
 
@@ -222,6 +227,10 @@ class PassableHome3DCard extends LitElement {
       this._renderer.dispose();
       this._renderer = null;
     }
+    this._lastW = 0;
+    this._lastH = 0;
+    this._lastHassSig = "";
+    this._lastShadowEnvKey = "";
     const container = this.renderRoot?.querySelector(".canvas-stage");
     if (container) container.innerHTML = "";
   }
@@ -235,6 +244,77 @@ class PassableHome3DCard extends LitElement {
       if (this._house) this._syncHass();
       if (this._popupCardEl) this._popupCardEl.hass = this.hass;
     }
+  }
+
+  _applyPixelRatio(w, h) {
+    if (!this._renderer) return;
+    const dpr = window.devicePixelRatio || 1;
+    const isLow = this._config.quality === "low";
+    const scale = this._config.render_scale || (isLow ? 0.68 : 1.0);
+    let targetDpr;
+    if (isLow) {
+      targetDpr = Math.min(dpr, 1) * scale;
+    } else if (this._config.quality === "high") {
+      targetDpr = Math.min(dpr, 2) * scale;
+    } else {
+      // Auto: preserve crisp Retina sharpness on phones/smaller cards while capping massive full-screen desktop framebuffers (~1.65M px)
+      const budgetDpr = Math.sqrt(1650000 / Math.max(1, w * h));
+      targetDpr = Math.max(0.85, Math.min(dpr, 1.5, budgetDpr)) * scale;
+    }
+    this._renderer.setPixelRatio(targetDpr);
+  }
+
+  _markShadowsDirty() {
+    if (this._renderer?.shadowMap?.enabled) {
+      this._renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
+  _collectTrackedEntityIds(house) {
+    const ids = new Set(["sun.sun"]);
+    const rooms = houseData.defaultBindings?.rooms || {};
+    for (const rb of Object.values(rooms)) {
+      if (!rb) continue;
+      for (const k of ["lights", "windows", "locks", "contacts"]) {
+        if (Array.isArray(rb[k])) rb[k].forEach((id) => id && ids.add(id));
+      }
+      if (rb.temperature) ids.add(rb.temperature);
+      if (rb.motion) ids.add(rb.motion);
+    }
+    if (house) {
+      (house.exteriorLights || []).forEach((x) => x.entity_id && ids.add(x.entity_id));
+      (house.sensorWindows || []).forEach((x) => x.sensor && ids.add(x.sensor));
+      (house.doorIndicators || []).forEach((x) => {
+        if (x.lock) ids.add(x.lock);
+        if (x.contact) ids.add(x.contact);
+      });
+      (house.acFans || []).forEach((x) => x.entity_id && ids.add(x.entity_id));
+      (house.deviceIndicators || []).forEach((x) => x.entity_id && ids.add(x.entity_id));
+      (house.lightFixtures || []).forEach((x) => x.entity_id && ids.add(x.entity_id));
+    }
+    return Array.from(ids);
+  }
+
+  _computeHassSignature(hass) {
+    const states = hass?.states;
+    if (!states || !this._trackedEntityIds) return "";
+    let sig = `${this._activeView}|${this._lightingMode}|${this._heatmap ? 1 : 0}`;
+    for (let i = 0; i < this._trackedEntityIds.length; i++) {
+      const id = this._trackedEntityIds[i];
+      const s = states[id];
+      if (!s) continue;
+      const a = s.attributes;
+      sig += `;${id}=${s.state}`;
+      if (a) {
+        if (a.brightness !== undefined) sig += `b${a.brightness}`;
+        if (a.color_temp_kelvin !== undefined) sig += `k${a.color_temp_kelvin}`;
+        if (Array.isArray(a.rgb_color)) sig += `r${a.rgb_color[0]},${a.rgb_color[1]},${a.rgb_color[2]}`;
+        if (Array.isArray(a.hs_color)) sig += `h${a.hs_color[0]},${a.hs_color[1]}`;
+        if (a.hvac_action !== undefined) sig += `a${a.hvac_action}`;
+        if (id === "sun.sun" && a.elevation !== undefined) sig += `e${a.elevation}`;
+      }
+    }
+    return sig;
   }
 
   _initThree() {
@@ -258,12 +338,15 @@ class PassableHome3DCard extends LitElement {
         precision: isLow ? "mediump" : "highp",
         powerPreference: "high-performance",
       });
-      const maxDpr = isLow ? 1 : this._config.quality === "high" ? 2 : 1.5;
-      const scale = this._config.render_scale || (isLow ? 0.68 : 1.0);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * scale);
+      this._renderer = renderer;
+      this._applyPixelRatio(width, height);
       renderer.setSize(width, height);
+      this._lastW = width;
+      this._lastH = height;
       renderer.shadowMap.enabled = this._config.enable_shadows !== false;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = true;
       if ("SRGBColorSpace" in THREE) {
         renderer.outputColorSpace = THREE.SRGBColorSpace;
       }
@@ -302,6 +385,7 @@ class PassableHome3DCard extends LitElement {
       this._renderer = renderer;
       this._controls = controls;
       this._house = house;
+      this._trackedEntityIds = this._collectTrackedEntityIds(house);
 
       // Pointer click vs orbit drag detection
       const dom = renderer.domElement;
@@ -323,7 +407,8 @@ class PassableHome3DCard extends LitElement {
       house.setHeatmapMode(this._heatmap);
       house.setLightingMode(this._lightingMode);
       this._switchView(this._activeView, false);
-      this._syncHass();
+      this._syncHass(true);
+      this._markShadowsDirty();
       this._requestRender();
     } catch (err) {
       console.error("[passable-home-3d-card] WebGL initialization failed:", err);
@@ -337,7 +422,10 @@ class PassableHome3DCard extends LitElement {
     if (!container) return;
     const w = container.clientWidth || 0;
     const h = container.clientHeight || 0;
-    if (w < 10 || h < 10) return;
+    if (w < 10 || h < 10 || (w === this._lastW && h === this._lastH)) return;
+    this._lastW = w;
+    this._lastH = h;
+    this._applyPixelRatio(w, h);
     this._camera.aspect = w / h;
     this._camera.updateProjectionMatrix();
     this._renderer.setSize(w, h);
@@ -348,6 +436,7 @@ class PassableHome3DCard extends LitElement {
     this._activeView = view;
     if (!this._house || !this._camera || !this._controls) return;
     this._house.setView(view);
+    this._markShadowsDirty();
     const preset = this._house.getCameraPreset(view);
     const targetPos = new THREE.Vector3(...preset.pos);
     const targetLook = new THREE.Vector3(...preset.target);
@@ -371,12 +460,26 @@ class PassableHome3DCard extends LitElement {
     }
   }
 
-  _syncHass() {
+  _syncHass(force = false) {
     if (!this._house) return;
+    const sig = this._computeHassSignature(this.hass);
+    if (!force && sig && sig === this._lastHassSig) return;
+    this._lastHassSig = sig;
     const env = this._house.updateFromHass(this.hass);
     if (this._scene && env) {
       this.toggleAttribute("data-night", Boolean(env.isNight));
       this.toggleAttribute("data-dusk", Boolean(env.isDusk));
+    }
+    const states = this.hass?.states || {};
+    let openWinSig = "";
+    for (const sw of this._house.sensorWindows || []) {
+      if (states[sw.sensor]?.state === "on") openWinSig += "1";
+      else openWinSig += "0";
+    }
+    const shadowEnvKey = `${env?.isNight ? 1 : 0}|${env?.isDusk ? 1 : 0}|${openWinSig}`;
+    if (shadowEnvKey !== this._lastShadowEnvKey) {
+      this._lastShadowEnvKey = shadowEnvKey;
+      this._markShadowsDirty();
     }
     this._requestRender();
   }
@@ -695,7 +798,8 @@ class PassableHome3DCard extends LitElement {
     this._lightingMode = next;
     if (this._house) {
       this._house.setLightingMode(next);
-      this._syncHass();
+      this._markShadowsDirty();
+      this._syncHass(true);
     }
   }
 
@@ -703,7 +807,7 @@ class PassableHome3DCard extends LitElement {
     this._heatmap = !this._heatmap;
     if (this._house) {
       this._house.setHeatmapMode(this._heatmap);
-      this._syncHass();
+      this._syncHass(true);
     }
   }
 
