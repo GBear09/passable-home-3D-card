@@ -38989,7 +38989,7 @@ var house_data_default = {
     ],
     totalLivingAreaAboveGround: 1777,
     totalNonLivingAreaBelowGround: 759,
-    generatedAt: "2026-12-22T17:37:31.913Z"
+    generatedAt: "2026-12-22T19:29:11.122Z"
   },
   floors: [
     {
@@ -43328,6 +43328,69 @@ function createLightGlowTexture() {
   tex.needsUpdate = true;
   return tex;
 }
+function createPowerwallFaceTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+  const grad = ctx.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0, "#eef1f4");
+  grad.addColorStop(0.06, "#f8f9fb");
+  grad.addColorStop(0.94, "#f7f8fa");
+  grad.addColorStop(1, "#e2e6eb");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 512);
+  ctx.strokeStyle = "#d5dae0";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, 252, 508);
+  ctx.fillStyle = "#8a9199";
+  ctx.save();
+  ctx.translate(128, 138);
+  ctx.beginPath();
+  ctx.moveTo(-36, -18);
+  ctx.quadraticCurveTo(0, -28, 36, -18);
+  ctx.lineTo(31, -11);
+  ctx.quadraticCurveTo(0, -20, -31, -11);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-30, -8);
+  ctx.quadraticCurveTo(0, -16, 30, -8);
+  ctx.lineTo(24, -1);
+  ctx.lineTo(8, -4);
+  ctx.lineTo(0, 40);
+  ctx.lineTo(-8, -4);
+  ctx.lineTo(-24, -1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  const tex = new CanvasTexture(canvas);
+  if ("SRGBColorSpace" in three_module_exports) tex.colorSpace = SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+function createSpanFaceTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 192;
+  canvas.height = 384;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#f2f4f7";
+  ctx.fillRect(0, 0, 192, 384);
+  ctx.strokeStyle = "#d0d5dd";
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 186, 378);
+  ctx.fillStyle = "#4b5563";
+  ctx.font = "600 28px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("S P A N", 96, 118);
+  ctx.fillStyle = "#e4e7ec";
+  ctx.fillRect(14, 344, 164, 18);
+  const tex = new CanvasTexture(canvas);
+  if ("SRGBColorSpace" in three_module_exports) tex.colorSpace = SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 function createTextureLibrary() {
   return {
     brick: createBrickTexture(1, 1),
@@ -43348,7 +43411,9 @@ function createTextureLibrary() {
     grass: createGrassTexture(6, 6),
     gravel: createGravelTexture(3, 5),
     wood: createWoodTexture(1, 1),
-    lightGlow: createLightGlowTexture()
+    lightGlow: createLightGlowTexture(),
+    powerwallFace: createPowerwallFaceTexture(),
+    spanFace: createSpanFaceTexture()
   };
 }
 
@@ -44029,6 +44094,24 @@ var HouseScene = class {
         roughness: 0.28,
         metalness: 0.78
       }),
+      copper: new MeshStandardMaterial({
+        color: 12088139,
+        roughness: 0.32,
+        metalness: 0.82
+      }),
+      slateHearth: new MeshStandardMaterial({
+        color: 2829616,
+        roughness: 0.65,
+        metalness: 0.12
+      }),
+      fireboxDark: new MeshStandardMaterial({
+        color: 1118740,
+        roughness: 0.92
+      }),
+      darkWood: new MeshStandardMaterial({
+        color: 4534306,
+        roughness: 0.62
+      }),
       cabinet: new MeshStandardMaterial({
         color: 15657957,
         roughness: 0.5,
@@ -44671,6 +44754,64 @@ var HouseScene = class {
             d2.position.set(opMid, sillY + winH / 2, 0);
             d2.rotation.z = -diagAng;
             group.add(d1, d2);
+          } else if (floor.index === 1 || floor.index === 2) {
+            const muntinDepth = Math.min(thickness * 0.42, 0.14);
+            const midY = sillY + winH * 0.5;
+            const isPicWin = skipCenterMullion;
+            const addDoubleHungGrid = (ux0, ux1) => {
+              const uw = ux1 - ux0;
+              const ucx = (ux0 + ux1) / 2;
+              const meetRail = new Mesh(
+                new BoxGeometry(uw, 0.12, muntinDepth + 0.04),
+                this.mats.trim
+              );
+              meetRail.position.set(ucx, midY, 0);
+              group.add(meetRail);
+              const topH = headY - midY;
+              for (const frac of [1 / 3, 2 / 3]) {
+                const vm = new Mesh(
+                  new BoxGeometry(0.055, topH, muntinDepth),
+                  this.mats.trim
+                );
+                vm.position.set(ux0 + uw * frac, midY + topH / 2, 0);
+                group.add(vm);
+              }
+              const hm = new Mesh(
+                new BoxGeometry(uw, 0.055, muntinDepth),
+                this.mats.trim
+              );
+              hm.position.set(ucx, midY + topH * 0.5, 0);
+              group.add(hm);
+            };
+            if (isPicWin) {
+              const sideW = opW * 0.25;
+              for (const mX of [s + sideW, e - sideW]) {
+                const post = new Mesh(
+                  new BoxGeometry(0.14, winH, muntinDepth + 0.06),
+                  this.mats.trim
+                );
+                post.position.set(mX, sillY + winH / 2, 0);
+                group.add(post);
+              }
+              addDoubleHungGrid(s, s + sideW);
+              addDoubleHungGrid(e - sideW, e);
+            } else {
+              const units = opW > 7.5 ? 3 : opW > 4.2 ? 2 : 1;
+              const uw = opW / units;
+              for (let u = 0; u < units; u++) {
+                const ux0 = s + u * uw;
+                const ux1 = ux0 + uw;
+                addDoubleHungGrid(ux0, ux1);
+                if (u > 0) {
+                  const mull = new Mesh(
+                    new BoxGeometry(0.14, winH, muntinDepth + 0.06),
+                    this.mats.trim
+                  );
+                  mull.position.set(ux0, sillY + winH / 2, 0);
+                  group.add(mull);
+                }
+              }
+            }
           } else if (!skipCenterMullion) {
             const mullion = new Mesh(
               new BoxGeometry(0.1, winH, thickness * 0.45),
@@ -44732,7 +44873,29 @@ var HouseScene = class {
       const g = new Group();
       const isIsland = areaId === "kitchen" && b.cz > -7.5 && b.cz < -3 && w > 3.5;
       const topMat = isIsland ? this.mats.butcherBlock : this.mats.countertop;
-      if (furn.polygon.length > 4) {
+      if (areaId === "kitchen" && furn.polygon.length > 4) {
+        const addCabBox = (x0, x1, z0, z1, y0, y1, m) => {
+          const bw = x1 - x0;
+          const bd = z1 - z0;
+          const bh = y1 - y0;
+          const geo = new BoxGeometry(bw, bh, bd);
+          if (m === topMat) tileBoxUVs(geo, bw, bh, bd, 3);
+          const mesh2 = new Mesh(geo, m);
+          mesh2.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+          mesh2.receiveShadow = true;
+          g.add(mesh2);
+        };
+        const zBack = -11.82;
+        const zCabFront = -9.84;
+        const zTopFront = -9.76;
+        addCabBox(-14.18, -13.62, zBack, zCabFront, y, y + h - 0.16, this.mats.cabinet);
+        addCabBox(-11.63, -6.49, zBack, zCabFront, y, y + h - 0.16, this.mats.cabinet);
+        addCabBox(-4.53, 1.68, zBack, zCabFront, y, y + h - 0.16, this.mats.cabinet);
+        addCabBox(-0.29, 1.68, zCabFront, -7.11, y, y + h - 0.16, this.mats.cabinet);
+        addCabBox(-14.18, -6.51, zBack, zTopFront, y + h - 0.16, y + h, topMat);
+        addCabBox(-4.51, 1.68, zBack, zTopFront, y + h - 0.16, y + h, topMat);
+        addCabBox(-0.34, 1.68, zTopFront, -7.08, y + h - 0.16, y + h, topMat);
+      } else if (furn.polygon.length > 4) {
         const bodyShape = polyToShape(furn.polygon);
         const bodyGeo = new ExtrudeGeometry(bodyShape, { depth: h - 0.16, bevelEnabled: false });
         bodyGeo.rotateX(-Math.PI / 2);
@@ -44760,6 +44923,20 @@ var HouseScene = class {
       h = 2.4;
       y = Math.min(floorH - h - 0.3, 4.6);
       mat = this.mats.cabinet;
+      if (areaId === "kitchen" && b.minX < -6.4 && b.maxX > -4.6) {
+        const wg = new Group();
+        const addUpper = (x0, x1, y0, y1) => {
+          if (x1 - x0 <= 0.05) return;
+          const m = new Mesh(new BoxGeometry(x1 - x0, y1 - y0, d), mat);
+          m.position.set((x0 + x1) / 2, (y0 + y1) / 2, b.cz);
+          m.receiveShadow = true;
+          wg.add(m);
+        };
+        addUpper(b.minX, -6.52, y, y + h);
+        addUpper(-4.48, b.maxX, y, y + h);
+        addUpper(-6.52, -4.48, 6.18, y + h);
+        return wg;
+      }
       if (furn.polygon.length > 4) {
         const wcGeo = new ExtrudeGeometry(polyToShape(furn.polygon), { depth: h, bevelEnabled: false });
         wcGeo.rotateX(-Math.PI / 2);
@@ -44769,27 +44946,126 @@ var HouseScene = class {
         return wc;
       }
     } else if (cls.includes("Refrigerator")) {
-      h = 5.9;
+      h = 5.95;
+      if (areaId === "kitchen") {
+        const rg = new Group();
+        const body = new Mesh(new BoxGeometry(w - 0.04, h, d - 0.1), this.mats.stainless);
+        body.position.set(b.cx, y + h / 2, b.cz + 0.05);
+        body.receiveShadow = true;
+        rg.add(body);
+        const frontZ = b.minZ;
+        const doorW = (w - 0.12) / 2;
+        const leftDoor = new Mesh(new BoxGeometry(doorW, 3.85, 0.1), this.mats.stainless);
+        leftDoor.position.set(b.cx + doorW / 2 + 0.025, 3.98, frontZ);
+        const rightDoor = new Mesh(new BoxGeometry(doorW, 3.85, 0.1), this.mats.stainless);
+        rightDoor.position.set(b.cx - doorW / 2 - 0.025, 3.98, frontZ);
+        const freezer = new Mesh(new BoxGeometry(w - 0.06, 1.82, 0.1), this.mats.stainless);
+        freezer.position.set(b.cx, 1.05, frontZ);
+        const vhGeo = new CylinderGeometry(0.045, 0.045, 3.15, 8);
+        const vhL = new Mesh(vhGeo, this.mats.stainless);
+        vhL.position.set(b.cx + 0.16, 4.02, frontZ - 0.14);
+        const vhR = new Mesh(vhGeo, this.mats.stainless);
+        vhR.position.set(b.cx - 0.16, 4.02, frontZ - 0.14);
+        const fh = new Mesh(new CylinderGeometry(0.045, 0.045, w - 0.55, 8), this.mats.stainless);
+        fh.rotation.z = Math.PI / 2;
+        fh.position.set(b.cx, 1.68, frontZ - 0.14);
+        const fhCopper = new Mesh(new CylinderGeometry(0.052, 0.052, 0.18, 8), this.mats.copper);
+        fhCopper.rotation.z = Math.PI / 2;
+        fhCopper.position.set(b.cx - w / 2 + 0.45, 1.68, frontZ - 0.14);
+        const disp = new Mesh(new BoxGeometry(0.68, 0.92, 0.12), this.mats.darkMetal);
+        disp.position.set(b.cx + w * 0.28, 3.15, frontZ - 0.02);
+        const dispScreen = new Mesh(
+          new BoxGeometry(0.36, 0.18, 0.13),
+          new MeshStandardMaterial({ color: 1981023, emissive: new Color(3718648), emissiveIntensity: 0.45 })
+        );
+        dispScreen.position.set(b.cx + w * 0.28, 3.45, frontZ - 0.025);
+        rg.add(leftDoor, rightDoor, freezer, vhL, vhR, fh, fhCopper, disp, dispScreen);
+        this._registerDevice(body, "water_heater.dt507030_fridge", "Caf\xE9 Fridge", "appliance", null, "fridge");
+        this._registerDevice(leftDoor, "water_heater.dt507030_fridge", "Caf\xE9 Fridge", "appliance", null, "fridge");
+        this._registerDevice(rightDoor, "water_heater.dt507030_fridge", "Caf\xE9 Fridge", "appliance", null, "fridge");
+        return rg;
+      }
       mat = this.mats.stainless;
-      const mesh2 = new Mesh(new BoxGeometry(w, h, d), mat);
-      mesh2.position.set(b.cx, y + h / 2, b.cz);
-      mesh2.receiveShadow = true;
-      if (areaId === "kitchen") {
-        this._registerDevice(mesh2, "water_heater.dt507030_fridge", "Caf\xE9 Fridge", "appliance", null, "fridge");
-      }
-      return mesh2;
     } else if (cls.includes("Stove")) {
-      h = 3.05;
-      const ovenMat = this.mats.darkMetal.clone();
-      const mesh2 = new Mesh(new BoxGeometry(w, h, d), ovenMat);
-      mesh2.position.set(b.cx, y + h / 2, b.cz);
-      mesh2.receiveShadow = true;
+      h = 3;
+      const ovenMat = this.mats.fireboxDark.clone();
       if (areaId === "kitchen") {
-        this._registerDevice(mesh2, "water_heater.sqdr174020p_oven", "Caf\xE9 Range", "oven", ovenMat, "range");
+        const rg = new Group();
+        const body = new Mesh(new BoxGeometry(w - 0.04, h - 0.04, d - 0.04), this.mats.stainless);
+        body.position.set(b.cx, y + (h - 0.04) / 2, b.cz);
+        body.receiveShadow = true;
+        const cooktop = new Mesh(new BoxGeometry(w - 0.04, 0.06, d - 0.06), this.mats.fireboxDark);
+        cooktop.position.set(b.cx, y + h, b.cz);
+        rg.add(body, cooktop);
+        const ringGeo = new RingGeometry(0.18, 0.22, 16);
+        ringGeo.rotateX(-Math.PI / 2);
+        const ringMat = new MeshBasicMaterial({ color: 3883602 });
+        for (const [ox, oz] of [[-0.45, -0.4], [0.45, -0.4], [-0.45, 0.35], [0.45, 0.35]]) {
+          const r = new Mesh(ringGeo, ringMat);
+          r.position.set(b.cx + ox, y + h + 0.036, b.cz + oz);
+          rg.add(r);
+        }
+        const fZ = b.maxZ + 0.02;
+        const clock = new Mesh(new BoxGeometry(0.62, 0.26, 0.08), this.mats.darkMetal);
+        clock.position.set(b.cx, 2.8, fZ);
+        rg.add(clock);
+        const knobGeo = new CylinderGeometry(0.065, 0.065, 0.1, 10);
+        knobGeo.rotateX(Math.PI / 2);
+        for (const ox of [-0.76, -0.58, -0.4, 0.4, 0.58, 0.76]) {
+          const k = new Mesh(knobGeo, this.mats.stainless);
+          k.position.set(b.cx + ox, 2.8, fZ + 0.05);
+          rg.add(k);
+        }
+        const upWin = new Mesh(new BoxGeometry(w - 0.46, 0.62, 0.06), ovenMat);
+        upWin.position.set(b.cx, 2.02, fZ);
+        const loWin = new Mesh(new BoxGeometry(w - 0.46, 0.92, 0.06), ovenMat);
+        loWin.position.set(b.cx, 0.88, fZ);
+        const hBarGeo = new CylinderGeometry(0.04, 0.04, w - 0.28, 8);
+        hBarGeo.rotateZ(Math.PI / 2);
+        const upHandle = new Mesh(hBarGeo, this.mats.stainless);
+        upHandle.position.set(b.cx, 2.46, fZ + 0.12);
+        const loHandle = new Mesh(hBarGeo, this.mats.stainless);
+        loHandle.position.set(b.cx, 1.46, fZ + 0.12);
+        const copperCollar = new Mesh(new CylinderGeometry(0.048, 0.048, 0.16, 8), this.mats.copper);
+        copperCollar.rotation.z = Math.PI / 2;
+        copperCollar.position.set(b.cx + w / 2 - 0.28, 2.46, fZ + 0.12);
+        rg.add(upWin, loWin, upHandle, loHandle, copperCollar);
+        const mwBody = new Mesh(new BoxGeometry(w - 0.02, 1.5, 1.32), this.mats.stainless);
+        mwBody.position.set(b.cx, 5.37, b.minZ + 0.66);
+        const mwFrontZ = b.minZ + 1.33;
+        const mwWin = new Mesh(new BoxGeometry(w * 0.62, 0.92, 0.06), this.mats.fireboxDark);
+        mwWin.position.set(b.cx - w * 0.12, 5.34, mwFrontZ);
+        const mwPad = new Mesh(new BoxGeometry(w * 0.18, 1.12, 0.06), this.mats.darkMetal);
+        mwPad.position.set(b.cx + w * 0.36, 5.34, mwFrontZ);
+        const mwHandle = new Mesh(new CylinderGeometry(0.04, 0.04, 1.12, 8), this.mats.stainless);
+        mwHandle.position.set(b.cx + w * 0.22, 5.34, mwFrontZ + 0.1);
+        const mwCopper = new Mesh(new CylinderGeometry(0.048, 0.048, 0.14, 8), this.mats.copper);
+        mwCopper.position.set(b.cx + w * 0.22, 5.78, mwFrontZ + 0.1);
+        rg.add(mwBody, mwWin, mwPad, mwHandle, mwCopper);
+        this._registerDevice(body, "water_heater.sqdr174020p_oven", "Caf\xE9 Range", "oven", ovenMat, "range");
+        this._registerDevice(upWin, "water_heater.sqdr174020p_oven", "Caf\xE9 Range", "oven", null, "range");
+        this._registerDevice(loWin, "water_heater.sqdr174020p_oven", "Caf\xE9 Range", "oven", null, "range");
+        return rg;
       }
-      return mesh2;
+      mat = ovenMat;
     } else if (cls.includes("Dishwasher")) {
-      h = 2.95;
+      h = 2.82;
+      if (areaId === "kitchen") {
+        const dg = new Group();
+        const body = new Mesh(new BoxGeometry(w - 0.04, h, d - 0.04), this.mats.stainless);
+        body.position.set(b.cx, y + h / 2, b.cz);
+        body.receiveShadow = true;
+        const kick = new Mesh(new BoxGeometry(w - 0.06, 0.24, d - 0.08), this.mats.darkMetal);
+        kick.position.set(b.cx, 0.12, b.cz);
+        const bar = new Mesh(new CylinderGeometry(0.042, 0.042, w - 0.28, 8), this.mats.stainless);
+        bar.rotation.z = Math.PI / 2;
+        bar.position.set(b.cx, 2.48, b.maxZ + 0.12);
+        const dwCopper = new Mesh(new CylinderGeometry(0.05, 0.05, 0.16, 8), this.mats.copper);
+        dwCopper.rotation.z = Math.PI / 2;
+        dwCopper.position.set(b.cx + w / 2 - 0.28, 2.48, b.maxZ + 0.12);
+        dg.add(body, kick, bar, dwCopper);
+        return dg;
+      }
       mat = this.mats.stainless;
     } else if (cls.includes("Sink")) {
       if (areaId === "downstairs_bath" || areaId === "upstairs_bath") {
@@ -44800,6 +45076,22 @@ var HouseScene = class {
         basin.position.set(b.cx, 2.55, b.cz);
         pg.add(col, basin);
         return pg;
+      }
+      if (areaId === "kitchen") {
+        const sg = new Group();
+        const rim = new Mesh(new BoxGeometry(w, 0.08, d * 0.72), this.mats.stainless);
+        rim.position.set(b.cx, 3.01, b.cz + 0.1);
+        const bowlL = new Mesh(new BoxGeometry(w * 0.42, 0.12, d * 0.56), this.mats.darkMetal);
+        bowlL.position.set(b.cx - w * 0.23, 3.02, b.cz + 0.1);
+        const bowlR = new Mesh(new BoxGeometry(w * 0.42, 0.12, d * 0.56), this.mats.darkMetal);
+        bowlR.position.set(b.cx + w * 0.23, 3.02, b.cz + 0.1);
+        const stem = new Mesh(new CylinderGeometry(0.045, 0.055, 1.05, 8), this.mats.stainless);
+        stem.position.set(b.cx, 3.55, b.minZ + 0.28);
+        const arch = new Mesh(new TorusGeometry(0.28, 0.04, 6, 12, Math.PI), this.mats.stainless);
+        arch.rotation.y = Math.PI / 2;
+        arch.position.set(b.cx, 4.02, b.minZ + 0.56);
+        sg.add(rim, bowlL, bowlR, stem, arch);
+        return sg;
       }
       h = 3.02;
       mat = this.mats.porcelain;
@@ -44839,14 +45131,57 @@ var HouseScene = class {
         roughness: 0.9
       });
     } else if (cls.includes("Fireplace")) {
-      h = floorH - 0.05;
-      const fp = makeTiledBox(w, h, d, this.mats.brick, 3.2, false);
-      fp.position.set(b.cx, y + h / 2, b.cz);
-      return fp;
+      const fg = new Group();
+      const wallCol = this._getWallColorMat(this.overrides?.roomColors?.living_room || "#cfc9bf");
+      const totalH = floorH - 0.05;
+      const chaseD = Math.max(0.5, d - 0.32);
+      const chase = new Mesh(new BoxGeometry(w, totalH, chaseD), wallCol);
+      chase.position.set(b.cx, totalH / 2, b.minZ + chaseD / 2);
+      chase.receiveShadow = true;
+      fg.add(chase);
+      const upperH = Math.max(0.4, totalH - 4.55);
+      const upperBreast = new Mesh(new BoxGeometry(w, upperH, 0.32), wallCol);
+      upperBreast.position.set(b.cx, 4.55 + upperH / 2, b.maxZ - 0.16);
+      upperBreast.receiveShadow = true;
+      fg.add(upperBreast);
+      const mirrorFrame = new Mesh(new BoxGeometry(4.2, 1.85, 0.1), this.mats.darkWood);
+      mirrorFrame.position.set(b.cx, 5.95, b.maxZ + 0.05);
+      const mirrorGlass = new Mesh(
+        new BoxGeometry(3.82, 1.48, 0.12),
+        new MeshStandardMaterial({ color: 11189449, roughness: 0.08, metalness: 0.85 })
+      );
+      mirrorGlass.position.set(b.cx, 5.95, b.maxZ + 0.055);
+      fg.add(mirrorFrame, mirrorGlass);
+      const pierW = 1.32;
+      const openW = w - pierW * 2;
+      const brickFaceZ = b.maxZ - 0.15;
+      const leftPier = makeTiledBox(pierW, 4.35, 0.32, this.mats.brick, 2.8, false);
+      leftPier.position.set(b.minX + pierW / 2, 2.175, brickFaceZ);
+      const rightPier = makeTiledBox(pierW, 4.35, 0.32, this.mats.brick, 2.8, false);
+      rightPier.position.set(b.maxX - pierW / 2, 2.175, brickFaceZ);
+      const topLintel = makeTiledBox(openW, 1.45, 0.32, this.mats.brick, 2.8, false);
+      topLintel.position.set(b.cx, 3.62, brickFaceZ);
+      fg.add(leftPier, rightPier, topLintel);
+      const firebox = new Mesh(new BoxGeometry(openW - 0.08, 2.85, 0.24), this.mats.fireboxDark);
+      firebox.position.set(b.cx, 1.425, b.maxZ - 0.28);
+      const screen = new Mesh(new BoxGeometry(openW - 0.32, 2.45, 0.08), this.mats.darkMetal);
+      screen.position.set(b.cx, 1.24, b.maxZ - 0.02);
+      fg.add(firebox, screen);
+      const pL = new Mesh(new BoxGeometry(0.28, 4.42, 0.36), this.mats.trim);
+      pL.position.set(b.minX + 0.14, 2.21, b.maxZ + 0.02);
+      const pR = new Mesh(new BoxGeometry(0.28, 4.42, 0.36), this.mats.trim);
+      pR.position.set(b.maxX - 0.14, 2.21, b.maxZ + 0.02);
+      const frieze = new Mesh(new BoxGeometry(w + 0.06, 0.32, 0.36), this.mats.trim);
+      frieze.position.set(b.cx, 4.28, b.maxZ + 0.05);
+      const shelf = new Mesh(new BoxGeometry(w + 0.28, 0.22, 0.72), this.mats.trim);
+      shelf.position.set(b.cx, 4.52, b.maxZ + 0.22);
+      fg.add(pL, pR, frieze, shelf);
+      return fg;
     } else if (cls.includes("RaisedPlatform")) {
-      h = 0.55;
-      const hp = makeTiledBox(w, h, d, this.mats.brickStep, 3.2, false);
-      hp.position.set(b.cx, y + h / 2, b.cz);
+      h = 0.08;
+      const hp = new Mesh(new BoxGeometry(w, h, d), this.mats.slateHearth);
+      hp.position.set(b.cx, 0.04, b.cz);
+      hp.receiveShadow = true;
       return hp;
     } else if (cls.includes("Closet")) {
       h = floorH <= 7.1 ? 4.4 : Math.min(floorH - 0.2, 6.8);
@@ -45295,27 +45630,70 @@ var HouseScene = class {
     const frontCrawlFoundation = makeTiledBox(12.4, 8.32, 6.16, this.mats.concrete, 4, false);
     frontCrawlFoundation.position.set(7.95, -4.09, 9.08);
     g.add(frontCrawlFoundation);
-    const pwBox = new Mesh(new BoxGeometry(0.6, 3.6, 2.2), this.mats.powerwall);
-    pwBox.position.set(-21.08, 2.2, -1.4);
+    const pwGroup = new Group();
+    const pwHeatsink = new Mesh(new BoxGeometry(0.22, 3.62, 2.08), this.mats.stainless);
+    pwHeatsink.position.set(-20.78, 2.25, -1.4);
+    const pwFaceMat = new MeshStandardMaterial({
+      map: this.textures.powerwallFace,
+      roughness: 0.22,
+      metalness: 0.08
+    });
+    const pwBodyMats = [
+      this.mats.powerwall,
+      pwFaceMat,
+      this.mats.powerwall,
+      this.mats.powerwall,
+      this.mats.powerwall,
+      this.mats.powerwall
+    ];
+    const pwBox = new Mesh(new BoxGeometry(0.32, 3.7, 2.16), pwBodyMats);
+    pwBox.position.set(-20.98, 2.25, -1.4);
     const pwLedMat = new MeshStandardMaterial({
       color: 2278750,
       emissive: new Color(2278750),
       emissiveIntensity: 0.85
     });
-    const pwLed = new Mesh(new BoxGeometry(0.64, 0.16, 1.5), pwLedMat);
-    pwLed.position.set(-21.12, 3.4, -1.4);
-    this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall", "battery", pwLedMat, "powerwall");
-    const evBox = new Mesh(new BoxGeometry(0.45, 1.4, 0.95), this.mats.darkMetal);
-    evBox.position.set(-21.02, 3.4, 0.6);
+    const pwLed = new Mesh(new BoxGeometry(0.06, 0.72, 0.06), pwLedMat);
+    pwLed.position.set(-21.14, 2.25, -0.34);
+    pwGroup.add(pwHeatsink, pwBox, pwLed);
+    this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall 3", "battery", pwLedMat, "powerwall");
+    const condH = new Mesh(new CylinderGeometry(0.045, 0.045, 1.45, 8), this.mats.concrete);
+    condH.rotation.x = Math.PI / 2;
+    condH.position.set(-20.76, 0.72, -0.05);
+    const condV = new Mesh(new CylinderGeometry(0.045, 0.045, 1.95, 8), this.mats.concrete);
+    condV.position.set(-20.76, 1.65, 0.65);
+    const evBack = new Mesh(new BoxGeometry(0.24, 1.55, 0.72), this.mats.darkMetal);
+    evBack.position.set(-20.8, 3.25, 0.65);
+    const evFaceMat = new MeshStandardMaterial({
+      map: this.textures.spanFace,
+      roughness: 0.24,
+      metalness: 0.06
+    });
+    const evMats = [
+      this.mats.darkMetal,
+      evFaceMat,
+      this.mats.powerwall,
+      this.mats.powerwall,
+      this.mats.powerwall,
+      this.mats.powerwall
+    ];
+    const evBox = new Mesh(new BoxGeometry(0.18, 1.38, 0.62), evMats);
+    evBox.position.set(-20.96, 3.3, 0.65);
     const evLedMat = new MeshStandardMaterial({
       color: 3718648,
       emissive: new Color(3718648),
       emissiveIntensity: 0.15
     });
-    const evLed = new Mesh(new BoxGeometry(0.48, 0.14, 0.65), evLedMat);
-    evLed.position.set(-21.06, 3.85, 0.6);
+    const evLed = new Mesh(new BoxGeometry(0.05, 0.07, 0.36), evLedMat);
+    evLed.position.set(-21.05, 2.74, 0.65);
+    const cable1 = new Mesh(new TorusGeometry(0.76, 0.055, 8, 22), this.mats.darkMetal);
+    cable1.rotation.y = Math.PI / 2;
+    cable1.position.set(-20.84, 3.18, 0.65);
+    const cable2 = new Mesh(new TorusGeometry(0.84, 0.05, 8, 22), this.mats.darkMetal);
+    cable2.rotation.y = Math.PI / 2;
+    cable2.position.set(-20.92, 3.12, 0.68);
     this._registerDevice(evBox, "binary_sensor.span_panel_drive_car_charger_charging", "SPAN Drive EV Charger", "binary_active", evLedMat, "ev_charger");
-    g.add(pwBox, pwLed, evBox, evLed);
+    g.add(pwGroup, condH, condV, evBack, evBox, evLed, cable1, cable2);
     this._addExteriorLightFixtures(g, porchX, porchZ, mainMinX, mainMaxX, mainMinZ, mainMaxZ, soffitY);
   }
   _addExteriorLightFixtures(g, porchX, porchZ, mainMinX, mainMaxX, mainMinZ, mainMaxZ, soffitY) {
@@ -45477,6 +45855,9 @@ var HouseScene = class {
           y = -1.25 - t * 6.95;
         } else if (z <= -14) {
           y = -8.2;
+          if (z < -34) {
+            y -= (-34 - z) * 0.14 + Math.max(0, 10 - x) * 0.03;
+          }
         }
       }
       if (x > -14 && x < 22.6 && z > -12 && z < 4.5) {
@@ -45501,6 +45882,13 @@ var HouseScene = class {
     driveway.position.set(-23.2, -1.18, 8.75);
     driveway.receiveShadow = true;
     g.add(driveway);
+    const fpPathLen = Math.hypot(34.5 - 16.5, -28.5 - -17.5);
+    const fpPathAng = Math.atan2(-28.5 - -17.5, 34.5 - 16.5);
+    const fpPath = new Mesh(new BoxGeometry(fpPathLen, 0.18, 3), dwMat);
+    fpPath.position.set((16.5 + 34.5) / 2, -8.14, (-17.5 + -28.5) / 2);
+    fpPath.rotation.y = -fpPathAng;
+    fpPath.receiveShadow = true;
+    g.add(fpPath);
     const shedX = -26.8;
     const shedW = 8;
     const shedFrontZ = -12.07;
@@ -46140,7 +46528,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.2.0";
+var CARD_VERSION = "1.3.0";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );

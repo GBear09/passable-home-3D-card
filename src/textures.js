@@ -307,6 +307,83 @@ function createLightGlowTexture() {
   return tex;
 }
 
+function createPowerwallFaceTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+  // Glossy white faceplate with subtle vertical edge shading
+  const grad = ctx.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0.0, "#eef1f4");
+  grad.addColorStop(0.06, "#f8f9fb");
+  grad.addColorStop(0.94, "#f7f8fa");
+  grad.addColorStop(1.0, "#e2e6eb");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 512);
+  ctx.strokeStyle = "#d5dae0";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, 252, 508);
+
+  // Subtle metallic grey Tesla "T" emblem in upper third
+  ctx.fillStyle = "#8a9199";
+  ctx.save();
+  ctx.translate(128, 138);
+  // Top curved crossbar
+  ctx.beginPath();
+  ctx.moveTo(-36, -18);
+  ctx.quadraticCurveTo(0, -28, 36, -18);
+  ctx.lineTo(31, -11);
+  ctx.quadraticCurveTo(0, -20, -31, -11);
+  ctx.closePath();
+  ctx.fill();
+  // Lower main T body
+  ctx.beginPath();
+  ctx.moveTo(-30, -8);
+  ctx.quadraticCurveTo(0, -16, 30, -8);
+  ctx.lineTo(24, -1);
+  ctx.lineTo(8, -4);
+  ctx.lineTo(0, 40);
+  ctx.lineTo(-8, -4);
+  ctx.lineTo(-24, -1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  if ("SRGBColorSpace" in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createSpanFaceTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 192;
+  canvas.height = 384;
+  const ctx = canvas.getContext("2d");
+  // Matte off-white faceplate with rounded-look dark border frame
+  ctx.fillStyle = "#f2f4f7";
+  ctx.fillRect(0, 0, 192, 384);
+  ctx.strokeStyle = "#d0d5dd";
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 186, 378);
+
+  // "SPAN" spaced uppercase wordmark
+  ctx.fillStyle = "#4b5563";
+  ctx.font = "600 28px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("S P A N", 96, 118);
+
+  // Lower subtle shadow band
+  ctx.fillStyle = "#e4e7ec";
+  ctx.fillRect(14, 344, 164, 18);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  if ("SRGBColorSpace" in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createTextureLibrary() {
   return {
     brick: createBrickTexture(1, 1),
@@ -328,5 +405,7 @@ export function createTextureLibrary() {
     gravel: createGravelTexture(3, 5),
     wood: createWoodTexture(1, 1),
     lightGlow: createLightGlowTexture(),
+    powerwallFace: createPowerwallFaceTexture(),
+    spanFace: createSpanFaceTexture(),
   };
 }
