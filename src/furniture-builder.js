@@ -140,12 +140,22 @@ export function createFurniturePalette(textures) {
  * Build recognizable, low-poly furniture & smart home devices for a room space.
  * Returns a THREE.Group positioned in floor-local coordinates (y = 0 at floor surface).
  */
-export function buildRoomFurniture(space, floor, palette, registerDevice = null) {
+export function buildRoomFurniture(space, floor, palette, registerDevice = null, registerLamp = null) {
   if (!space || space.isCloset) return null;
   const b = getBounds(space.polygon);
   const id = space.area_id;
   const g = new THREE.Group();
   g.name = `furniture_${id}`;
+
+  const addLampShade = (rTop, rBot, h, x, y, z, entityId) => {
+    const shadeMat = palette.lampShade.clone();
+    shadeMat.emissiveIntensity = 0;
+    const shade = addCyl(g, rTop, rBot, h, x, y, z, shadeMat, 12);
+    if (registerLamp && entityId) {
+      registerLamp(entityId, shadeMat, [x, y, z]);
+    }
+    return shade;
+  };
 
   // ── 1ST FLOOR ──────────────────────────────────────────────────────────────
   if (floor.index === 1 && id === "kitchen") {
@@ -176,7 +186,7 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     // 3e: Dark wood buffet/credenza along right-front wall (clear of deck door at z = -7.3..-4.7!)
     addBox(g, 1.65, 2.85, 4.1, 12.75, 1.44, -2.15, palette.darkWood);
     addCyl(g, 0.22, 0.32, 0.85, 12.75, 3.28, -0.8, palette.chrome, 10);
-    addCyl(g, 0.45, 0.65, 0.72, 12.75, 3.95, -0.8, palette.lampShade, 10);
+    addLampShade(0.45, 0.65, 0.72, 12.75, 3.95, -0.8, "light.buffet_lamp");
     // White dog crate in back-left corner
     addBox(g, 3.4, 2.25, 2.15, 3.9, 1.15, -10.55, palette.crateWhite);
     // Ecobee Downstairs Thermostat on wall near Living Room archway
@@ -201,7 +211,7 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     // Wood console table tucked behind left arm + glowing Living Room lamp
     addBox(g, 1.3, 2.35, 4.4, 1.55, 1.2, 6.4, palette.walnut);
     addCyl(g, 0.25, 0.38, 0.9, 1.55, 2.8, 8.0, palette.chrome, 10);
-    addCyl(g, 0.52, 0.72, 0.75, 1.55, 3.55, 8.0, palette.lampShade, 10);
+    addLampShade(0.52, 0.72, 0.75, 1.55, 3.55, 8.0, "light.table_lamp");
     // 3a: Corner wall-mounted Living Room TV facing (-X, +Z) directly toward L-sectional!
     addTV(
       g, 3.6, 2.15, 11.8, 5.0, 1.95, -Math.PI * 0.25,
@@ -250,7 +260,7 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     // Nightstands flanking headboard along back wall + Master lamp
     addBox(g, 1.5, 1.8, 1.5, 3.6, 0.92, 2.5, palette.greyDresser);
     addBox(g, 1.5, 1.8, 1.5, 11.6, 0.92, 2.5, palette.greyDresser);
-    addCyl(g, 0.25, 0.36, 0.72, 11.6, 2.2, 2.5, palette.lampShade, 10);
+    addLampShade(0.25, 0.36, 0.72, 11.6, 2.2, 2.5, "light.lamp");
     // 3c: Dark gray wood dresser in FRONT-LEFT corner (where lamp used to be)
     addBox(g, 2.4, 3.6, 1.7, 1.4, 1.82, 10.6, palette.greyDresser);
     // 3b: Master Bedroom TV in FRONT-RIGHT corner facing back-left (-X, -Z) toward bed!
@@ -281,7 +291,7 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     addBox(g, 2.8, 1.65, 2.0, 11.7, 0.85, -10.5, palette.pinkTable);
     // White bookshelf + lamp under right window
     addBox(g, 1.4, 2.5, 4.6, 12.9, 1.27, -5.6, palette.whiteWood);
-    addCyl(g, 0.28, 0.36, 0.8, 12.9, 2.92, -6.9, palette.lampShade, 10);
+    addLampShade(0.28, 0.36, 0.8, 12.9, 2.92, -6.9, "light.bookshelf_lamp");
     return g;
   }
 
@@ -296,7 +306,7 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     addBox(g, 2.5, 2.0, 2.5, -12.2, 1.02, -3.5, palette.graySofa);
     // White bookshelf + lamp near doorway
     addBox(g, 2.8, 2.5, 1.1, -9.8, 1.27, -1.2, palette.whiteWood);
-    addCyl(g, 0.22, 0.3, 0.65, -9.1, 2.85, -1.2, palette.lampShade, 10);
+    addLampShade(0.22, 0.3, 0.65, -9.1, 2.85, -1.2, "light.bookshelf_lamp_2");
     return g;
   }
 
@@ -329,6 +339,9 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
     // 3i: White vanity desk & stool aligned parallel to 45° slanted closet wall [3.98, -3.40] -> [1.02, -0.45]
     addBox(g, 3.2, 2.65, 1.6, 3.10, 1.34, -1.32, palette.whiteWood, Math.PI * 0.25);
     addBox(g, 1.1, 1.45, 1.1, 4.12, 0.74, -0.30, palette.creamFabric, Math.PI * 0.25);
+    // Accent Hue lamp on vanity desk wired to light.hue_color_lamp_2
+    addCyl(g, 0.16, 0.22, 0.5, 3.1, 2.88, -1.32, palette.chrome, 10);
+    addLampShade(0.28, 0.42, 0.55, 3.1, 3.35, -1.32, "light.hue_color_lamp_2");
     // White dresser near left/back
     addBox(g, 2.8, 2.8, 1.5, -10.2, 1.42, -1.8, palette.whiteWood);
     return g;

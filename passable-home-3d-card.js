@@ -38989,7 +38989,7 @@ var house_data_default = {
     ],
     totalLivingAreaAboveGround: 1777,
     totalNonLivingAreaBelowGround: 759,
-    generatedAt: "2026-12-22T16:52:58.380Z"
+    generatedAt: "2026-12-22T17:37:31.913Z"
   },
   floors: [
     {
@@ -43311,6 +43311,23 @@ function createWoodTexture(repeatX = 1, repeatY = 1) {
   }
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
+function createLightGlowTexture() {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, "rgba(255, 255, 255, 1.0)");
+  grad.addColorStop(0.22, "rgba(255, 255, 255, 0.72)");
+  grad.addColorStop(0.55, "rgba(255, 255, 255, 0.22)");
+  grad.addColorStop(1, "rgba(255, 255, 255, 0.0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
 function createTextureLibrary() {
   return {
     brick: createBrickTexture(1, 1),
@@ -43330,7 +43347,8 @@ function createTextureLibrary() {
     carpetCharcoal: createCarpetTexture(3, 3, "charcoal"),
     grass: createGrassTexture(6, 6),
     gravel: createGravelTexture(3, 5),
-    wood: createWoodTexture(1, 1)
+    wood: createWoodTexture(1, 1),
+    lightGlow: createLightGlowTexture()
   };
 }
 
@@ -43454,12 +43472,21 @@ function createFurniturePalette(textures) {
     roborockWhite: mkMat(15921903, 0.3, 0.15)
   };
 }
-function buildRoomFurniture(space, floor, palette, registerDevice = null) {
+function buildRoomFurniture(space, floor, palette, registerDevice = null, registerLamp = null) {
   if (!space || space.isCloset) return null;
   const b = getBounds(space.polygon);
   const id = space.area_id;
   const g = new Group();
   g.name = `furniture_${id}`;
+  const addLampShade = (rTop, rBot, h, x, y, z, entityId) => {
+    const shadeMat = palette.lampShade.clone();
+    shadeMat.emissiveIntensity = 0;
+    const shade = addCyl(g, rTop, rBot, h, x, y, z, shadeMat, 12);
+    if (registerLamp && entityId) {
+      registerLamp(entityId, shadeMat, [x, y, z]);
+    }
+    return shade;
+  };
   if (floor.index === 1 && id === "kitchen") {
     for (let i = -1; i <= 1; i++) {
       const sx = -8.75 + i * 1.6;
@@ -43483,7 +43510,7 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
     }
     addBox(g, 1.65, 2.85, 4.1, 12.75, 1.44, -2.15, palette.darkWood);
     addCyl(g, 0.22, 0.32, 0.85, 12.75, 3.28, -0.8, palette.chrome, 10);
-    addCyl(g, 0.45, 0.65, 0.72, 12.75, 3.95, -0.8, palette.lampShade, 10);
+    addLampShade(0.45, 0.65, 0.72, 12.75, 3.95, -0.8, "light.buffet_lamp");
     addBox(g, 3.4, 2.25, 2.15, 3.9, 1.15, -10.55, palette.crateWhite);
     addBox(g, 0.45, 0.45, 0.14, 2.75, 4.75, 0.08, palette.darkSteel);
     const thermoMat = palette.panelGlow.clone();
@@ -43502,7 +43529,7 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
     addBox(g, 3.1, 1.25, 2.8, 6.8, 0.64, 6.4, palette.leatherDark);
     addBox(g, 1.3, 2.35, 4.4, 1.55, 1.2, 6.4, palette.walnut);
     addCyl(g, 0.25, 0.38, 0.9, 1.55, 2.8, 8, palette.chrome, 10);
-    addCyl(g, 0.52, 0.72, 0.75, 1.55, 3.55, 8, palette.lampShade, 10);
+    addLampShade(0.52, 0.72, 0.75, 1.55, 3.55, 8, "light.table_lamp");
     addTV(
       g,
       3.6,
@@ -43549,7 +43576,7 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
     addBox(g, 6.2, 3.6, 0.45, 7.6, 1.85, 2, palette.graySofa);
     addBox(g, 1.5, 1.8, 1.5, 3.6, 0.92, 2.5, palette.greyDresser);
     addBox(g, 1.5, 1.8, 1.5, 11.6, 0.92, 2.5, palette.greyDresser);
-    addCyl(g, 0.25, 0.36, 0.72, 11.6, 2.2, 2.5, palette.lampShade, 10);
+    addLampShade(0.25, 0.36, 0.72, 11.6, 2.2, 2.5, "light.lamp");
     addBox(g, 2.4, 3.6, 1.7, 1.4, 1.82, 10.6, palette.greyDresser);
     addTV(
       g,
@@ -43582,7 +43609,7 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
     addBox(g, 3.1, 0.35, 6, 4.4, 2.95, -7.8, palette.creamFabric);
     addBox(g, 2.8, 1.65, 2, 11.7, 0.85, -10.5, palette.pinkTable);
     addBox(g, 1.4, 2.5, 4.6, 12.9, 1.27, -5.6, palette.whiteWood);
-    addCyl(g, 0.28, 0.36, 0.8, 12.9, 2.92, -6.9, palette.lampShade, 10);
+    addLampShade(0.28, 0.36, 0.8, 12.9, 2.92, -6.9, "light.bookshelf_lamp");
     return g;
   }
   if (floor.index === 2 && id === "max_s_room") {
@@ -43592,7 +43619,7 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
     addBox(g, 3.2, 3.1, 1.7, -11.8, 1.57, -10.5, palette.whiteWood);
     addBox(g, 2.5, 2, 2.5, -12.2, 1.02, -3.5, palette.graySofa);
     addBox(g, 2.8, 2.5, 1.1, -9.8, 1.27, -1.2, palette.whiteWood);
-    addCyl(g, 0.22, 0.3, 0.65, -9.1, 2.85, -1.2, palette.lampShade, 10);
+    addLampShade(0.22, 0.3, 0.65, -9.1, 2.85, -1.2, "light.bookshelf_lamp_2");
     return g;
   }
   if (floor.index === 2 && id === "office") {
@@ -43626,6 +43653,8 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
     addBox(g, 5.4, 0.85, 3, 10.35, 0.44, -2.1, palette.coralBed);
     addBox(g, 3.2, 2.65, 1.6, 3.1, 1.34, -1.32, palette.whiteWood, Math.PI * 0.25);
     addBox(g, 1.1, 1.45, 1.1, 4.12, 0.74, -0.3, palette.creamFabric, Math.PI * 0.25);
+    addCyl(g, 0.16, 0.22, 0.5, 3.1, 2.88, -1.32, palette.chrome, 10);
+    addLampShade(0.28, 0.42, 0.55, 3.1, 3.35, -1.32, "light.hue_color_lamp_2");
     addBox(g, 2.8, 2.8, 1.5, -10.2, 1.42, -1.8, palette.whiteWood);
     return g;
   }
@@ -43732,24 +43761,64 @@ function tempToColor(tempF) {
   }
   return col;
 }
+function kelvinToRGB(kelvin) {
+  const temp = Math.max(1500, Math.min(9e3, Number(kelvin))) / 100;
+  let r, g, b;
+  if (temp <= 66) {
+    r = 255;
+    g = 99.4708025861 * Math.log(temp) - 161.1195681661;
+    b = temp <= 19 ? 0 : 138.5177312231 * Math.log(temp - 10) - 305.0447927307;
+  } else {
+    r = 329.698727446 * Math.pow(temp - 60, -0.1332047592);
+    g = 288.1221695283 * Math.pow(temp - 60, -0.0755148492);
+    b = 255;
+  }
+  const clamp2 = (v) => Math.max(0, Math.min(255, v)) / 255;
+  return new Color(clamp2(r), clamp2(g), clamp2(b));
+}
+function hsToRGB(h, s) {
+  const col = new Color();
+  col.setHSL((h % 360 + 360) % 360 / 360, Math.max(0, Math.min(1, s / 100)), 0.55);
+  return col;
+}
+function xyToRGB(x, y) {
+  const safeY = Math.max(1e-3, y);
+  const Y = 1;
+  const X = Y / safeY * x;
+  const Z = Y / safeY * (1 - x - y);
+  let r = X * 1.656492 - Y * 0.354851 - Z * 0.255038;
+  let g = -X * 0.707196 + Y * 1.655397 + Z * 0.036152;
+  let b = X * 0.051713 - Y * 0.121364 + Z * 1.01153;
+  const maxC = Math.max(r, g, b, 1);
+  r = Math.max(0, r / maxC);
+  g = Math.max(0, g / maxC);
+  b = Math.max(0, b / maxC);
+  return new Color(r, g, b);
+}
 function parseLightColor(stateObj) {
   if (!stateObj || stateObj.state !== "on") return new Color(0);
-  const rgb = stateObj.attributes?.rgb_color;
-  if (Array.isArray(rgb) && rgb.length === 3) {
-    return new Color(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
+  const attrs = stateObj.attributes || {};
+  if (Array.isArray(attrs.rgb_color) && attrs.rgb_color.length === 3) {
+    return new Color(attrs.rgb_color[0] / 255, attrs.rgb_color[1] / 255, attrs.rgb_color[2] / 255);
   }
-  const kelvin = stateObj.attributes?.color_temp_kelvin;
-  if (Number.isFinite(kelvin)) {
-    if (kelvin < 3200) return new Color(16764832);
-    if (kelvin < 4500) return new Color(16773596);
-    return new Color(15660799);
+  if (Array.isArray(attrs.hs_color) && attrs.hs_color.length === 2) {
+    return hsToRGB(attrs.hs_color[0], attrs.hs_color[1]);
   }
-  return new Color(16769450);
+  if (Array.isArray(attrs.xy_color) && attrs.xy_color.length === 2) {
+    return xyToRGB(attrs.xy_color[0], attrs.xy_color[1]);
+  }
+  if (Number.isFinite(attrs.color_temp_kelvin)) {
+    return kelvinToRGB(attrs.color_temp_kelvin);
+  }
+  if (Number.isFinite(attrs.color_temp) && attrs.color_temp > 0) {
+    return kelvinToRGB(1e6 / attrs.color_temp);
+  }
+  return kelvinToRGB(2850);
 }
 function getLightBrightness(stateObj) {
   if (!stateObj || stateObj.state !== "on") return 0;
   const b = stateObj.attributes?.brightness;
-  if (Number.isFinite(b)) return Math.max(0.15, b / 255);
+  if (Number.isFinite(b)) return Math.pow(Math.max(0.05, b / 255), 0.75);
   return 1;
 }
 function tileBoxUVs(geo, w, h, d, tileSize = 3.6) {
@@ -43892,6 +43961,11 @@ var HouseScene = class {
     this.doorIndicators = [];
     this.deviceIndicators = [];
     this.exteriorLights = [];
+    this.lightFixtures = [];
+    this.lightPool = [];
+    this.windowGlows = [];
+    this._lampRegistry = /* @__PURE__ */ new Map();
+    this._lastHass = null;
     this.cameraPins = [];
     this.acFans = [];
     this.atticExtWalls = [];
@@ -44075,6 +44149,14 @@ var HouseScene = class {
     this.fillLight = new DirectionalLight(12768496, 0.48);
     this.fillLight.position.set(-28, 22, -26);
     this.root.add(this.fillLight);
+    const poolSize = this.options.quality === "low" ? 4 : 8;
+    for (let i = 0; i < poolSize; i++) {
+      const pl = new PointLight(16769202, 0, 20, 1.65);
+      pl.castShadow = false;
+      pl.position.set(0, 10, 0);
+      this.root.add(pl);
+      this.lightPool.push(pl);
+    }
   }
   _getRoomMaterial(space) {
     const fm = this.overrides?.floorMaterials?.[space.area_id];
@@ -44159,7 +44241,8 @@ var HouseScene = class {
           space,
           floor,
           this.furnPalette,
-          (m, id, lbl, k, mat2, pk) => this._registerDevice(m, id, lbl, k, mat2, pk)
+          (m, id, lbl, k, mat2, pk) => this._registerDevice(m, id, lbl, k, mat2, pk),
+          (entityId, shadeMat, pos) => this._registerLampShade(entityId, shadeMat, floor.index, pos)
         );
         if (movable) group.add(movable);
         for (const st of space.fixedStructures || []) {
@@ -44216,35 +44299,117 @@ var HouseScene = class {
     }
     const entry = this.roomEntries.get(id);
     entry.meshes.push(floorMesh);
-    const bindings = this.houseData.defaultBindings?.rooms?.[id];
-    if (bindings && bindings.lights && bindings.lights.length > 0 && !entry.fixtureMats.length) {
-      const fixMat = new MeshStandardMaterial({
-        color: 16775403,
-        emissive: new Color(16769450),
-        emissiveIntensity: 0,
-        roughness: 0.3
+  }
+  _registerLampShade(entityId, shadeMat, floorIndex, pos) {
+    if (!entityId || !shadeMat) return;
+    this._lampRegistry.set(entityId, { shadeMat, floorIndex, pos });
+  }
+  _buildRoomLightFixtures() {
+    const fixtures = [
+      // Basement (Floor 0)
+      { entity_id: "light.basement_exercise_area_main_lights", floorIndex: 0, pos: [7.5, 6.9, -4.5], radius: 22, scale: 1, kind: "ceiling", area_id: "basement_exercise_area" },
+      { entity_id: "light.basement_stairs_main_lights", floorIndex: 0, pos: [-12.2, 6.6, 8.2], radius: 13, scale: 0.72, kind: "ceiling", area_id: "basement_exercise_area" },
+      { entity_id: "light.workshop_main_lights", floorIndex: 0, pos: [-4.8, 6.9, -7.2], radius: 18, scale: 0.9, kind: "ceiling", area_id: "workshop" },
+      { entity_id: "light.basement_storage_room_lights", floorIndex: 0, pos: [18.5, 6.9, 5.2], radius: 18, scale: 0.85, kind: "ceiling", area_id: "basement_storage" },
+      // 1st Floor (Floor 1)
+      { entity_id: "light.front_foyer_pendants", floorIndex: 1, pos: [-7.8, 7, 7.6], radius: 15, scale: 0.82, kind: "pendant", area_id: "front_foyer" },
+      { entity_id: "light.main_stairs_main_lights", floorIndex: 1, pos: [-12.4, 7.2, 4.2], radius: 14, scale: 0.7, kind: "ceiling", area_id: "front_foyer" },
+      { entity_id: "light.kitchen_main_lights", floorIndex: 1, pos: [-5.2, 7.7, -8.5], radius: 20, scale: 0.95, kind: "ceiling", area_id: "kitchen" },
+      { entity_id: "light.kitchen_island_pendants", floorIndex: 1, pos: [-8.7, 6, -5.3], radius: 14, scale: 0.9, kind: "pendant", area_id: "kitchen" },
+      { entity_id: "light.dining_room_chandelier", floorIndex: 1, pos: [8.2, 6.1, -5.8], radius: 18, scale: 0.95, kind: "pendant", area_id: "dining_room" },
+      { entity_id: "light.buffet_lamp", floorIndex: 1, pos: [12.75, 4.05, -0.8], radius: 10, scale: 0.58, kind: "lamp", area_id: "dining_room" },
+      { entity_id: "light.hue_color_lamp_1", floorIndex: 1, pos: [5.2, 7.6, 5.8], radius: 22, scale: 1, kind: "ceiling", area_id: "living_room" },
+      { entity_id: "light.table_lamp", floorIndex: 1, pos: [1.55, 3.65, 8], radius: 12, scale: 0.68, kind: "lamp", area_id: "living_room" },
+      // 2nd Floor (Floor 2)
+      { entity_id: "light.master_bedroom_main_lights", floorIndex: 2, pos: [7.4, 7.2, 6.2], radius: 20, scale: 0.95, kind: "ceiling", area_id: "master_bedroom" },
+      { entity_id: "light.lamp", floorIndex: 2, pos: [11.6, 2.35, 2.5], radius: 10, scale: 0.62, kind: "lamp", area_id: "master_bedroom" },
+      { entity_id: "light.bedroom_1_main_lights", floorIndex: 2, pos: [8.4, 7.2, -6.2], radius: 17, scale: 0.9, kind: "ceiling", area_id: "maggie_s_room" },
+      { entity_id: "light.bookshelf_lamp", floorIndex: 2, pos: [12.9, 3.05, -6.9], radius: 10, scale: 0.58, kind: "lamp", area_id: "maggie_s_room" },
+      { entity_id: "light.maggie_s_closet_lights", floorIndex: 2, pos: [3.2, 6.8, -1.8], radius: 8, scale: 0.45, kind: "ceiling", area_id: "maggie_s_room" },
+      { entity_id: "light.bedroom_2_main_lights", floorIndex: 2, pos: [-9, 7.2, -6.2], radius: 17, scale: 0.9, kind: "ceiling", area_id: "max_s_room" },
+      { entity_id: "light.bookshelf_lamp_2", floorIndex: 2, pos: [-9.1, 2.95, -1.2], radius: 10, scale: 0.58, kind: "lamp", area_id: "max_s_room" },
+      { entity_id: "light.office_main_lights", floorIndex: 2, pos: [-6.8, 7.2, 7.8], radius: 16, scale: 0.9, kind: "ceiling", area_id: "office" },
+      { entity_id: "light.upstairs_hallway_main_lights", floorIndex: 2, pos: [-2.5, 7.2, 2.5], radius: 14, scale: 0.72, kind: "ceiling", area_id: "upstairs_hallway" },
+      // Attic (Floor 3)
+      { entity_id: "light.bedroom_3_main_lights", floorIndex: 3, pos: [4.5, 5.1, 0.5], radius: 22, scale: 0.95, kind: "ceiling", area_id: "madeleine_s_room" },
+      { entity_id: "light.bedroom_3_stairs", floorIndex: 3, pos: [-9.2, 4.9, 1.5], radius: 13, scale: 0.7, kind: "ceiling", area_id: "madeleine_s_room" },
+      { entity_id: "light.hue_color_lamp_2", floorIndex: 3, pos: [3.1, 3.35, -1.32], radius: 13, scale: 0.72, kind: "lamp", area_id: "madeleine_s_room" }
+    ];
+    for (const fx of fixtures) {
+      const fg = this.floorGroups[fx.floorIndex];
+      if (!fg) continue;
+      let bulbMat = null;
+      if (fx.kind === "lamp") {
+        bulbMat = this._lampRegistry.get(fx.entity_id)?.shadeMat || null;
+      }
+      if (!bulbMat) {
+        bulbMat = new MeshStandardMaterial({
+          color: 16775403,
+          emissive: new Color(16769450),
+          emissiveIntensity: 0,
+          roughness: 0.25
+        });
+        const radius = fx.kind === "pendant" ? 0.34 : 0.42;
+        const height = fx.kind === "pendant" ? 0.28 : 0.14;
+        const disc = new Mesh(
+          new CylinderGeometry(radius, radius * 0.85, height, 12),
+          bulbMat
+        );
+        disc.position.set(fx.pos[0], fx.pos[1], fx.pos[2]);
+        fg.add(disc);
+      }
+      const splashDiam = Math.max(6.5, fx.radius * 0.78);
+      const splashMat = new MeshBasicMaterial({
+        map: this.textures.lightGlow,
+        color: 16769202,
+        transparent: true,
+        opacity: 0,
+        blending: AdditiveBlending,
+        depthWrite: false
       });
-      const disc = new Mesh(
-        new CylinderGeometry(0.45, 0.45, 0.14, 12),
-        fixMat
-      );
-      disc.position.set(
-        space.centroid[0],
-        floor.index === 3 ? 4.9 : Math.max(5.5, floor.ceilingHeight - 0.5),
-        space.centroid[1]
-      );
-      this._pendingFixtures = this._pendingFixtures || [];
-      this._pendingFixtures.push({ floorIndex: floor.index, mesh: disc });
-      entry.fixtureMats.push(fixMat);
+      const splashMesh = new Mesh(new PlaneGeometry(splashDiam, splashDiam), splashMat);
+      splashMesh.rotation.x = -Math.PI / 2;
+      splashMesh.position.set(fx.pos[0], 0.055, fx.pos[2]);
+      splashMesh.visible = false;
+      fg.add(splashMesh);
+      this.lightFixtures.push({
+        entity_id: fx.entity_id,
+        floorIndex: fx.floorIndex,
+        area_id: fx.area_id,
+        localPos: new Vector3(fx.pos[0], fx.pos[1], fx.pos[2]),
+        radius: fx.radius,
+        scale: fx.scale,
+        isExterior: false,
+        bulbMat,
+        splashMat,
+        splashMesh
+      });
+    }
+    const extPools = [
+      { entity_id: "light.front_porch", pos: [-7.8, 6.2, 16.2], radius: 14, scale: 0.75 },
+      { entity_id: "light.driveway_floodlight", pos: [-15.2, 8, 11.2], radius: 22, scale: 0.9 },
+      { entity_id: "light.back_deck_deck_lights", pos: [13.5, 3.2, -16.8], radius: 16, scale: 0.65 },
+      { entity_id: "light.backyard_switch_string_lights", pos: [12, 7.6, -13], radius: 18, scale: 0.68 },
+      { entity_id: "light.backyard_floodlight", pos: [22.8, 8, -3.5], radius: 22, scale: 0.9 },
+      { entity_id: "light.outdoor_shower_string_lights", pos: [-1.3, 0.2, -15.3], radius: 12, scale: 0.6 }
+    ];
+    for (const ep of extPools) {
+      this.lightFixtures.push({
+        entity_id: ep.entity_id,
+        floorIndex: -1,
+        area_id: null,
+        localPos: new Vector3(ep.pos[0], ep.pos[1], ep.pos[2]),
+        radius: ep.radius,
+        scale: ep.scale,
+        isExterior: true,
+        bulbMat: null,
+        splashMat: null,
+        splashMesh: null
+      });
     }
   }
   _flushPendingFixtures() {
-    if (!this._pendingFixtures) return;
-    for (const item of this._pendingFixtures) {
-      const fg = this.floorGroups[item.floorIndex];
-      if (fg) fg.add(item.mesh);
-    }
-    this._pendingFixtures = [];
+    this._buildRoomLightFixtures();
   }
   _isInsideAnySpace(px2, pz2, floor) {
     for (const sp of floor.spaces || []) {
@@ -44514,7 +44679,7 @@ var HouseScene = class {
             mullion.position.set(opMid, sillY + winH / 2, 0);
             group.add(mullion);
           }
-          const glassMat = op.sensor ? this.mats.glass.clone() : this.mats.glass;
+          const glassMat = op.sensor || isExternal && op.area_id ? this.mats.glass.clone() : this.mats.glass;
           const sash = new Mesh(
             new BoxGeometry(opW - 0.16, winH - 0.16, 0.08),
             glassMat
@@ -44528,7 +44693,13 @@ var HouseScene = class {
               sashMesh: sash,
               glassMat,
               closedY,
-              openOffset: winH * 0.36
+              openOffset: winH * 0.36,
+              area_id: op.area_id
+            });
+          } else if (isExternal && op.area_id) {
+            this.windowGlows.push({
+              area_id: op.area_id,
+              glassMat
             });
           }
         }
@@ -45331,24 +45502,61 @@ var HouseScene = class {
     driveway.receiveShadow = true;
     g.add(driveway);
     const shedX = -26.8;
-    const shedZ = -15.27;
-    const dwShed = new Mesh(new BoxGeometry(7, 6.8, 6.4), this.mats.clapboard);
-    dwShed.position.set(shedX, 2.3, shedZ);
+    const shedW = 8;
+    const shedFrontZ = -12.07;
+    const shedBackZ = -22.07;
+    const shedZ = (shedFrontZ + shedBackZ) / 2;
+    const shedFloorY = -1.1;
+    const shedFrontTopY = shedFloorY + 8;
+    const shedBackTopY = shedFloorY + 6;
+    const shedShape = new Shape();
+    shedShape.moveTo(-shedFrontZ, shedFloorY);
+    shedShape.lineTo(-shedBackZ, shedFloorY);
+    shedShape.lineTo(-shedBackZ, shedBackTopY);
+    shedShape.lineTo(-shedFrontZ, shedFrontTopY);
+    shedShape.closePath();
+    const shedGeo = new ExtrudeGeometry(shedShape, { depth: shedW, bevelEnabled: false });
+    scaleShapeUVs(shedGeo, 3.6);
+    const dwShed = new Mesh(shedGeo, this.mats.clapboard);
+    dwShed.rotation.y = Math.PI / 2;
+    dwShed.position.set(shedX - shedW / 2, 0, 0);
     dwShed.castShadow = true;
     dwShed.receiveShadow = true;
-    const dwShedRim = new Mesh(new BoxGeometry(7.2, 0.35, 6.6), this.mats.wood);
-    dwShedRim.position.set(shedX, -1.22, shedZ);
-    const dwShedRoof = new Mesh(new BoxGeometry(7.6, 0.45, 7), this.mats.trim);
-    dwShedRoof.position.set(shedX, 5.92, shedZ);
-    const dwShedDoor = new Mesh(new BoxGeometry(4.2, 5.2, 0.16), this.mats.wood);
-    dwShedDoor.position.set(shedX, 1.5, shedZ + 3.24);
-    g.add(dwShed, dwShedRim, dwShedRoof, dwShedDoor);
+    const dwShedRim = new Mesh(new BoxGeometry(shedW + 0.25, 0.35, 10.25), this.mats.wood);
+    dwShedRim.position.set(shedX, shedFloorY - 0.12, shedZ);
+    const shedFascia = buildRoofSlope(
+      shedX - shedW / 2 - 0.5,
+      shedX + shedW / 2 + 0.5,
+      shedFrontZ + 0.5,
+      shedFrontTopY + 0.1,
+      shedBackZ - 0.5,
+      shedBackTopY - 0.1,
+      0.24,
+      this.mats.trim,
+      4
+    );
+    const shedRoofTop = buildRoofSlope(
+      shedX - shedW / 2 - 0.55,
+      shedX + shedW / 2 + 0.55,
+      shedFrontZ + 0.55,
+      shedFrontTopY + 0.32,
+      shedBackZ - 0.55,
+      shedBackTopY + 0.12,
+      0.22,
+      this.mats.slate,
+      4
+    );
+    const dwShedDoorFrame = new Mesh(new BoxGeometry(5, 6.5, 0.12), this.mats.trim);
+    dwShedDoorFrame.position.set(shedX, shedFloorY + 3.25, shedFrontZ + 0.03);
+    const dwShedDoor = new Mesh(new BoxGeometry(4.6, 6.2, 0.16), this.mats.wood);
+    dwShedDoor.position.set(shedX, shedFloorY + 3.1, shedFrontZ + 0.07);
+    g.add(dwShed, dwShedRim, shedFascia, shedRoofTop, dwShedDoorFrame, dwShedDoor);
     const shedPostGeo = new BoxGeometry(0.5, 7.3, 0.5);
     for (const [px2, pz2] of [
-      [-29.9, -12.4],
-      [-23.7, -12.4],
-      [-29.9, -18.1],
-      [-23.7, -18.1]
+      [-30.4, -12.45],
+      [-23.2, -12.45],
+      [-30.4, -21.65],
+      [-23.2, -21.65]
     ]) {
       const post = new Mesh(shedPostGeo, this.mats.wood);
       post.position.set(px2, -4.75, pz2);
@@ -45518,8 +45726,8 @@ var HouseScene = class {
       g.add(fg);
     };
     addAluminumFenceRun(fenceRightX, fenceBackZ, fenceLeftX, fenceBackZ);
-    addAluminumFenceRun(fenceLeftX, fenceBackZ, fenceLeftX, -18.5);
-    addAluminumFenceRun(fenceLeftX, -18.5, -14.4, -18.5);
+    addAluminumFenceRun(fenceLeftX, fenceBackZ, fenceLeftX, -22.3);
+    addAluminumFenceRun(fenceLeftX, -22.3, -14.4, -22.3);
     const trunk = new Mesh(
       new CylinderGeometry(0.65, 0.9, 11.5, 8),
       new MeshStandardMaterial({ color: 5391675, roughness: 0.95 })
@@ -45628,6 +45836,9 @@ var HouseScene = class {
       f2.position.y = 10.5;
       f3.position.y = 24;
     }
+    if (this._lastHass) {
+      this._applyDynamicLighting(this._lastHass);
+    }
   }
   getCameraPreset(view) {
     switch (view) {
@@ -45656,6 +45867,10 @@ var HouseScene = class {
     this.lightingMode = mode || "auto";
   }
   updateFromHass(hass) {
+    this._lastHass = hass;
+    return this._applyDynamicLighting(hass);
+  }
+  _applyDynamicLighting(hass) {
     if (!hass?.states) return;
     const states = hass.states;
     let elevation = 35;
@@ -45687,29 +45902,40 @@ var HouseScene = class {
       radius * Math.sin(radEl),
       radius * Math.cos(radEl) * Math.cos(radAz)
     );
+    const isExt = this.currentView === "exterior" || this.currentView === "back";
     if (isNight) {
-      this.sunLight.intensity = 0.25;
-      this.sunLight.color.setHex(9415128);
-      this.hemiLight.intensity = 0.45;
-      this.hemiLight.color.setHex(2635349);
-      this.hemiLight.groundColor.setHex(1448484);
-      this.fillLight.intensity = 0.24;
+      if (isExt) {
+        this.sunLight.intensity = 0.24;
+        this.sunLight.color.setHex(9415128);
+        this.hemiLight.intensity = 0.3;
+        this.hemiLight.color.setHex(2635349);
+        this.hemiLight.groundColor.setHex(1119517);
+        this.fillLight.intensity = 0.14;
+      } else {
+        this.sunLight.intensity = 0.08;
+        this.sunLight.color.setHex(7046328);
+        this.hemiLight.intensity = 0.12;
+        this.hemiLight.color.setHex(1778744);
+        this.hemiLight.groundColor.setHex(658708);
+        this.fillLight.intensity = 0.06;
+      }
     } else if (isDusk) {
-      this.sunLight.intensity = 1.05;
+      this.sunLight.intensity = isExt ? 1 : 0.72;
       this.sunLight.color.setHex(16755048);
-      this.hemiLight.intensity = 0.68;
+      this.hemiLight.intensity = isExt ? 0.62 : 0.42;
       this.hemiLight.color.setHex(8952260);
-      this.hemiLight.groundColor.setHex(4603196);
-      this.fillLight.intensity = 0.35;
+      this.hemiLight.groundColor.setHex(3813938);
+      this.fillLight.intensity = 0.28;
     } else {
       this.sunLight.intensity = 1.55;
       this.sunLight.color.setHex(16774628);
-      this.hemiLight.intensity = 0.98;
+      this.hemiLight.intensity = 0.96;
       this.hemiLight.color.setHex(14478335);
       this.hemiLight.groundColor.setHex(5792594);
-      this.fillLight.intensity = 0.48;
+      this.fillLight.intensity = 0.46;
     }
     const roomBindings = this.houseData.defaultBindings?.rooms || {};
+    const roomGlowMap = /* @__PURE__ */ new Map();
     for (const [areaId, entry] of this.roomEntries.entries()) {
       const rb = roomBindings[areaId] || {};
       const lightIds = rb.lights || [];
@@ -45728,24 +45954,62 @@ var HouseScene = class {
         }
       }
       if (onCount > 0) blendColor.multiplyScalar(1 / onCount);
-      for (const fm of entry.fixtureMats) {
-        fm.emissive.copy(anyOn ? blendColor : new Color(0));
-        fm.emissiveIntensity = anyOn ? (isNight ? 2.2 : 1.15) * maxBright : 0;
-      }
+      roomGlowMap.set(areaId, { anyOn, maxBright, color: blendColor });
       const tempVal = rb.temperature ? Number(states[rb.temperature]?.state) : NaN;
       for (const mesh of entry.meshes) {
         const m = mesh.material;
         if (this.heatmapMode && Number.isFinite(tempVal)) {
           m.emissive.copy(tempToColor(tempVal));
           m.emissiveIntensity = 0.55;
-        } else if (anyOn) {
-          m.emissive.copy(blendColor);
-          m.emissiveIntensity = (isNight ? 0.38 : 0.16) * maxBright;
         } else {
           m.emissive.setHex(0);
           m.emissiveIntensity = 0;
         }
       }
+    }
+    const candidates = [];
+    for (const fx of this.lightFixtures) {
+      const s = states[fx.entity_id];
+      const on = Boolean(s && s.state === "on");
+      const bright = on ? getLightBrightness(s) : 0;
+      const col = on ? parseLightColor(s) : new Color(0);
+      if (fx.bulbMat) {
+        fx.bulbMat.emissive.copy(col);
+        fx.bulbMat.emissiveIntensity = on ? (isNight ? 2.4 : isDusk ? 1.5 : 0.85) * bright : 0;
+      }
+      if (fx.splashMat && fx.splashMesh) {
+        fx.splashMat.color.copy(col);
+        fx.splashMat.opacity = on ? (isNight ? 0.34 : isDusk ? 0.16 : 0.06) * bright * fx.scale : 0;
+        fx.splashMesh.visible = on && !this.heatmapMode;
+      }
+      if (!on) continue;
+      if (fx.isExterior) {
+        if (isExt) {
+          candidates.push({ fx, col, bright, score: bright * fx.scale * (isNight ? 1.2 : 0.5) });
+        }
+      } else {
+        const fg = this.floorGroups[fx.floorIndex];
+        if (fg && fg.visible && !isExt) {
+          candidates.push({ fx, col, bright, score: bright * fx.scale });
+        }
+      }
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    const poolMult = isNight ? 42 : isDusk ? 22 : 9;
+    for (let i = 0; i < this.lightPool.length; i++) {
+      const pl = this.lightPool[i];
+      const pick = candidates[i];
+      if (!pick) {
+        pl.intensity = 0;
+        continue;
+      }
+      const { fx, col, bright } = pick;
+      const wy = fx.isExterior ? fx.localPos.y : (this.floorGroups[fx.floorIndex]?.position.y || 0) + fx.localPos.y;
+      pl.position.set(fx.localPos.x, wy, fx.localPos.z);
+      pl.color.copy(col);
+      pl.distance = fx.radius;
+      pl.decay = 1.65;
+      pl.intensity = poolMult * bright * fx.scale;
     }
     for (const ext of this.exteriorLights) {
       const s = states[ext.entity_id];
@@ -45757,13 +46021,39 @@ var HouseScene = class {
         mat.emissiveIntensity = on ? (isNight ? 2.6 : 1.2) * bright : 0;
       }
     }
+    for (const wg of this.windowGlows) {
+      const rg = roomGlowMap.get(wg.area_id);
+      if (rg && rg.anyOn && (isNight || isDusk)) {
+        wg.glassMat.emissive.copy(rg.color);
+        wg.glassMat.emissiveIntensity = (isNight ? 0.85 : 0.28) * rg.maxBright;
+        wg.glassMat.opacity = isNight ? 0.78 : 0.56;
+      } else {
+        wg.glassMat.emissive.setHex(0);
+        wg.glassMat.emissiveIntensity = 0;
+        wg.glassMat.opacity = 0.44;
+      }
+    }
     for (const sw of this.sensorWindows) {
       const isOpen = states[sw.sensor]?.state === "on";
       sw.sashMesh.position.y = isOpen ? sw.closedY + sw.openOffset : sw.closedY;
-      sw.glassMat.color.setHex(isOpen ? 16752451 : 9419222);
-      sw.glassMat.opacity = isOpen ? 0.72 : 0.44;
-      sw.glassMat.emissive.setHex(isOpen ? 16096779 : 0);
-      sw.glassMat.emissiveIntensity = isOpen ? 0.55 : 0;
+      if (isOpen) {
+        sw.glassMat.color.setHex(16752451);
+        sw.glassMat.opacity = 0.72;
+        sw.glassMat.emissive.setHex(16096779);
+        sw.glassMat.emissiveIntensity = 0.55;
+      } else {
+        sw.glassMat.color.setHex(9419222);
+        const rg = sw.area_id ? roomGlowMap.get(sw.area_id) : null;
+        if (rg && rg.anyOn && (isNight || isDusk)) {
+          sw.glassMat.emissive.copy(rg.color);
+          sw.glassMat.emissiveIntensity = (isNight ? 0.85 : 0.28) * rg.maxBright;
+          sw.glassMat.opacity = isNight ? 0.78 : 0.56;
+        } else {
+          sw.glassMat.emissive.setHex(0);
+          sw.glassMat.emissiveIntensity = 0;
+          sw.glassMat.opacity = 0.44;
+        }
+      }
     }
     for (const di of this.doorIndicators) {
       const lockState = states[di.lock]?.state;
@@ -45850,7 +46140,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.1.3";
+var CARD_VERSION = "1.2.0";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -46057,7 +46347,8 @@ var PassableHome3DCard = class extends LitElement {
       });
       const house = new HouseScene(house_data_default, interior_overrides_default, {
         defaultView: this._activeView,
-        lightingMode: this._lightingMode
+        lightingMode: this._lightingMode,
+        quality: this._config.quality
       });
       scene.add(house.root);
       this._scene = scene;
@@ -46257,7 +46548,10 @@ var PassableHome3DCard = class extends LitElement {
       }
       return true;
     });
-    if (!visibleHits.length) return;
+    if (!visibleHits.length) {
+      if (this._selectedRoom || this._customPopup) this._backdropClose();
+      return;
+    }
     const priorityHit = visibleHits.find(
       (h) => h.object.userData?.type && h.object.userData.type !== "room"
     );
@@ -46576,7 +46870,7 @@ var PassableHome3DCard = class extends LitElement {
   _renderCustomPopup() {
     const title = this._customPopup?.title || "";
     return html`
-      <div class="popup-backdrop" @click=${() => this._backdropClose()}>
+      <div class="side-panel-dock">
         <div class="popup-dialog popup-dialog-card" @click=${(e) => e.stopPropagation()}>
           <div class="popup-header">
             <button
@@ -46606,7 +46900,7 @@ var PassableHome3DCard = class extends LitElement {
     const temp = rb.temperature ? states[rb.temperature]?.state : null;
     const motion = rb.motion ? states[rb.motion]?.state === "on" : false;
     return html`
-      <div class="popup-backdrop" @click=${() => this._backdropClose()}>
+      <div class="side-panel-dock">
         <div class="popup-dialog" @click=${(e) => e.stopPropagation()}>
           <div class="popup-header">
             <button
@@ -47047,33 +47341,53 @@ var PassableHome3DCard = class extends LitElement {
         }
       }
 
-      /* M3 Expressive Popup Dialog (flat scrim, zero backdrop-filter blur over WebGL!) */
-      .popup-backdrop {
+      /* M3 Expressive Side-Docked Popup Panel (leaves the 3D home unobstructed!) */
+      .side-panel-dock {
         position: absolute;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.48);
+        top: 64px;
+        right: 12px;
+        bottom: 68px;
+        width: min(390px, 44%);
         display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 16px;
+        flex-direction: column;
+        justify-content: flex-start;
+        align-items: stretch;
+        pointer-events: none;
         z-index: 30;
       }
 
       .popup-dialog {
-        width: min(400px, 100%);
-        max-height: 92%;
+        pointer-events: auto;
+        width: 100%;
+        max-height: 100%;
         overflow-y: auto;
-        border-radius: 28px;
-        background: var(--md-sys-color-surface-container-high, var(--card-background-color, #ffffff));
+        border-radius: 26px;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container-high, var(--card-background-color, #ffffff)) 96%,
+          transparent
+        );
         color: var(--md-sys-color-on-surface, var(--primary-text-color, #1a1c1e));
-        box-shadow: 0 12px 38px rgba(0, 0, 0, 0.28);
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.2));
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
         display: flex;
         flex-direction: column;
       }
 
       .popup-dialog-card {
-        width: min(94%, 560px);
-        max-height: min(88dvh, 780px);
+        width: 100%;
+        max-height: 100%;
+      }
+
+      @container (max-width: 640px) {
+        .side-panel-dock {
+          top: auto;
+          left: 8px;
+          right: 8px;
+          bottom: 66px;
+          width: auto;
+          max-height: 58%;
+        }
       }
 
       .popup-card-host {

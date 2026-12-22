@@ -86,6 +86,7 @@
       <button id="btn-all-off">All Lights Off</button>
       <button id="btn-theme">Toggle Light/Dark</button>
       <button id="btn-shower">Toggle Outdoor Shower Lights</button>
+      <button id="btn-night">Toggle Day/Night</button>
     </div>
 
     <div class="card-wrap">
@@ -106,27 +107,27 @@
         "climate.downstairs": { state: "heat", attributes: { hvac_action: "heating", current_temperature: 68.9 } },
         "climate.upstairs": { state: "heat", attributes: { hvac_action: "idle", current_temperature: 68.4 } },
 
-        // Lights
-        "light.kitchen_main_lights": { state: "on", attributes: { friendly_name: "Kitchen Main Lights", brightness: 220, supported_color_modes: ["brightness"] } },
-        "light.kitchen_island_pendants": { state: "on", attributes: { friendly_name: "Kitchen Island Pendants", brightness: 185, color_temp_kelvin: 2900, supported_color_modes: ["color_temp"] } },
+        // Lights (varied Kelvin color temps + RGB accents for realistic night verification)
+        "light.kitchen_main_lights": { state: "on", attributes: { friendly_name: "Kitchen Main Lights", brightness: 230, color_temp_kelvin: 4200, supported_color_modes: ["color_temp"] } },
+        "light.kitchen_island_pendants": { state: "on", attributes: { friendly_name: "Kitchen Island Pendants", brightness: 210, color_temp_kelvin: 2800, supported_color_modes: ["color_temp"] } },
         "light.dining_room_chandelier": { state: "off", attributes: { friendly_name: "Dining Room Chandelier", supported_color_modes: ["brightness"] } },
         "light.buffet_lamp": { state: "off", attributes: { friendly_name: "Buffet Lamp", supported_color_modes: ["brightness"] } },
-        "light.hue_color_lamp_1": { state: "on", attributes: { friendly_name: "Overhead Light", brightness: 195, rgb_color: [255, 214, 155], supported_color_modes: ["rgb"] } },
-        "light.table_lamp": { state: "on", attributes: { friendly_name: "Living Room Lamp", brightness: 150, color_temp_kelvin: 2700, supported_color_modes: ["color_temp"] } },
-        "light.front_foyer_pendants": { state: "on", attributes: { friendly_name: "Front Foyer Pendants", brightness: 210, supported_color_modes: ["brightness"] } },
-        "light.main_stairs_main_lights": { state: "on", attributes: { friendly_name: "Main Stairs Lights", brightness: 180, supported_color_modes: ["brightness"] } },
-        "light.master_bedroom_main_lights": { state: "on", attributes: { friendly_name: "Master Main Lights", brightness: 140, supported_color_modes: ["brightness"] } },
-        "light.lamp": { state: "off", attributes: { friendly_name: "Master Lamp", supported_color_modes: ["brightness"] } },
+        "light.hue_color_lamp_1": { state: "on", attributes: { friendly_name: "Overhead Light", brightness: 195, color_temp_kelvin: 3000, supported_color_modes: ["rgb", "color_temp"] } },
+        "light.table_lamp": { state: "on", attributes: { friendly_name: "Living Room Lamp", brightness: 170, color_temp_kelvin: 2300, supported_color_modes: ["color_temp"] } },
+        "light.front_foyer_pendants": { state: "on", attributes: { friendly_name: "Front Foyer Pendants", brightness: 210, color_temp_kelvin: 2700, supported_color_modes: ["color_temp"] } },
+        "light.main_stairs_main_lights": { state: "on", attributes: { friendly_name: "Main Stairs Lights", brightness: 160, color_temp_kelvin: 2800, supported_color_modes: ["color_temp"] } },
+        "light.master_bedroom_main_lights": { state: "off", attributes: { friendly_name: "Master Main Lights", supported_color_modes: ["brightness"] } },
+        "light.lamp": { state: "on", attributes: { friendly_name: "Master Lamp", brightness: 145, color_temp_kelvin: 2400, supported_color_modes: ["color_temp"] } },
         "light.bedroom_1_main_lights": { state: "off", attributes: { friendly_name: "Maggie's Main Lights", supported_color_modes: ["brightness"] } },
         "light.bookshelf_lamp": { state: "off", attributes: { friendly_name: "Maggie's Lamp", supported_color_modes: ["brightness"] } },
         "light.maggie_s_closet_lights": { state: "off", attributes: { friendly_name: "Maggie's Closet Light", supported_color_modes: ["onoff"] } },
         "light.bedroom_2_main_lights": { state: "off", attributes: { friendly_name: "Max's Main Lights", supported_color_modes: ["brightness"] } },
         "light.bookshelf_lamp_2": { state: "off", attributes: { friendly_name: "Max's Lamp", supported_color_modes: ["brightness"] } },
-        "light.office_main_lights": { state: "off", attributes: { friendly_name: "Office Main Lights", supported_color_modes: ["brightness"] } },
-        "light.upstairs_hallway_main_lights": { state: "on", attributes: { friendly_name: "Upstairs Hallway Lights", brightness: 120, supported_color_modes: ["brightness"] } },
-        "light.bedroom_3_main_lights": { state: "on", attributes: { friendly_name: "Madeleine's Main Lights", brightness: 200, supported_color_modes: ["brightness"] } },
-        "light.bedroom_3_stairs": { state: "on", attributes: { friendly_name: "Closet & Stairs", brightness: 160, supported_color_modes: ["brightness"] } },
-        "light.hue_color_lamp_2": { state: "off", attributes: { friendly_name: "Madeleine's Lamp", supported_color_modes: ["rgb"] } },
+        "light.office_main_lights": { state: "on", attributes: { friendly_name: "Office Main Lights", brightness: 220, color_temp_kelvin: 5200, supported_color_modes: ["color_temp"] } },
+        "light.upstairs_hallway_main_lights": { state: "on", attributes: { friendly_name: "Upstairs Hallway Lights", brightness: 120, color_temp_kelvin: 2700, supported_color_modes: ["color_temp"] } },
+        "light.bedroom_3_main_lights": { state: "on", attributes: { friendly_name: "Madeleine's Main Lights", brightness: 130, color_temp_kelvin: 3000, supported_color_modes: ["color_temp"] } },
+        "light.bedroom_3_stairs": { state: "on", attributes: { friendly_name: "Closet & Stairs", brightness: 150, color_temp_kelvin: 2800, supported_color_modes: ["color_temp"] } },
+        "light.hue_color_lamp_2": { state: "on", attributes: { friendly_name: "Madeleine's Lamp", brightness: 240, rgb_color: [215, 85, 255], supported_color_modes: ["rgb"] } },
         "light.basement_exercise_area_main_lights": { state: "off", attributes: { friendly_name: "Bonus Room Lights", supported_color_modes: ["brightness"] } },
         "light.basement_stairs_main_lights": { state: "on", attributes: { friendly_name: "Basement Stairs Lights", brightness: 180, supported_color_modes: ["brightness"] } },
         "light.workshop_main_lights": { state: "on", attributes: { friendly_name: "Workshop Lights", brightness: 255, supported_color_modes: ["onoff"] } },
@@ -281,6 +282,16 @@
       };
       document.getElementById("btn-theme").onclick = () => {
         document.body.classList.toggle("dark");
+      };
+      document.getElementById("btn-night").onclick = () => {
+        const cur = states["sun.sun"].attributes.elevation;
+        const isNightNow = cur < 0;
+        states["sun.sun"] = {
+          state: isNightNow ? "above_horizon" : "below_horizon",
+          attributes: { elevation: isNightNow ? 38 : -22, azimuth: 205 },
+        };
+        document.body.classList.toggle("dark", !isNightNow);
+        pushHass();
       };
     </script>
   </body>

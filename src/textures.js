@@ -289,6 +289,24 @@ export function createWoodTexture(repeatX = 1, repeatY = 1) {
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 
+function createLightGlowTexture() {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0.0, "rgba(255, 255, 255, 1.0)");
+  grad.addColorStop(0.22, "rgba(255, 255, 255, 0.72)");
+  grad.addColorStop(0.55, "rgba(255, 255, 255, 0.22)");
+  grad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createTextureLibrary() {
   return {
     brick: createBrickTexture(1, 1),
@@ -309,5 +327,6 @@ export function createTextureLibrary() {
     grass: createGrassTexture(6, 6),
     gravel: createGravelTexture(3, 5),
     wood: createWoodTexture(1, 1),
+    lightGlow: createLightGlowTexture(),
   };
 }

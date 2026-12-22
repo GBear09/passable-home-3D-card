@@ -1,6 +1,6 @@
 /**
  * Passable Home 3D Card
- * Version: 1.1.3
+ * Version: 1.2.0
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
@@ -13,7 +13,7 @@ import houseData from "./house-data.json";
 import interiorOverrides from "./interior-overrides.json";
 import { HouseScene } from "./scene-builder.js";
 
-const CARD_VERSION = "1.1.3";
+const CARD_VERSION = "1.2.0";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -252,6 +252,7 @@ class PassableHome3DCard extends LitElement {
       const house = new HouseScene(houseData, interiorOverrides, {
         defaultView: this._activeView,
         lightingMode: this._lightingMode,
+        quality: this._config.quality,
       });
       scene.add(house.root);
 
@@ -486,7 +487,10 @@ class PassableHome3DCard extends LitElement {
       }
       return true;
     });
-    if (!visibleHits.length) return;
+    if (!visibleHits.length) {
+      if (this._selectedRoom || this._customPopup) this._backdropClose();
+      return;
+    }
 
     // Prioritize interactive devices, cameras & locks over room floor polygons
     const priorityHit = visibleHits.find(
@@ -854,7 +858,7 @@ class PassableHome3DCard extends LitElement {
   _renderCustomPopup() {
     const title = this._customPopup?.title || "";
     return html`
-      <div class="popup-backdrop" @click=${() => this._backdropClose()}>
+      <div class="side-panel-dock">
         <div class="popup-dialog popup-dialog-card" @click=${(e) => e.stopPropagation()}>
           <div class="popup-header">
             <button
@@ -886,7 +890,7 @@ class PassableHome3DCard extends LitElement {
     const motion = rb.motion ? states[rb.motion]?.state === "on" : false;
 
     return html`
-      <div class="popup-backdrop" @click=${() => this._backdropClose()}>
+      <div class="side-panel-dock">
         <div class="popup-dialog" @click=${(e) => e.stopPropagation()}>
           <div class="popup-header">
             <button
@@ -1343,33 +1347,53 @@ class PassableHome3DCard extends LitElement {
         }
       }
 
-      /* M3 Expressive Popup Dialog (flat scrim, zero backdrop-filter blur over WebGL!) */
-      .popup-backdrop {
+      /* M3 Expressive Side-Docked Popup Panel (leaves the 3D home unobstructed!) */
+      .side-panel-dock {
         position: absolute;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.48);
+        top: 64px;
+        right: 12px;
+        bottom: 68px;
+        width: min(390px, 44%);
         display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 16px;
+        flex-direction: column;
+        justify-content: flex-start;
+        align-items: stretch;
+        pointer-events: none;
         z-index: 30;
       }
 
       .popup-dialog {
-        width: min(400px, 100%);
-        max-height: 92%;
+        pointer-events: auto;
+        width: 100%;
+        max-height: 100%;
         overflow-y: auto;
-        border-radius: 28px;
-        background: var(--md-sys-color-surface-container-high, var(--card-background-color, #ffffff));
+        border-radius: 26px;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container-high, var(--card-background-color, #ffffff)) 96%,
+          transparent
+        );
         color: var(--md-sys-color-on-surface, var(--primary-text-color, #1a1c1e));
-        box-shadow: 0 12px 38px rgba(0, 0, 0, 0.28);
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.2));
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
         display: flex;
         flex-direction: column;
       }
 
       .popup-dialog-card {
-        width: min(94%, 560px);
-        max-height: min(88dvh, 780px);
+        width: 100%;
+        max-height: 100%;
+      }
+
+      @container (max-width: 640px) {
+        .side-panel-dock {
+          top: auto;
+          left: 8px;
+          right: 8px;
+          bottom: 66px;
+          width: auto;
+          max-height: 58%;
+        }
       }
 
       .popup-card-host {
