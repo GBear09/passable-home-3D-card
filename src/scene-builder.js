@@ -1671,27 +1671,27 @@ export class HouseScene {
     frontCrawlFoundation.position.set(7.95, -4.09, 9.08);
     g.add(frontCrawlFoundation);
 
-    // Exterior Tesla Powerwall & SPAN Drive EV Charger flush against left Mudroom wall (x = -20.66!)
+    // Exterior Tesla Powerwall & SPAN Drive EV Charger proud of left Mudroom wall (x = -20.66!)
     const pwBox = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.6, 2.2), this.mats.powerwall);
-    pwBox.position.set(-21.0, 2.2, -1.4);
+    pwBox.position.set(-21.08, 2.2, -1.4);
     const pwLedMat = new THREE.MeshStandardMaterial({
       color: 0x22c55e,
       emissive: new THREE.Color(0x22c55e),
       emissiveIntensity: 0.85,
     });
     const pwLed = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.16, 1.5), pwLedMat);
-    pwLed.position.set(-21.0, 3.4, -1.4);
+    pwLed.position.set(-21.12, 3.4, -1.4);
     this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall", "battery", pwLedMat, "powerwall");
 
     const evBox = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.4, 0.95), this.mats.darkMetal);
-    evBox.position.set(-20.95, 3.4, 0.6);
+    evBox.position.set(-21.02, 3.4, 0.6);
     const evLedMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       emissive: new THREE.Color(0x38bdf8),
       emissiveIntensity: 0.15,
     });
     const evLed = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.14, 0.65), evLedMat);
-    evLed.position.set(-20.95, 3.85, 0.6);
+    evLed.position.set(-21.06, 3.85, 0.6);
     this._registerDevice(evBox, "binary_sensor.span_panel_drive_car_charger_charging", "SPAN Drive EV Charger", "binary_active", evLedMat, "ev_charger");
     g.add(pwBox, pwLed, evBox, evLed);
 

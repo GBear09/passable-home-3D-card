@@ -38989,7 +38989,7 @@ var house_data_default = {
     ],
     totalLivingAreaAboveGround: 1777,
     totalNonLivingAreaBelowGround: 759,
-    generatedAt: "2026-12-22T15:28:04.648Z"
+    generatedAt: "2026-12-22T15:33:13.657Z"
   },
   floors: [
     {
@@ -39984,29 +39984,7 @@ var house_data_default = {
             -1.4791
           ],
           areaSqFt: 44.4,
-          fixedFurniture: [
-            {
-              class: "CoatCloset",
-              polygon: [
-                [
-                  -21.775,
-                  1.575
-                ],
-                [
-                  -21.775,
-                  -4.5333
-                ],
-                [
-                  -20.7917,
-                  -4.5333
-                ],
-                [
-                  -20.7917,
-                  1.575
-                ]
-              ]
-            }
-          ],
+          fixedFurniture: [],
           fixedStructures: [
             {
               class: "Stairs",
@@ -45147,24 +45125,24 @@ var HouseScene = class {
     frontCrawlFoundation.position.set(7.95, -4.09, 9.08);
     g.add(frontCrawlFoundation);
     const pwBox = new Mesh(new BoxGeometry(0.6, 3.6, 2.2), this.mats.powerwall);
-    pwBox.position.set(-21, 2.2, -1.4);
+    pwBox.position.set(-21.08, 2.2, -1.4);
     const pwLedMat = new MeshStandardMaterial({
       color: 2278750,
       emissive: new Color(2278750),
       emissiveIntensity: 0.85
     });
     const pwLed = new Mesh(new BoxGeometry(0.64, 0.16, 1.5), pwLedMat);
-    pwLed.position.set(-21, 3.4, -1.4);
+    pwLed.position.set(-21.12, 3.4, -1.4);
     this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall", "battery", pwLedMat, "powerwall");
     const evBox = new Mesh(new BoxGeometry(0.45, 1.4, 0.95), this.mats.darkMetal);
-    evBox.position.set(-20.95, 3.4, 0.6);
+    evBox.position.set(-21.02, 3.4, 0.6);
     const evLedMat = new MeshStandardMaterial({
       color: 3718648,
       emissive: new Color(3718648),
       emissiveIntensity: 0.15
     });
     const evLed = new Mesh(new BoxGeometry(0.48, 0.14, 0.65), evLedMat);
-    evLed.position.set(-20.95, 3.85, 0.6);
+    evLed.position.set(-21.06, 3.85, 0.6);
     this._registerDevice(evBox, "binary_sensor.span_panel_drive_car_charger_charging", "SPAN Drive EV Charger", "binary_active", evLedMat, "ev_charger");
     g.add(pwBox, pwLed, evBox, evLed);
     this._addExteriorLightFixtures(g, porchX, porchZ, mainMinX, mainMaxX, mainMinZ, mainMaxZ, soffitY);
@@ -45872,7 +45850,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.1.1";
+var CARD_VERSION = "1.1.2";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );

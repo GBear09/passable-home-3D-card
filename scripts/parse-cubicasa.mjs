@@ -450,6 +450,19 @@ function buildHouseData() {
               Number((sz / sp.polygon.length).toFixed(4)),
             ];
           }
+          // Remove stale CoatCloset fixed box that sat outside the aligned -20.66 wall
+          // (we render the real interior coat rack & shoe bench inside mudroom in furniture-builder.js)
+          if (Array.isArray(sp.fixedFurniture)) {
+            sp.fixedFurniture = sp.fixedFurniture
+              .filter((f) => !(f.class || "").includes("Closet"))
+              .map((f) => ({
+                ...f,
+                polygon: (f.polygon || []).map((pt) => [
+                  pt[0] < flushIntX ? flushIntX : pt[0],
+                  pt[1],
+                ]),
+              }));
+          }
         }
       }
     }
