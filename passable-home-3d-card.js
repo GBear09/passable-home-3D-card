@@ -38989,7 +38989,7 @@ var house_data_default = {
     ],
     totalLivingAreaAboveGround: 1777,
     totalNonLivingAreaBelowGround: 759,
-    generatedAt: "2026-12-22T15:33:13.657Z"
+    generatedAt: "2026-12-22T16:52:58.380Z"
   },
   floors: [
     {
@@ -45850,7 +45850,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.1.2";
+var CARD_VERSION = "1.1.3";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -46069,9 +46069,9 @@ var PassableHome3DCard = class extends LitElement {
       dom.addEventListener("pointerdown", (e) => {
         this._downPos = { x: e.clientX, y: e.clientY };
       });
-      dom.addEventListener("pointerup", (e) => {
+      dom.addEventListener("click", (e) => {
         const dist = Math.hypot(e.clientX - this._downPos.x, e.clientY - this._downPos.y);
-        if (dist < 6) {
+        if (dist < 10) {
           this._handleCanvasClick(e);
         }
       });
@@ -46311,11 +46311,13 @@ var PassableHome3DCard = class extends LitElement {
     }
   }
   _openRoomPopup(areaId, roomName) {
+    this._popupOpenedAt = performance.now();
     this._customPopup = null;
     this._destroyPopupCard();
     this._selectedRoom = { area_id: areaId, name: roomName };
   }
   async _openCustomPopup(title, cardConfig) {
+    this._popupOpenedAt = performance.now();
     this._selectedRoom = null;
     this._destroyPopupCard();
     this._customPopup = { title: title || "", cardConfig };
@@ -46353,6 +46355,10 @@ var PassableHome3DCard = class extends LitElement {
       this._popupCardEl.remove();
       this._popupCardEl = null;
     }
+  }
+  _backdropClose() {
+    if (performance.now() - (this._popupOpenedAt || 0) < 450) return;
+    this._closePopup();
   }
   _closePopup() {
     this._selectedRoom = null;
@@ -46570,7 +46576,7 @@ var PassableHome3DCard = class extends LitElement {
   _renderCustomPopup() {
     const title = this._customPopup?.title || "";
     return html`
-      <div class="popup-backdrop" @click=${() => this._closePopup()}>
+      <div class="popup-backdrop" @click=${() => this._backdropClose()}>
         <div class="popup-dialog popup-dialog-card" @click=${(e) => e.stopPropagation()}>
           <div class="popup-header">
             <button
@@ -46600,7 +46606,7 @@ var PassableHome3DCard = class extends LitElement {
     const temp = rb.temperature ? states[rb.temperature]?.state : null;
     const motion = rb.motion ? states[rb.motion]?.state === "on" : false;
     return html`
-      <div class="popup-backdrop" @click=${() => this._closePopup()}>
+      <div class="popup-backdrop" @click=${() => this._backdropClose()}>
         <div class="popup-dialog" @click=${(e) => e.stopPropagation()}>
           <div class="popup-header">
             <button

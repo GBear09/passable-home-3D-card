@@ -1,6 +1,6 @@
 /**
  * Passable Home 3D Card
- * Version: 1.1.2
+ * Version: 1.1.3
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
@@ -13,7 +13,7 @@ import houseData from "./house-data.json";
 import interiorOverrides from "./interior-overrides.json";
 import { HouseScene } from "./scene-builder.js";
 
-const CARD_VERSION = "1.1.2";
+const CARD_VERSION = "1.1.3";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -266,9 +266,11 @@ class PassableHome3DCard extends LitElement {
       dom.addEventListener("pointerdown", (e) => {
         this._downPos = { x: e.clientX, y: e.clientY };
       });
-      dom.addEventListener("pointerup", (e) => {
+      // Use the synthesized `click` (not pointerup) so touch taps don't leave a ghost click
+      // that lands on the freshly-opened popup backdrop and instantly closes it.
+      dom.addEventListener("click", (e) => {
         const dist = Math.hypot(e.clientX - this._downPos.x, e.clientY - this._downPos.y);
-        if (dist < 6) {
+        if (dist < 10) {
           this._handleCanvasClick(e);
         }
       });
@@ -545,12 +547,14 @@ class PassableHome3DCard extends LitElement {
   }
 
   _openRoomPopup(areaId, roomName) {
+    this._popupOpenedAt = performance.now();
     this._customPopup = null;
     this._destroyPopupCard();
     this._selectedRoom = { area_id: areaId, name: roomName };
   }
 
   async _openCustomPopup(title, cardConfig) {
+    this._popupOpenedAt = performance.now();
     this._selectedRoom = null;
     this._destroyPopupCard();
     this._customPopup = { title: title || "", cardConfig };
@@ -592,6 +596,12 @@ class PassableHome3DCard extends LitElement {
       this._popupCardEl.remove();
       this._popupCardEl = null;
     }
+  }
+
+  _backdropClose() {
+    // Ignore stray taps/ghost clicks arriving right after the popup opens
+    if (performance.now() - (this._popupOpenedAt || 0) < 450) return;
+    this._closePopup();
   }
 
   _closePopup() {
@@ -844,7 +854,7 @@ class PassableHome3DCard extends LitElement {
   _renderCustomPopup() {
     const title = this._customPopup?.title || "";
     return html`
-      <div class="popup-backdrop" @click=${() => this._closePopup()}>
+      <div class="popup-backdrop" @click=${() => this._backdropClose()}>
         <div class="popup-dialog popup-dialog-card" @click=${(e) => e.stopPropagation()}>
           <div class="popup-header">
             <button
@@ -876,7 +886,7 @@ class PassableHome3DCard extends LitElement {
     const motion = rb.motion ? states[rb.motion]?.state === "on" : false;
 
     return html`
-      <div class="popup-backdrop" @click=${() => this._closePopup()}>
+      <div class="popup-backdrop" @click=${() => this._backdropClose()}>
         <div class="popup-dialog" @click=${(e) => e.stopPropagation()}>
           <div class="popup-header">
             <button
