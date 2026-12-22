@@ -9,7 +9,7 @@
     ],
     "totalLivingAreaAboveGround": 1777,
     "totalNonLivingAreaBelowGround": 759,
-    "generatedAt": "2026-12-22T15:15:45.552Z"
+    "generatedAt": "2026-12-22T15:28:04.648Z"
   },
   "floors": [
     {
@@ -689,7 +689,7 @@
       "slopedRoof": false,
       "belowGround": false,
       "bounds": {
-        "minX": -22.0333,
+        "minX": -20.66,
         "maxX": 22.8917,
         "minZ": -12.0667,
         "maxZ": 12.1583
@@ -987,11 +987,11 @@
               1.575
             ],
             [
-              -21.7833,
+              -20.41,
               1.575
             ],
             [
-              -21.7833,
+              -20.41,
               -4.5333
             ],
             [
@@ -1000,8 +1000,8 @@
             ]
           ],
           "centroid": [
-            -18.1458,
-            -1.4792
+            -17.4592,
+            -1.4791
           ],
           "areaSqFt": 44.4,
           "fixedFurniture": [
@@ -1461,11 +1461,11 @@
           },
           {
             "start": [
-              -22.0333,
+              -20.66,
               1.825
             ],
             "end": [
-              -22.0333,
+              -20.66,
               -4.7833
             ],
             "thickness": 0.7071,
@@ -1635,21 +1635,6 @@
               -4.7833
             ],
             "end": [
-              -22.0333,
-              -4.7833
-            ],
-            "thickness": 0.7071,
-            "length": 1.375,
-            "angle": 3.141593,
-            "isExternal": true,
-            "openings": []
-          },
-          {
-            "start": [
-              -20.6583,
-              -4.7833
-            ],
-            "end": [
               -20.6583,
               -10.65
             ],
@@ -1679,11 +1664,11 @@
               1.825
             ],
             "end": [
-              -22.0333,
+              -20.66,
               1.825
             ],
             "thickness": 0.7071,
-            "length": 7.6083,
+            "length": 6.235,
             "angle": 3.141593,
             "isExternal": true,
             "openings": [

@@ -423,6 +423,37 @@ function buildHouseData() {
       w.openings.sort((a, b) => a.dStart - b.dStart);
     }
 
+    // Align Floor 1 Mudroom bump-out flush with the brick Downstairs Bath wall (x = -20.66)
+    if (cfg.index === 1) {
+      const flushExtX = -20.66;
+      const flushIntX = -20.41;
+      for (const w of extWalls) {
+        if (w.start[0] < flushExtX) w.start[0] = flushExtX;
+        if (w.end[0] < flushExtX) w.end[0] = flushExtX;
+        w.length = Number(Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]).toFixed(4));
+        w.angle = Number(Math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0]).toFixed(6));
+      }
+      for (let i = extWalls.length - 1; i >= 0; i--) {
+        if (extWalls[i].length < 0.15) extWalls.splice(i, 1);
+      }
+      for (const sp of spaces) {
+        if (sp.area_id === "mudroom" && Array.isArray(sp.polygon)) {
+          let sx = 0, sz = 0;
+          for (const pt of sp.polygon) {
+            if (pt[0] < flushIntX) pt[0] = flushIntX;
+            sx += pt[0];
+            sz += pt[1];
+          }
+          if (sp.polygon.length) {
+            sp.centroid = [
+              Number((sx / sp.polygon.length).toFixed(4)),
+              Number((sz / sp.polygon.length).toFixed(4)),
+            ];
+          }
+        }
+      }
+    }
+
     // Compute overall bounds of floor in feet
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const w of extWalls) {

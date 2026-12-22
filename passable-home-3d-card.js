@@ -38989,7 +38989,7 @@ var house_data_default = {
     ],
     totalLivingAreaAboveGround: 1777,
     totalNonLivingAreaBelowGround: 759,
-    generatedAt: "2026-12-22T15:15:45.552Z"
+    generatedAt: "2026-12-22T15:28:04.648Z"
   },
   floors: [
     {
@@ -39669,7 +39669,7 @@ var house_data_default = {
       slopedRoof: false,
       belowGround: false,
       bounds: {
-        minX: -22.0333,
+        minX: -20.66,
         maxX: 22.8917,
         minZ: -12.0667,
         maxZ: 12.1583
@@ -39967,11 +39967,11 @@ var house_data_default = {
               1.575
             ],
             [
-              -21.7833,
+              -20.41,
               1.575
             ],
             [
-              -21.7833,
+              -20.41,
               -4.5333
             ],
             [
@@ -39980,8 +39980,8 @@ var house_data_default = {
             ]
           ],
           centroid: [
-            -18.1458,
-            -1.4792
+            -17.4592,
+            -1.4791
           ],
           areaSqFt: 44.4,
           fixedFurniture: [
@@ -40441,11 +40441,11 @@ var house_data_default = {
           },
           {
             start: [
-              -22.0333,
+              -20.66,
               1.825
             ],
             end: [
-              -22.0333,
+              -20.66,
               -4.7833
             ],
             thickness: 0.7071,
@@ -40615,21 +40615,6 @@ var house_data_default = {
               -4.7833
             ],
             end: [
-              -22.0333,
-              -4.7833
-            ],
-            thickness: 0.7071,
-            length: 1.375,
-            angle: 3.141593,
-            isExternal: true,
-            openings: []
-          },
-          {
-            start: [
-              -20.6583,
-              -4.7833
-            ],
-            end: [
               -20.6583,
               -10.65
             ],
@@ -40659,11 +40644,11 @@ var house_data_default = {
               1.825
             ],
             end: [
-              -22.0333,
+              -20.66,
               1.825
             ],
             thickness: 0.7071,
-            length: 7.6083,
+            length: 6.235,
             angle: 3.141593,
             isExternal: true,
             openings: [
@@ -43575,8 +43560,8 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null) {
     return g;
   }
   if (floor.index === 1 && id === "mudroom") {
-    addBox(g, 1.4, 1.6, 4.2, -21, 0.82, -2.5, palette.darkWood);
-    addBox(g, 0.3, 2.2, 4.2, -21.55, 4.1, -2.5, palette.darkWood);
+    addBox(g, 1.4, 1.6, 4.2, -19.65, 0.82, -2.5, palette.darkWood);
+    addBox(g, 0.3, 2.2, 4.2, -20.2, 4.1, -2.5, palette.darkWood);
     return g;
   }
   if (floor.index === 2 && id === "master_bedroom") {
@@ -45144,46 +45129,42 @@ var HouseScene = class {
     const playCap = new Mesh(new BoxGeometry(9.3, 0.22, 14.5), this.mats.slate);
     playCap.position.set(18.75, 9.07, 5.2);
     g.add(playRoof, playCap);
-    const mudRoof = new Mesh(new BoxGeometry(8.5, 0.5, 7.6), this.mats.trim);
-    mudRoof.position.set(-18.4, 8.68, -1.45);
-    mudRoof.castShadow = true;
-    mudRoof.receiveShadow = true;
-    const bathRoof = new Mesh(new BoxGeometry(6.8, 0.5, 6.4), this.mats.trim);
-    bathRoof.position.set(-17.6, 8.68, -7.85);
-    bathRoof.castShadow = true;
-    bathRoof.receiveShadow = true;
-    g.add(mudRoof, bathRoof);
+    const leftWingRoof = new Mesh(new BoxGeometry(6.9, 0.5, 13.4), this.mats.trim);
+    leftWingRoof.position.set(-17.7, 8.68, -4.4);
+    leftWingRoof.castShadow = true;
+    leftWingRoof.receiveShadow = true;
+    g.add(leftWingRoof);
     for (let s = 0; s < 2; s++) {
       const mStep = new Mesh(new BoxGeometry(4.4, 0.5, 1), this.mats.trim);
-      mStep.position.set(-18.3, -0.3 - s * 0.45, 2.4 + s * 0.9);
+      mStep.position.set(-18, -0.3 - s * 0.45, 2.4 + s * 0.9);
       mStep.receiveShadow = true;
       g.add(mStep);
     }
-    const mudFoundation = makeTiledBox(7.9, 3.6, 12.6, this.mats.concrete, 4, false);
-    mudFoundation.position.set(-18.3, -1.75, -4.5);
+    const mudFoundation = makeTiledBox(6.5, 3.6, 12.6, this.mats.concrete, 4, false);
+    mudFoundation.position.set(-17.55, -1.75, -4.4);
     g.add(mudFoundation);
     const frontCrawlFoundation = makeTiledBox(12.4, 8.32, 6.16, this.mats.concrete, 4, false);
     frontCrawlFoundation.position.set(7.95, -4.09, 9.08);
     g.add(frontCrawlFoundation);
     const pwBox = new Mesh(new BoxGeometry(0.6, 3.6, 2.2), this.mats.powerwall);
-    pwBox.position.set(-22.4, 2.2, -1.4);
+    pwBox.position.set(-21, 2.2, -1.4);
     const pwLedMat = new MeshStandardMaterial({
       color: 2278750,
       emissive: new Color(2278750),
       emissiveIntensity: 0.85
     });
     const pwLed = new Mesh(new BoxGeometry(0.64, 0.16, 1.5), pwLedMat);
-    pwLed.position.set(-22.4, 3.4, -1.4);
+    pwLed.position.set(-21, 3.4, -1.4);
     this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall", "battery", pwLedMat, "powerwall");
     const evBox = new Mesh(new BoxGeometry(0.45, 1.4, 0.95), this.mats.darkMetal);
-    evBox.position.set(-22.35, 3.4, 0.6);
+    evBox.position.set(-20.95, 3.4, 0.6);
     const evLedMat = new MeshStandardMaterial({
       color: 3718648,
       emissive: new Color(3718648),
       emissiveIntensity: 0.15
     });
     const evLed = new Mesh(new BoxGeometry(0.48, 0.14, 0.65), evLedMat);
-    evLed.position.set(-22.35, 3.85, 0.6);
+    evLed.position.set(-20.95, 3.85, 0.6);
     this._registerDevice(evBox, "binary_sensor.span_panel_drive_car_charger_charging", "SPAN Drive EV Charger", "binary_active", evLedMat, "ev_charger");
     g.add(pwBox, pwLed, evBox, evLed);
     this._addExteriorLightFixtures(g, porchX, porchZ, mainMinX, mainMaxX, mainMinZ, mainMaxZ, soffitY);
@@ -45222,9 +45203,9 @@ var HouseScene = class {
     const leftMats = [];
     addLightRun(
       [
-        [-22.65, 8.32, -10.8],
-        [-22.65, 8.32, 2.2],
-        [-14.4, 8.32, 2.2]
+        [-21.05, 8.42, -10.9],
+        [-21.05, 8.42, 2.2],
+        [-14.4, 8.42, 2.2]
       ],
       2.6,
       10084607,
@@ -45289,12 +45270,32 @@ var HouseScene = class {
     this.exteriorLights.push({ entity_id: "light.light_string_right_side", mats: rightMats });
     const dwBulb = mkBulb(mainMinX - 0.5, 8, mainMaxZ - 1.2, 0.24, 15660799);
     this.exteriorLights.push({ entity_id: "light.driveway_floodlight", mats: [dwBulb.mat] });
-    const deckBulb = mkBulb(14, 4.6, mainMinZ - 2, 0.24, 16768160);
-    this.exteriorLights.push({ entity_id: "light.back_deck_deck_lights", mats: [deckBulb.mat] });
+    const deckMats = [
+      mkBulb(4.5, 2.85, -17.45, 0.2, 16768160).mat,
+      mkBulb(9.3, 2.85, -17.45, 0.2, 16768160).mat,
+      mkBulb(12.7, 2.85, -17.45, 0.2, 16768160).mat,
+      mkBulb(22.6, 2.85, -17.45, 0.2, 16768160).mat
+    ];
+    this.exteriorLights.push({ entity_id: "light.back_deck_deck_lights", mats: deckMats });
     const strMats = [];
-    for (let i = 0; i < 6; i++) {
-      strMats.push(mkBulb(4.5 + i * 2.8, 7.6, mainMinZ - 6.8, 0.18, 16764807).mat);
-    }
+    addLightRun(
+      [
+        [4.5, 8.52, -13.1],
+        [14, 8.52, -13.1]
+      ],
+      2.4,
+      16764807,
+      strMats
+    );
+    addLightRun(
+      [
+        [14.5, 8.42, -1.75],
+        [22.5, 8.42, -1.75]
+      ],
+      2.6,
+      16764807,
+      strMats
+    );
     this.exteriorLights.push({ entity_id: "light.backyard_switch_string_lights", mats: strMats });
     const byBulb = mkBulb(22.7, 8, -3.5, 0.24, 15660799);
     this.exteriorLights.push({ entity_id: "light.backyard_floodlight", mats: [byBulb.mat] });
@@ -45871,7 +45872,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.1.0";
+var CARD_VERSION = "1.1.1";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );

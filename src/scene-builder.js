@@ -1646,29 +1646,24 @@ export class HouseScene {
     playCap.position.set(18.75, 9.07, 5.2);
     g.add(playRoof, playCap);
 
-    // 13. Mudroom & Downstairs Bath Cap Roofs + Mudroom White Steps + Tesla Powerwalls/EV Charger
-    const mudRoof = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.5, 7.6), this.mats.trim);
-    mudRoof.position.set(-18.4, 8.68, -1.45);
-    mudRoof.castShadow = true;
-    mudRoof.receiveShadow = true;
-
-    const bathRoof = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.5, 6.4), this.mats.trim);
-    bathRoof.position.set(-17.6, 8.68, -7.85);
-    bathRoof.castShadow = true;
-    bathRoof.receiveShadow = true;
-    g.add(mudRoof, bathRoof);
+    // 13. Unified flush Mudroom & Downstairs Bath Cap Roof + Mudroom White Steps + Tesla Powerwall/EV Charger
+    const leftWingRoof = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.5, 13.4), this.mats.trim);
+    leftWingRoof.position.set(-17.7, 8.68, -4.4);
+    leftWingRoof.castShadow = true;
+    leftWingRoof.receiveShadow = true;
+    g.add(leftWingRoof);
 
     // White steps outside Mudroom entry door
     for (let s = 0; s < 2; s++) {
       const mStep = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.5, 1.0), this.mats.trim);
-      mStep.position.set(-18.3, -0.3 - s * 0.45, 2.4 + s * 0.9);
+      mStep.position.set(-18.0, -0.3 - s * 0.45, 2.4 + s * 0.9);
       mStep.receiveShadow = true;
       g.add(mStep);
     }
 
-    // Concrete foundation plinth under left Mudroom & Downstairs Bath wing (zero floating gap!)
-    const mudFoundation = makeTiledBox(7.9, 3.6, 12.6, this.mats.concrete, 4.0, false);
-    mudFoundation.position.set(-18.3, -1.75, -4.5);
+    // Concrete foundation plinth flush under left Mudroom & Downstairs Bath wing (zero protruding ledge!)
+    const mudFoundation = makeTiledBox(6.5, 3.6, 12.6, this.mats.concrete, 4.0, false);
+    mudFoundation.position.set(-17.55, -1.75, -4.4);
     g.add(mudFoundation);
 
     // Fix 4: Solid concrete crawlspace foundation filling the front-right Living Room setback (x: 1.75..14.15, z: 6.0..12.16)
@@ -1676,27 +1671,27 @@ export class HouseScene {
     frontCrawlFoundation.position.set(7.95, -4.09, 9.08);
     g.add(frontCrawlFoundation);
 
-    // Exterior Tesla Powerwall & SPAN Drive EV Charger on left side of Mudroom (front_left2.jpg!)
+    // Exterior Tesla Powerwall & SPAN Drive EV Charger flush against left Mudroom wall (x = -20.66!)
     const pwBox = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.6, 2.2), this.mats.powerwall);
-    pwBox.position.set(-22.4, 2.2, -1.4);
+    pwBox.position.set(-21.0, 2.2, -1.4);
     const pwLedMat = new THREE.MeshStandardMaterial({
       color: 0x22c55e,
       emissive: new THREE.Color(0x22c55e),
       emissiveIntensity: 0.85,
     });
     const pwLed = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.16, 1.5), pwLedMat);
-    pwLed.position.set(-22.4, 3.4, -1.4);
+    pwLed.position.set(-21.0, 3.4, -1.4);
     this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall", "battery", pwLedMat, "powerwall");
 
     const evBox = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.4, 0.95), this.mats.darkMetal);
-    evBox.position.set(-22.35, 3.4, 0.6);
+    evBox.position.set(-20.95, 3.4, 0.6);
     const evLedMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       emissive: new THREE.Color(0x38bdf8),
       emissiveIntensity: 0.15,
     });
     const evLed = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.14, 0.65), evLedMat);
-    evLed.position.set(-22.35, 3.85, 0.6);
+    evLed.position.set(-20.95, 3.85, 0.6);
     this._registerDevice(evBox, "binary_sensor.span_panel_drive_car_charger_charging", "SPAN Drive EV Charger", "binary_active", evLedMat, "ev_charger");
     g.add(pwBox, pwLed, evBox, evLed);
 
@@ -1739,13 +1734,13 @@ export class HouseScene {
       outMats.push(mkBulb(last[0], last[1], last[2], 0.16, colorHex).mat);
     };
 
-    // Exact permanent outdoor light run — LEFT side (matches user's red line photo!)
+    // Exact permanent outdoor light run — LEFT side (aligned flush to unified roof fascia at x = -21.05!)
     const leftMats = [];
     addLightRun(
       [
-        [-22.65, 8.32, -10.8],
-        [-22.65, 8.32, 2.2],
-        [-14.4, 8.32, 2.2],
+        [-21.05, 8.42, -10.9],
+        [-21.05, 8.42, 2.2],
+        [-14.4, 8.42, 2.2],
       ],
       2.6,
       0x99e0ff,
@@ -1814,13 +1809,35 @@ export class HouseScene {
     const dwBulb = mkBulb(mainMinX - 0.5, 8.0, mainMaxZ - 1.2, 0.24, 0xeef6ff);
     this.exteriorLights.push({ entity_id: "light.driveway_floodlight", mats: [dwBulb.mat] });
 
-    const deckBulb = mkBulb(14.0, 4.6, mainMinZ - 2.0, 0.24, 0xffdca0);
-    this.exteriorLights.push({ entity_id: "light.back_deck_deck_lights", mats: [deckBulb.mat] });
+    // 4 post-cap globe lights mounted directly on top of the white deck railing corners
+    const deckMats = [
+      mkBulb(4.5, 2.85, -17.45, 0.2, 0xffdca0).mat,
+      mkBulb(9.3, 2.85, -17.45, 0.2, 0xffdca0).mat,
+      mkBulb(12.7, 2.85, -17.45, 0.2, 0xffdca0).mat,
+      mkBulb(22.6, 2.85, -17.45, 0.2, 0xffdca0).mat,
+    ];
+    this.exteriorLights.push({ entity_id: "light.back_deck_deck_lights", mats: deckMats });
 
+    // Backyard string lights anchored cleanly under back 1st-floor soffit & Playroom back cornice (zero floating!)
     const strMats = [];
-    for (let i = 0; i < 6; i++) {
-      strMats.push(mkBulb(4.5 + i * 2.8, 7.6, mainMinZ - 6.8, 0.18, 0xffcf87).mat);
-    }
+    addLightRun(
+      [
+        [4.5, 8.52, -13.1],
+        [14.0, 8.52, -13.1],
+      ],
+      2.4,
+      0xffcf87,
+      strMats
+    );
+    addLightRun(
+      [
+        [14.5, 8.42, -1.75],
+        [22.5, 8.42, -1.75],
+      ],
+      2.6,
+      0xffcf87,
+      strMats
+    );
     this.exteriorLights.push({ entity_id: "light.backyard_switch_string_lights", mats: strMats });
 
     const byBulb = mkBulb(22.7, 8.0, -3.5, 0.24, 0xeef6ff);

@@ -233,9 +233,9 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null)
   }
 
   if (floor.index === 1 && id === "mudroom") {
-    // Dark wood coat rack & shoe bench against left/back wall
-    addBox(g, 1.4, 1.6, 4.2, -21.0, 0.82, -2.5, palette.darkWood);
-    addBox(g, 0.3, 2.2, 4.2, -21.55, 4.1, -2.5, palette.darkWood);
+    // Dark wood coat rack & shoe bench against left/back wall (flush at x = -20.41)
+    addBox(g, 1.4, 1.6, 4.2, -19.65, 0.82, -2.5, palette.darkWood);
+    addBox(g, 0.3, 2.2, 4.2, -20.2, 4.1, -2.5, palette.darkWood);
     return g;
   }
 
