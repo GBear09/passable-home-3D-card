@@ -44019,7 +44019,8 @@ function addBed(parent, opts) {
     slatted = false,
     tufted = false,
     trundleMat = null,
-    loftCubbies = false
+    loftCubbies = false,
+    loftCubbiesSide = 1
   } = opts;
   const g = new Group();
   g.position.set(x, 0, z);
@@ -44053,13 +44054,14 @@ function addBed(parent, opts) {
     }
   }
   if (loftCubbies) {
+    const cs = loftCubbiesSide >= 0 ? 1 : -1;
     addRoundedBox(g, w, bedH * 0.72, l, 0, bedH * 0.36, 0, frameMat, 0.05, 0, 1);
-    addBox(g, 0.16, bedH * 0.68, l - 0.3, w / 2 - 0.05, bedH * 0.36, 0, headboardMat);
+    addBox(g, 0.16, bedH * 0.68, l - 0.3, cs * (w / 2 - 0.05), bedH * 0.36, 0, headboardMat);
     for (const sz of [-l * 0.22, l * 0.15]) {
-      addBox(g, 0.22, bedH * 0.68, 0.12, w / 2 - 0.06, bedH * 0.36, sz, headboardMat);
+      addBox(g, 0.22, bedH * 0.68, 0.12, cs * (w / 2 - 0.06), bedH * 0.36, sz, headboardMat);
     }
-    addRoundedBox(g, 0.16, 0.9, l * 0.72, w / 2 - 0.08, bedH + 0.55, -l * 0.12, headboardMat, 0.05, 0, 1);
-    addRoundedBox(g, 0.16, 0.9, l, -w / 2 + 0.08, bedH + 0.55, 0, headboardMat, 0.05, 0, 1);
+    addRoundedBox(g, 0.16, 0.9, l * 0.72, cs * (w / 2 - 0.08), bedH + 0.55, -l * 0.12, headboardMat, 0.05, 0, 1);
+    addRoundedBox(g, 0.16, 0.9, l, -cs * (w / 2 - 0.08), bedH + 0.55, 0, headboardMat, 0.05, 0, 1);
   } else {
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
@@ -44440,13 +44442,6 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
     addDrawerUnit(g, 1.5, 1.85, 1.45, 11.6, 0.94, 2.5, palette.greyDresser, palette.greyDresser, palette.chrome, 2, 0, true);
     addTableLamp(g, 11.6, 1.88, 2.5, palette.chrome, palette.chrome, 0.28, 0.4, 0.72, "light.lamp", registerLamp, palette);
     addDrawerUnit(g, 2.45, 3.65, 1.68, 1.45, 1.84, 10.6, palette.greyDresser, palette.greyDresser, palette.darkSteel, 5, Math.PI, true);
-    const mirrorGroup = new Group();
-    mirrorGroup.position.set(10.3, 0, 10.6);
-    mirrorGroup.rotation.y = -Math.PI * 0.75;
-    mirrorGroup.rotation.x = -0.14;
-    addRoundedBox(mirrorGroup, 1.45, 4.4, 0.14, 0, 2.18, 0, palette.walnut, 0.04, 0, 1);
-    addBox(mirrorGroup, 1.22, 4.12, 0.06, 0, 2.18, 0.06, palette.mirrorGlass);
-    g.add(mirrorGroup);
     addTV(
       g,
       2.8,
@@ -44475,8 +44470,8 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
   if (floor.index === 2 && id === "maggie_s_room") {
     addRug(g, 7.2, 7.2, 8.2, -5.8, 12632772);
     addBed(g, {
-      x: 4.4,
-      z: -7.8,
+      x: 5.8,
+      z: -10.04,
       w: 3.4,
       l: 6.4,
       bedH: 2.75,
@@ -44486,8 +44481,10 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
       sheetMat: palette.pillowTeal,
       headboardH: 3.7,
       footboardH: 3.4,
+      rotY: Math.PI / 2,
       slatted: true,
-      loftCubbies: true
+      loftCubbies: true,
+      loftCubbiesSide: -1
     });
     addLeggedTable(g, 2.8, 2, 1.65, 0.14, 11.7, -10.5, palette.pinkTable, palette.pinkTable, 0, 0.16, false);
     addBox(g, 2.8, 0.16, 0.1, 11.7, 1.72, -9.55, palette.pinkTable);
@@ -44495,7 +44492,7 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
     addBox(g, 0.1, 0.16, 2, 10.35, 1.72, -10.5, palette.pinkTable);
     addBox(g, 0.1, 0.16, 2, 13.05, 1.72, -10.5, palette.pinkTable);
     const shelf = new Group();
-    shelf.position.set(12.9, 0, -5.6);
+    shelf.position.set(13.06, 0, -3.09);
     addRoundedBox(shelf, 1.32, 0.12, 4.6, 0, 2.48, 0, palette.whiteWood, 0.04, 0, 1);
     addRoundedBox(shelf, 1.32, 0.12, 4.6, 0, 1.28, 0, palette.whiteWood, 0.04, 0, 1);
     addRoundedBox(shelf, 1.32, 0.12, 4.6, 0, 0.14, 0, palette.whiteWood, 0.04, 0, 1);
@@ -44507,9 +44504,9 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
       addBox(shelf, 0.72, 0.58, 0.3, -0.1, 0.48, -1.6 + i * 0.62, palette.bookColors[(i + 2) % palette.bookColors.length]);
     }
     g.add(shelf);
-    addTableLamp(g, 12.9, 2.54, -6.9, palette.pillowTeal, palette.chrome, 0.28, 0.38, 0.72, "light.bookshelf_lamp", registerLamp, palette);
-    addRoundedBox(g, 1.65, 0.72, 1.55, 10.6, 0.42, -5.1, palette.whiteWood, 0.16, -0.5, 2);
-    addRoundedBox(g, 1.65, 1.15, 0.42, 10.95, 1.02, -4.65, palette.whiteWood, 0.16, -0.5, 2);
+    addTableLamp(g, 13.06, 2.54, -4.6, palette.pillowTeal, palette.chrome, 0.28, 0.38, 0.72, "light.bookshelf_lamp", registerLamp, palette);
+    addRoundedBox(g, 1.65, 0.72, 1.55, 10.6, 0.42, -5.8, palette.whiteWood, 0.16, -0.5, 2);
+    addRoundedBox(g, 1.65, 1.15, 0.42, 10.95, 1.02, -5.35, palette.whiteWood, 0.16, -0.5, 2);
     return g;
   }
   if (floor.index === 2 && id === "max_s_room") {
@@ -44527,11 +44524,11 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
       footboardH: 2.35,
       slatted: true
     });
-    addDrawerUnit(g, 3.2, 3.05, 1.65, -11.8, 1.54, -10.5, palette.whiteWood, palette.whiteWood, palette.chrome, 4, 0, true);
-    addBox(g, 3.26, 0.18, 0.1, -11.8, 3.16, -11.28, palette.whiteWood);
+    addDrawerUnit(g, 3.2, 3.05, 1.65, -13.31, 1.54, -9.6, palette.whiteWood, palette.whiteWood, palette.chrome, 4, Math.PI / 2, true);
+    addBox(g, 0.1, 0.18, 3.26, -14.08, 3.16, -9.6, palette.whiteWood);
     const glider = new Group();
-    glider.position.set(-12.2, 0, -3.5);
-    glider.rotation.y = Math.PI * 0.48;
+    glider.position.set(-12.45, 0, -1.35);
+    glider.rotation.y = Math.atan2(-6.8 - -12.45, -8.5 - -1.35);
     addRoundedBox(glider, 2.35, 0.85, 2.3, 0, 0.55, 0, palette.graySofaDark, 0.14, 0, 1);
     addRoundedBox(glider, 1.78, 0.42, 1.85, 0, 1.08, 0.12, palette.graySofa, 0.16, 0, 2);
     addRoundedBox(glider, 2.25, 1.45, 0.55, 0, 1.68, -0.82, palette.graySofa, 0.18, 0, 2).rotation.x = -0.14;
@@ -44540,31 +44537,31 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
     addPillow(glider, 0.9, 0.72, 0.3, 0, 1.52, -0.35, palette.pillowCream, 0, -0.2);
     g.add(glider);
     const bShelf = new Group();
-    bShelf.position.set(-9.8, 0, -1.2);
+    bShelf.position.set(-9.1, 0, -0.18);
     addRoundedBox(bShelf, 2.8, 0.12, 1.08, 0, 2.48, 0, palette.whiteWood, 0.04, 0, 1);
     addRoundedBox(bShelf, 2.8, 0.12, 1.08, 0, 1.28, 0, palette.whiteWood, 0.04, 0, 1);
     addRoundedBox(bShelf, 2.8, 0.12, 1.08, 0, 0.14, 0, palette.whiteWood, 0.04, 0, 1);
     for (const sx of [-1.32, 0, 1.32]) addBox(bShelf, 0.1, 2.38, 1.02, sx, 1.3, 0, palette.whiteWood);
     for (let i = 0; i < 4; i++) addBox(bShelf, 0.28, 0.62, 0.7, -0.9 + i * 0.56, 1.65, 0, palette.bookColors[i]);
     g.add(bShelf);
-    addTableLamp(g, -9.1, 2.54, -1.2, palette.whiteWood, palette.chrome, 0.22, 0.32, 0.65, "light.bookshelf_lamp_2", registerLamp, palette);
+    addTableLamp(g, -8.4, 2.54, -0.18, palette.whiteWood, palette.chrome, 0.22, 0.32, 0.65, "light.bookshelf_lamp_2", registerLamp, palette);
     return g;
   }
   if (floor.index === 2 && id === "office") {
     addRug(g, 4.8, 5.2, -6.6, 7.6, 10194306);
-    addRoundedBox(g, 2.25, 0.16, 5.6, -4.1, 2.38, 7.8, palette.walnut, 0.06, 0, 2);
-    addDrawerUnit(g, 1.62, 2.28, 1.85, -4.1, 1.15, 5.95, palette.whiteWood, palette.whiteWood, palette.chrome, 3, -Math.PI / 2, false);
-    addBox(g, 0.12, 2.3, 0.12, -3.25, 1.15, 10.2, palette.darkSteel);
-    addBox(g, 0.12, 2.3, 0.12, -4.95, 1.15, 10.2, palette.darkSteel);
-    addBox(g, 1.75, 0.1, 0.1, -4.1, 0.25, 10.2, palette.darkSteel);
-    addRoundedBox(g, 0.52, 0.05, 1.25, -4.75, 2.49, 7.8, palette.darkSteel, 0.02, 0, 1);
+    addRoundedBox(g, 2.25, 0.16, 5.82, -4.01, 2.38, 7.09, palette.walnut, 0.06, 0, 2);
+    addDrawerUnit(g, 1.62, 2.28, 1.85, -4.01, 1.15, 5, palette.whiteWood, palette.whiteWood, palette.chrome, 3, -Math.PI / 2, false);
+    addBox(g, 0.12, 2.3, 0.12, -3.16, 1.15, 9.75, palette.darkSteel);
+    addBox(g, 0.12, 2.3, 0.12, -4.86, 1.15, 9.75, palette.darkSteel);
+    addBox(g, 1.75, 0.1, 0.1, -4.01, 0.25, 9.75, palette.darkSteel);
+    addRoundedBox(g, 0.52, 0.05, 1.25, -4.65, 2.49, 7.4, palette.darkSteel, 0.02, 0, 1);
     addTV(
       g,
       3.4,
       2,
-      -3.5,
+      -3.45,
       3.65,
-      7.8,
+      7.4,
       -Math.PI / 2,
       palette,
       registerDevice,
@@ -44573,7 +44570,7 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
       "tv_office"
     );
     const sw = new Group();
-    sw.position.set(-6.2, 0, 7.8);
+    sw.position.set(-6.15, 0, 7.4);
     sw.rotation.y = Math.PI / 2;
     addCyl(sw, 0.08, 0.08, 1.15, 0, 0.72, 0, palette.brass, 8);
     for (let i = 0; i < 5; i++) {
@@ -44605,8 +44602,10 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
   }
   if (floor.index === 3 && id === "madeleine_s_room") {
     addBox(g, 2.3, 5.1, 2, -1.3, 2.55, -1, palette.brick);
+    addRoundedBox(g, 1.68, 1.5, 13.65, 12.94, 0.75, 0.22, palette.whiteWood, 0.04, 0, 1);
+    addRoundedBox(g, 1.82, 0.16, 13.72, 12.86, 1.58, 0.22, palette.whiteWood, 0.04, 0, 1);
     addBed(g, {
-      x: 10.35,
+      x: 8.93,
       z: 1,
       w: 3.4,
       l: 6.2,
@@ -44620,8 +44619,10 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
       rotY: -Math.PI / 2,
       slatted: true
     });
-    addRoundedBox(g, 5.4, 0.85, 3, 10.35, 0.44, -2.1, palette.coralBed, 0.12, 0, 1);
-    addRoundedBox(g, 5.2, 0.3, 2.85, 10.35, 0.94, -2.1, palette.pillowCream, 0.12, 0, 1);
+    addRoundedBox(g, 5.4, 0.85, 3, 8.93, 0.44, -2.1, palette.coralBed, 0.12, 0, 1);
+    addRoundedBox(g, 5.2, 0.3, 2.85, 8.93, 0.94, -2.1, palette.pillowCream, 0.12, 0, 1);
+    addDrawerUnit(g, 2.2, 2.45, 1.55, 10.85, 1.24, 6.32, palette.whiteWood, palette.walnut, palette.darkSteel, 3, Math.PI, true);
+    addDrawerUnit(g, 2.4, 2.55, 1.55, -1.5, 1.29, 6.32, palette.whiteWood, palette.walnut, palette.darkSteel, 3, Math.PI, true);
     const van = new Group();
     van.position.set(3.1, 0, -1.32);
     van.rotation.y = Math.PI * 0.25;
@@ -44639,12 +44640,17 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
       addCyl(g, 0.055, 0.04, 1.22, 4.12 + Math.cos(ang) * 0.36, 0.61, -0.3 + Math.sin(ang) * 0.36, palette.whiteWood, 6);
     }
     addTableLamp(g, 3.1, 2.56, -1.32, palette.chrome, palette.chrome, 0.28, 0.42, 0.56, "light.hue_color_lamp_2", registerLamp, palette);
-    addDrawerUnit(g, 2.8, 2.85, 1.5, -10.2, 1.44, -1.8, palette.whiteWood, palette.walnut, palette.darkSteel, 3, 0, true);
+    addRoundedBox(g, 5.3, 0.12, 1.65, -11.45, 4.15, -4.05, palette.whiteWood, 0.03, 0, 1);
+    const closetRod = addCyl(g, 0.055, 0.055, 5.25, -11.45, 3.62, -3.85, palette.chrome, 8);
+    closetRod.rotation.z = Math.PI / 2;
+    for (const sy of [1.05, 2.1, 3.15, 4.2]) {
+      addRoundedBox(g, 2.28, 0.1, 1.85, -7.26, sy, -3.92, palette.whiteWood, 0.03, 0, 1);
+    }
     return g;
   }
   if (floor.index === 0 && id === "basement_exercise_area") {
     const bs = new Group();
-    bs.position.set(5.4, 0, -4.4);
+    bs.position.set(3.47, 0, -3.8);
     addRoundedBox(bs, 2.8, 0.56, 6.4, 0, 0.48, 0, palette.blueSofa, 0.1, 0, 1);
     for (let i = -1; i <= 1; i++) {
       addRoundedBox(bs, 2.15, 0.46, 1.88, 0.22, 0.96, i * 1.94, palette.blueSofa, 0.16, 0, 2);
@@ -44672,7 +44678,8 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
       "tv_basement"
     );
     const bike = new Group();
-    bike.position.set(7.5, 0, -10.2);
+    bike.position.set(3.46, 0, -9.4);
+    bike.rotation.y = -Math.PI / 2;
     addRoundedBox(bike, 1.65, 0.12, 0.24, 0, 0.06, -1.3, palette.darkSteel, 0.04, 0, 1);
     addRoundedBox(bike, 1.65, 0.12, 0.24, 0, 0.06, 1.3, palette.darkSteel, 0.04, 0, 1);
     addBox(bike, 0.18, 0.14, 2.7, 0, 0.1, 0, palette.darkSteel);
@@ -44720,23 +44727,33 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
     return g;
   }
   if (floor.index === 0 && id === "basement_storage") {
-    const buildRack = (rx, rz, rw, rd, rotY = 0) => {
+    const buildRack = (rx, rz, rw, rd) => {
       const r = new Group();
       r.position.set(rx, 0, rz);
-      if (rotY) r.rotation.y = rotY;
-      const rh = 5.4;
-      for (const sx of [-1, 1]) {
-        for (const sz of [-1, 1]) {
-          addBox(r, 0.12, rh, 0.12, sx * (rw / 2 - 0.08), rh / 2, sz * (rd / 2 - 0.08), palette.walnut);
+      const rh = 5;
+      const sxOff = rw / 2 - 0.08;
+      const szOff = rd / 2 - 0.08;
+      const span = Math.max(rw, rd);
+      const nPosts = Math.max(2, Math.round(span / 3.8) + 1);
+      for (let i = 0; i < nPosts; i++) {
+        const t = nPosts === 1 ? 0 : i / (nPosts - 1) - 0.5;
+        if (rd >= rw) {
+          addBox(r, 0.12, rh, 0.12, -sxOff, rh / 2, t * (rd - 0.16), palette.walnut);
+          addBox(r, 0.12, rh, 0.12, sxOff, rh / 2, t * (rd - 0.16), palette.walnut);
+        } else {
+          addBox(r, 0.12, rh, 0.12, t * (rw - 0.16), rh / 2, -szOff, palette.walnut);
+          addBox(r, 0.12, rh, 0.12, t * (rw - 0.16), rh / 2, szOff, palette.walnut);
         }
       }
-      for (const sy of [0.35, 1.95, 3.55, 5.15]) {
+      for (const sy of [1.2, 2.8, 4.4]) {
         addRoundedBox(r, rw, 0.1, rd, 0, sy, 0, palette.warmWood, 0.03, 0, 1);
       }
       g.add(r);
     };
-    buildRack(21.4, 4.4, 1.6, 7.6);
-    buildRack(17.6, 8.2, 1.6, 3.6);
+    buildRack(21.86, 4.57, 1.5, 11.9);
+    buildRack(17.7, -0.68, 6.75, 1.5);
+    buildRack(18.46, 9.82, 5.3, 1.5);
+    buildRack(15.05, 7, 1.5, 7.05);
     return g;
   }
   void b;
@@ -45444,6 +45461,17 @@ var HouseScene = class {
       this.deviceIndicators.push({ entity_id: entityId, kind, mat: statusMat });
     }
   }
+  _registerLightTarget(mesh, entityId, label, popupKey = null, embedEntities = null) {
+    if (!mesh || !entityId) return;
+    mesh.userData = {
+      type: "light",
+      entity_id: entityId,
+      label: label || entityId,
+      popupKey: popupKey || entityId,
+      embedEntities: Array.isArray(embedEntities) && embedEntities.length ? embedEntities : [entityId]
+    };
+    this.interactiveMeshes.push(mesh);
+  }
   _buildFloors() {
     for (const floor of this.houseData.floors) {
       const group = new Group();
@@ -45676,10 +45704,10 @@ var HouseScene = class {
       { entity_id: "light.master_bedroom_main_lights", floorIndex: 2, pos: [7.4, 7.2, 6.2], radius: 20, scale: 0.95, kind: "ceiling", area_id: "master_bedroom" },
       { entity_id: "light.lamp", floorIndex: 2, pos: [11.6, 2.35, 2.5], radius: 10, scale: 0.62, kind: "lamp", area_id: "master_bedroom" },
       { entity_id: "light.bedroom_1_main_lights", floorIndex: 2, pos: [8.4, 7.2, -6.2], radius: 17, scale: 0.9, kind: "ceiling", area_id: "maggie_s_room" },
-      { entity_id: "light.bookshelf_lamp", floorIndex: 2, pos: [12.9, 3.05, -6.9], radius: 10, scale: 0.58, kind: "lamp", area_id: "maggie_s_room" },
+      { entity_id: "light.bookshelf_lamp", floorIndex: 2, pos: [13.06, 3.05, -4.6], radius: 10, scale: 0.58, kind: "lamp", area_id: "maggie_s_room" },
       { entity_id: "light.maggie_s_closet_lights", floorIndex: 2, pos: [3.2, 6.8, -1.8], radius: 8, scale: 0.45, kind: "ceiling", area_id: "maggie_s_room" },
       { entity_id: "light.bedroom_2_main_lights", floorIndex: 2, pos: [-9, 7.2, -6.2], radius: 17, scale: 0.9, kind: "ceiling", area_id: "max_s_room" },
-      { entity_id: "light.bookshelf_lamp_2", floorIndex: 2, pos: [-9.1, 2.95, -1.2], radius: 10, scale: 0.58, kind: "lamp", area_id: "max_s_room" },
+      { entity_id: "light.bookshelf_lamp_2", floorIndex: 2, pos: [-8.4, 2.95, -0.18], radius: 10, scale: 0.58, kind: "lamp", area_id: "max_s_room" },
       { entity_id: "light.office_main_lights", floorIndex: 2, pos: [-6.8, 7.2, 7.8], radius: 16, scale: 0.9, kind: "ceiling", area_id: "office" },
       { entity_id: "light.upstairs_hallway_main_lights", floorIndex: 2, pos: [-2.5, 7.2, 2.5], radius: 14, scale: 0.72, kind: "ceiling", area_id: "upstairs_hallway" },
       // Attic (Floor 3)
@@ -45741,7 +45769,7 @@ var HouseScene = class {
       { entity_id: "light.front_porch", pos: [-7.8, 6.2, 16.2], radius: 14, scale: 0.75 },
       { entity_id: "light.driveway_floodlight", pos: [-15.2, 8, 11.2], radius: 22, scale: 0.9 },
       { entity_id: "light.back_deck_deck_lights", pos: [13.5, 3.2, -16.8], radius: 16, scale: 0.65 },
-      { entity_id: "light.backyard_switch_string_lights", pos: [12, 7.6, -13], radius: 18, scale: 0.68 },
+      { entity_id: "light.backyard_switch_string_lights", pos: [32, -3.5, -26.5], radius: 32, scale: 0.85 },
       { entity_id: "light.backyard_floodlight", pos: [22.8, 8, -3.5], radius: 22, scale: 0.9 },
       { entity_id: "light.outdoor_shower_string_lights", pos: [-1.3, 0.2, -15.3], radius: 12, scale: 0.6 }
     ];
@@ -47031,7 +47059,12 @@ var HouseScene = class {
     const washGeo = new PlaneGeometry(1, 1);
     const WASH_W = 3.9;
     const WASH_H = 4.8;
-    const addInstancedLightRun = (runs, r, colorHex, entityId) => {
+    const hitMat = new MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
+    });
+    const addInstancedLightRun = (runs, r, colorHex, entityId, meta = null) => {
       const positions = [];
       for (const { pts, spacing } of runs) {
         const normalFor = (a, b) => {
@@ -47057,6 +47090,20 @@ var HouseScene = class {
               ],
               n: lastN
             });
+          }
+          if (meta && dist > 0.2) {
+            const va = new Vector3(a[0], a[1], a[2]);
+            const vb = new Vector3(b[0], b[1], b[2]);
+            const mid = new Vector3().addVectors(va, vb).multiplyScalar(0.5);
+            const dir = new Vector3().subVectors(vb, va).normalize();
+            const hitCyl = new Mesh(
+              new CylinderGeometry(0.85, 0.85, dist, 6),
+              hitMat
+            );
+            hitCyl.position.copy(mid);
+            hitCyl.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), dir);
+            g.add(hitCyl);
+            this._registerLightTarget(hitCyl, entityId, meta.label, meta.popupKey, meta.embedEntities);
           }
         }
         const last = pts[pts.length - 1];
@@ -47095,6 +47142,9 @@ var HouseScene = class {
       washInst.visible = false;
       washInst.renderOrder = 2;
       g.add(bulbInst, washInst);
+      if (meta) {
+        this._registerLightTarget(bulbInst, entityId, meta.label, meta.popupKey, meta.embedEntities);
+      }
       this.wledRuns.push({
         entity_id: entityId,
         count,
@@ -47104,6 +47154,15 @@ var HouseScene = class {
         on: false,
         dark
       });
+    };
+    const permLightMeta = {
+      label: "Permanent Outdoor Lights",
+      popupKey: "permanent_outdoor_lights",
+      embedEntities: [
+        "light.permanent_outdoor_lights",
+        "light.light_string_left_side",
+        "light.light_string_right_side"
+      ]
     };
     addInstancedLightRun(
       [
@@ -47137,7 +47196,8 @@ var HouseScene = class {
       ],
       0.16,
       10084607,
-      "light.light_string_left_side"
+      "light.light_string_left_side",
+      permLightMeta
     );
     addInstancedLightRun(
       [
@@ -47169,7 +47229,8 @@ var HouseScene = class {
       ],
       0.16,
       16762496,
-      "light.light_string_right_side"
+      "light.light_string_right_side",
+      permLightMeta
     );
     const dwBulb = mkBulb(mainMinX - 0.5, 8, mainMaxZ - 1.2, 0.24, 15660799, 5.5);
     this.exteriorLights.push({ entity_id: "light.driveway_floodlight", mats: [dwBulb.mat], glows: [dwBulb.glowMat] });
@@ -47184,27 +47245,96 @@ var HouseScene = class {
       mats: deckBulbs.map((b) => b.mat),
       glows: deckBulbs.map((b) => b.glowMat)
     });
-    addInstancedLightRun(
-      [
-        {
-          pts: [
-            [4.5, 8.52, -13.1],
-            [14, 8.52, -13.1]
-          ],
-          spacing: 2.4
-        },
-        {
-          pts: [
-            [14.5, 8.42, -1.75],
-            [22.5, 8.42, -1.75]
-          ],
-          spacing: 2.6
-        }
-      ],
-      0.16,
-      16764807,
-      "light.backyard_switch_string_lights"
+    const bySpans = [
+      { a: [22.7, 5.2, -1.6], b: [22.6, 3.35, -17.45], sag: 0.45 },
+      { a: [22.6, 3.35, -17.45], b: [50.2, -1, -26.5], sag: 1.8 },
+      { a: [50.2, -1, -26.5], b: [12.8, -1.8, -45.5], sag: 2.4 }
+    ];
+    const byBulbPts = [];
+    const byMeta = {
+      label: "Backyard String Lights",
+      popupKey: "backyard_string_lights",
+      embedEntities: ["light.backyard_switch_string_lights"]
+    };
+    for (const span of bySpans) {
+      const va = new Vector3(...span.a);
+      const vb = new Vector3(...span.b);
+      const mid = new Vector3().addVectors(va, vb).multiplyScalar(0.5);
+      mid.y -= span.sag;
+      const curve = new CatmullRomCurve3([va, mid, vb]);
+      const wire = new Mesh(
+        new TubeGeometry(curve, 20, 0.055, 6, false),
+        this.mats.darkMetal
+      );
+      g.add(wire);
+      const hitTube = new Mesh(
+        new TubeGeometry(curve, 16, 0.95, 6, false),
+        hitMat
+      );
+      g.add(hitTube);
+      this._registerLightTarget(
+        hitTube,
+        "light.backyard_switch_string_lights",
+        byMeta.label,
+        byMeta.popupKey,
+        byMeta.embedEntities
+      );
+      const len = curve.getLength();
+      const nBulbs = Math.max(3, Math.floor(len / 2.4));
+      for (let i = 1; i < nBulbs; i++) {
+        const pt = curve.getPoint(i / nBulbs);
+        pt.y -= 0.25;
+        byBulbPts.push(pt);
+      }
+    }
+    const byStrMat = new MeshStandardMaterial({
+      color: 16777215,
+      emissive: new Color(16764807),
+      emissiveIntensity: 0,
+      roughness: 0.25
+    });
+    const byStrInst = new InstancedMesh(
+      new SphereGeometry(0.18, 8, 8),
+      byStrMat,
+      byBulbPts.length
     );
+    const byDummy = new Object3D();
+    const byGlows = [];
+    byBulbPts.forEach((pt, idx) => {
+      byDummy.position.copy(pt);
+      byDummy.updateMatrix();
+      byStrInst.setMatrixAt(idx, byDummy.matrix);
+      if (this.options.quality !== "low" && idx % 2 === 0 && glowTex) {
+        const gm = new SpriteMaterial({
+          map: glowTex,
+          color: 16764807,
+          transparent: true,
+          opacity: 0,
+          blending: AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false
+        });
+        const sp = new Sprite(gm);
+        sp.scale.set(2.8, 2.8, 1);
+        sp.position.copy(pt);
+        g.add(sp);
+        byGlows.push(gm);
+      }
+    });
+    byStrInst.instanceMatrix.needsUpdate = true;
+    g.add(byStrInst);
+    this._registerLightTarget(
+      byStrInst,
+      "light.backyard_switch_string_lights",
+      byMeta.label,
+      byMeta.popupKey,
+      byMeta.embedEntities
+    );
+    this.exteriorLights.push({
+      entity_id: "light.backyard_switch_string_lights",
+      mats: [byStrMat],
+      glows: byGlows
+    });
     const byBulb = mkBulb(22.7, 8, -3.5, 0.24, 15660799, 5.5);
     this.exteriorLights.push({ entity_id: "light.backyard_floodlight", mats: [byBulb.mat], glows: [byBulb.glowMat] });
     const shMat = new MeshStandardMaterial({
@@ -47221,6 +47351,23 @@ var HouseScene = class {
     }
     shInst.instanceMatrix.needsUpdate = true;
     g.add(shInst);
+    const shHitBox = new Mesh(new BoxGeometry(5.6, 2.6, 4.7), hitMat);
+    shHitBox.position.set(-1.3, -1.2, -15.3);
+    g.add(shHitBox);
+    this._registerLightTarget(
+      shInst,
+      "light.outdoor_shower_string_lights",
+      "Outdoor Shower Lights",
+      "outdoor_shower_lights",
+      ["light.outdoor_shower_string_lights"]
+    );
+    this._registerLightTarget(
+      shHitBox,
+      "light.outdoor_shower_string_lights",
+      "Outdoor Shower Lights",
+      "outdoor_shower_lights",
+      ["light.outdoor_shower_string_lights"]
+    );
     this.exteriorLights.push({ entity_id: "light.outdoor_shower_string_lights", mats: [shMat] });
   }
   _buildSiteAndBackyard() {
@@ -47939,7 +48086,7 @@ var HouseScene = class {
   }
   /** Entity IDs (lights + WLED helper entities + Roborock) whose changes should trigger a repaint. */
   getExtraTrackedEntityIds() {
-    const ids = [...ROBOROCK_TRACKED_ENTITIES];
+    const ids = [...ROBOROCK_TRACKED_ENTITIES, "light.permanent_outdoor_lights"];
     for (const run of this.wledRuns) {
       const base = run.entity_id.replace(/^light\./, "");
       ids.push(run.entity_id, `select.${base}_color_palette`, `number.${base}_speed`, `number.${base}_intensity`);
@@ -48298,7 +48445,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.6.0";
+var CARD_VERSION = "1.7.0";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -48368,6 +48515,8 @@ var PassableHome3DCard = class extends LitElement {
     this._selectedRoom = null;
     this._customPopup = null;
     this._popupCardEl = null;
+    this._sheetTouch = null;
+    this._sheetCloseTimer = null;
     this._isMobile = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(max-width: 768px)").matches : false;
     this._mobileMq = null;
     this._onMobileMqChange = (e) => {
@@ -48479,6 +48628,10 @@ var PassableHome3DCard = class extends LitElement {
       this._mobileMq = null;
     }
     this._closeMobileDialog();
+    if (this._sheetCloseTimer) {
+      clearTimeout(this._sheetCloseTimer);
+      this._sheetCloseTimer = null;
+    }
     this._stopLoop();
     this._destroyPopupCard();
     this._selectedRoom = null;
@@ -48900,6 +49053,25 @@ var PassableHome3DCard = class extends LitElement {
       (h) => h.object.userData?.type && h.object.userData.type !== "room"
     );
     const data = (priorityHit || visibleHits[0]).object.userData;
+    if (data.type === "light") {
+      const customCfg = this._resolveCardPopup("device", data.entity_id, data.popupKey);
+      if (customCfg) {
+        this._openCustomPopup(data.label || data.entity_id, customCfg);
+        return;
+      }
+      const embedEntities = Array.isArray(data.embedEntities) && data.embedEntities.length ? data.embedEntities : [data.entity_id];
+      if (typeof customElements !== "undefined" && customElements.get("passable-lighting-card") || typeof window !== "undefined" && window.loadCardHelpers) {
+        this._openCustomPopup(data.label || "Outdoor Lights", {
+          type: "custom:passable-lighting-card",
+          display_mode: "room_embed",
+          room_name: data.label || "Outdoor Lights",
+          embed_entities: embedEntities
+        });
+        return;
+      }
+      _fireMoreInfo(this, data.entity_id);
+      return;
+    }
     if (data.type === "device" || data.type === "camera") {
       const customCfg = this._resolveCardPopup(data.type, data.entity_id, data.popupKey);
       if (customCfg) {
@@ -49016,7 +49188,105 @@ var PassableHome3DCard = class extends LitElement {
       }
     }
   }
+  _onSheetTouchStart(e) {
+    if (!e.touches || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const target = e.target;
+    if (target?.closest?.('input[type="range"], .dimmer-range, .slider-track')) {
+      return;
+    }
+    const sheet = e.currentTarget;
+    const fromHeader = Boolean(target?.closest?.(".sheet-drag-handle, .popup-header"));
+    const scrollArea = sheet.querySelector(".popup-card-host") || sheet.querySelector(".popup-body");
+    if (!fromHeader && scrollArea && scrollArea.scrollTop > 1) return;
+    this._sheetTouch = {
+      sheet,
+      scrollArea,
+      startX: t.clientX,
+      startY: t.clientY,
+      curY: t.clientY,
+      startTime: performance.now(),
+      dragging: false,
+      lockedAxis: null,
+      fromHeader
+    };
+  }
+  _onSheetTouchMove(e) {
+    const st = this._sheetTouch;
+    if (!st || !e.touches || e.touches.length !== 1) return;
+    if (st.lockedAxis === "x" || st.lockedAxis === "scroll") return;
+    const t = e.touches[0];
+    const dx = t.clientX - st.startX;
+    const dy = t.clientY - st.startY;
+    st.curY = t.clientY;
+    if (!st.dragging) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+        st.lockedAxis = "x";
+        return;
+      }
+      if (dy < 0) {
+        if (!st.fromHeader) {
+          st.lockedAxis = "scroll";
+          return;
+        }
+        return;
+      }
+      if (dy > 8 && Math.abs(dy) > Math.abs(dx)) {
+        if (!st.fromHeader && st.scrollArea && st.scrollArea.scrollTop > 1) {
+          st.lockedAxis = "scroll";
+          return;
+        }
+        st.dragging = true;
+        st.sheet.style.animation = "none";
+        st.sheet.style.transition = "none";
+      } else {
+        return;
+      }
+    }
+    if (e.cancelable) e.preventDefault();
+    const offset = Math.max(0, dy);
+    st.sheet.style.transform = `translateY(${offset}px)`;
+    st.sheet.style.opacity = String(Math.max(0.45, 1 - offset / 520));
+  }
+  _onSheetTouchEnd() {
+    const st = this._sheetTouch;
+    this._sheetTouch = null;
+    if (!st || !st.dragging) return;
+    const dy = Math.max(0, st.curY - st.startY);
+    const elapsed = Math.max(1, performance.now() - st.startTime);
+    const vy = dy / elapsed;
+    const sheet = st.sheet;
+    if (dy > 90 || dy > 36 && vy > 0.45) {
+      sheet.style.transition = "transform 0.2s ease-out, opacity 0.18s ease-out";
+      sheet.style.transform = "translateY(100%)";
+      sheet.style.opacity = "0";
+      if (this._sheetCloseTimer) clearTimeout(this._sheetCloseTimer);
+      this._sheetCloseTimer = setTimeout(() => {
+        this._sheetCloseTimer = null;
+        sheet.style.transition = "";
+        sheet.style.transform = "";
+        sheet.style.opacity = "";
+        sheet.style.animation = "";
+        this._closePopup();
+      }, 190);
+    } else {
+      sheet.style.transition = "transform 0.24s var(--md-sys-motion-expressive-spatial, ease), opacity 0.2s ease";
+      sheet.style.transform = "";
+      sheet.style.opacity = "";
+      setTimeout(() => {
+        if (sheet) {
+          sheet.style.transition = "";
+          sheet.style.animation = "";
+        }
+      }, 250);
+    }
+  }
   _closePopup() {
+    if (this._sheetCloseTimer) {
+      clearTimeout(this._sheetCloseTimer);
+      this._sheetCloseTimer = null;
+    }
+    this._sheetTouch = null;
     this._closeMobileDialog();
     this._selectedRoom = null;
     this._customPopup = null;
@@ -49262,7 +49532,14 @@ var PassableHome3DCard = class extends LitElement {
         if (e.target === e.currentTarget) this._backdropClose();
       }}
         >
-          <div class="mobile-sheet" @click=${(e) => e.stopPropagation()}>
+          <div
+            class="mobile-sheet"
+            @click=${(e) => e.stopPropagation()}
+            @touchstart=${(e) => this._onSheetTouchStart(e)}
+            @touchmove=${(e) => this._onSheetTouchMove(e)}
+            @touchend=${() => this._onSheetTouchEnd()}
+            @touchcancel=${() => this._onSheetTouchEnd()}
+          >
             ${inner}
           </div>
         </dialog>
@@ -49438,7 +49715,14 @@ var PassableHome3DCard = class extends LitElement {
         if (e.target === e.currentTarget) this._backdropClose();
       }}
         >
-          <div class="mobile-sheet" @click=${(e) => e.stopPropagation()}>
+          <div
+            class="mobile-sheet"
+            @click=${(e) => e.stopPropagation()}
+            @touchstart=${(e) => this._onSheetTouchStart(e)}
+            @touchmove=${(e) => this._onSheetTouchMove(e)}
+            @touchend=${() => this._onSheetTouchEnd()}
+            @touchcancel=${() => this._onSheetTouchEnd()}
+          >
             ${inner}
           </div>
         </dialog>
@@ -49900,6 +50184,11 @@ var PassableHome3DCard = class extends LitElement {
         background: var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.42));
         margin: 10px auto 2px;
         flex-shrink: 0;
+        touch-action: none;
+      }
+
+      .mobile-sheet .popup-header {
+        touch-action: none;
       }
 
       .mobile-sheet .popup-card-host,

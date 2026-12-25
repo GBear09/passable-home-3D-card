@@ -607,6 +607,18 @@ export class HouseScene {
     }
   }
 
+  _registerLightTarget(mesh, entityId, label, popupKey = null, embedEntities = null) {
+    if (!mesh || !entityId) return;
+    mesh.userData = {
+      type: "light",
+      entity_id: entityId,
+      label: label || entityId,
+      popupKey: popupKey || entityId,
+      embedEntities: Array.isArray(embedEntities) && embedEntities.length ? embedEntities : [entityId],
+    };
+    this.interactiveMeshes.push(mesh);
+  }
+
   _buildFloors() {
     for (const floor of this.houseData.floors) {
       const group = new THREE.Group();
@@ -861,10 +873,10 @@ export class HouseScene {
       { entity_id: "light.master_bedroom_main_lights", floorIndex: 2, pos: [7.4, 7.2, 6.2], radius: 20, scale: 0.95, kind: "ceiling", area_id: "master_bedroom" },
       { entity_id: "light.lamp", floorIndex: 2, pos: [11.6, 2.35, 2.5], radius: 10, scale: 0.62, kind: "lamp", area_id: "master_bedroom" },
       { entity_id: "light.bedroom_1_main_lights", floorIndex: 2, pos: [8.4, 7.2, -6.2], radius: 17, scale: 0.9, kind: "ceiling", area_id: "maggie_s_room" },
-      { entity_id: "light.bookshelf_lamp", floorIndex: 2, pos: [12.9, 3.05, -6.9], radius: 10, scale: 0.58, kind: "lamp", area_id: "maggie_s_room" },
+      { entity_id: "light.bookshelf_lamp", floorIndex: 2, pos: [13.06, 3.05, -4.6], radius: 10, scale: 0.58, kind: "lamp", area_id: "maggie_s_room" },
       { entity_id: "light.maggie_s_closet_lights", floorIndex: 2, pos: [3.2, 6.8, -1.8], radius: 8, scale: 0.45, kind: "ceiling", area_id: "maggie_s_room" },
       { entity_id: "light.bedroom_2_main_lights", floorIndex: 2, pos: [-9.0, 7.2, -6.2], radius: 17, scale: 0.9, kind: "ceiling", area_id: "max_s_room" },
-      { entity_id: "light.bookshelf_lamp_2", floorIndex: 2, pos: [-9.1, 2.95, -1.2], radius: 10, scale: 0.58, kind: "lamp", area_id: "max_s_room" },
+      { entity_id: "light.bookshelf_lamp_2", floorIndex: 2, pos: [-8.4, 2.95, -0.18], radius: 10, scale: 0.58, kind: "lamp", area_id: "max_s_room" },
       { entity_id: "light.office_main_lights", floorIndex: 2, pos: [-6.8, 7.2, 7.8], radius: 16, scale: 0.9, kind: "ceiling", area_id: "office" },
       { entity_id: "light.upstairs_hallway_main_lights", floorIndex: 2, pos: [-2.5, 7.2, 2.5], radius: 14, scale: 0.72, kind: "ceiling", area_id: "upstairs_hallway" },
 
@@ -934,7 +946,7 @@ export class HouseScene {
       { entity_id: "light.front_porch", pos: [-7.8, 6.2, 16.2], radius: 14, scale: 0.75 },
       { entity_id: "light.driveway_floodlight", pos: [-15.2, 8.0, 11.2], radius: 22, scale: 0.9 },
       { entity_id: "light.back_deck_deck_lights", pos: [13.5, 3.2, -16.8], radius: 16, scale: 0.65 },
-      { entity_id: "light.backyard_switch_string_lights", pos: [12.0, 7.6, -13.0], radius: 18, scale: 0.68 },
+      { entity_id: "light.backyard_switch_string_lights", pos: [32.0, -3.5, -26.5], radius: 32, scale: 0.85 },
       { entity_id: "light.backyard_floodlight", pos: [22.8, 8.0, -3.5], radius: 22, scale: 0.9 },
       { entity_id: "light.outdoor_shower_string_lights", pos: [-1.3, 0.2, -15.3], radius: 12, scale: 0.6 },
     ];
@@ -2453,7 +2465,12 @@ export class HouseScene {
 
     // Distribute LED puck lights along 3D polyline runs. Each puck gets its own animated color (instanced)
     // plus an additive cone-shaped wall wash so the eave strings light the brick like real Lumary pucks.
-    const addInstancedLightRun = (runs, r, colorHex, entityId) => {
+    const hitMat = new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const addInstancedLightRun = (runs, r, colorHex, entityId, meta = null) => {
       const positions = [];
       for (const { pts, spacing } of runs) {
         const normalFor = (a, b) => {
@@ -2479,6 +2496,20 @@ export class HouseScene {
               ],
               n: lastN,
             });
+          }
+          if (meta && dist > 0.2) {
+            const va = new THREE.Vector3(a[0], a[1], a[2]);
+            const vb = new THREE.Vector3(b[0], b[1], b[2]);
+            const mid = new THREE.Vector3().addVectors(va, vb).multiplyScalar(0.5);
+            const dir = new THREE.Vector3().subVectors(vb, va).normalize();
+            const hitCyl = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.85, 0.85, dist, 6),
+              hitMat
+            );
+            hitCyl.position.copy(mid);
+            hitCyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+            g.add(hitCyl);
+            this._registerLightTarget(hitCyl, entityId, meta.label, meta.popupKey, meta.embedEntities);
           }
         }
         const last = pts[pts.length - 1];
@@ -2519,6 +2550,9 @@ export class HouseScene {
       washInst.visible = false;
       washInst.renderOrder = 2;
       g.add(bulbInst, washInst);
+      if (meta) {
+        this._registerLightTarget(bulbInst, entityId, meta.label, meta.popupKey, meta.embedEntities);
+      }
       this.wledRuns.push({
         entity_id: entityId,
         count,
@@ -2528,6 +2562,16 @@ export class HouseScene {
         on: false,
         dark,
       });
+    };
+
+    const permLightMeta = {
+      label: "Permanent Outdoor Lights",
+      popupKey: "permanent_outdoor_lights",
+      embedEntities: [
+        "light.permanent_outdoor_lights",
+        "light.light_string_left_side",
+        "light.light_string_right_side",
+      ],
     };
 
     // Exact permanent outdoor light run — LEFT side (aligned flush to unified roof fascia at x = -21.05!)
@@ -2563,7 +2607,8 @@ export class HouseScene {
       ],
       0.16,
       0x99e0ff,
-      "light.light_string_left_side"
+      "light.light_string_left_side",
+      permLightMeta
     );
 
     // Exact permanent outdoor light run — RIGHT side (matches user's green line photo!)
@@ -2597,7 +2642,8 @@ export class HouseScene {
       ],
       0.16,
       0xffc680,
-      "light.light_string_right_side"
+      "light.light_string_right_side",
+      permLightMeta
     );
 
     const dwBulb = mkBulb(mainMinX - 0.5, 8.0, mainMaxZ - 1.2, 0.24, 0xeef6ff, 5.5);
@@ -2616,28 +2662,100 @@ export class HouseScene {
       glows: deckBulbs.map((b) => b.glowMat),
     });
 
-    // Backyard string lights anchored cleanly under back 1st-floor soffit & Playroom back cornice (zero floating!)
-    addInstancedLightRun(
-      [
-        {
-          pts: [
-            [4.5, 8.52, -13.1],
-            [14.0, 8.52, -13.1],
-          ],
-          spacing: 2.4,
-        },
-        {
-          pts: [
-            [14.5, 8.42, -1.75],
-            [22.5, 8.42, -1.75],
-          ],
-          spacing: 2.6,
-        },
-      ],
-      0.16,
-      0xffcf87,
-      "light.backyard_switch_string_lights"
+    // Backyard catenary string lights: Playroom corner -> Deck corner -> Tree outside fence -> Tree inside black fence
+    const bySpans = [
+      { a: [22.7, 5.2, -1.6], b: [22.6, 3.35, -17.45], sag: 0.45 },
+      { a: [22.6, 3.35, -17.45], b: [50.2, -1.0, -26.5], sag: 1.8 },
+      { a: [50.2, -1.0, -26.5], b: [12.8, -1.8, -45.5], sag: 2.4 },
+    ];
+    const byBulbPts = [];
+    const byMeta = {
+      label: "Backyard String Lights",
+      popupKey: "backyard_string_lights",
+      embedEntities: ["light.backyard_switch_string_lights"],
+    };
+    for (const span of bySpans) {
+      const va = new THREE.Vector3(...span.a);
+      const vb = new THREE.Vector3(...span.b);
+      const mid = new THREE.Vector3().addVectors(va, vb).multiplyScalar(0.5);
+      mid.y -= span.sag;
+      const curve = new THREE.CatmullRomCurve3([va, mid, vb]);
+
+      const wire = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 20, 0.055, 6, false),
+        this.mats.darkMetal
+      );
+      g.add(wire);
+
+      const hitTube = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 16, 0.95, 6, false),
+        hitMat
+      );
+      g.add(hitTube);
+      this._registerLightTarget(
+        hitTube,
+        "light.backyard_switch_string_lights",
+        byMeta.label,
+        byMeta.popupKey,
+        byMeta.embedEntities
+      );
+
+      const len = curve.getLength();
+      const nBulbs = Math.max(3, Math.floor(len / 2.4));
+      for (let i = 1; i < nBulbs; i++) {
+        const pt = curve.getPoint(i / nBulbs);
+        pt.y -= 0.25;
+        byBulbPts.push(pt);
+      }
+    }
+    const byStrMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: new THREE.Color(0xffcf87),
+      emissiveIntensity: 0,
+      roughness: 0.25,
+    });
+    const byStrInst = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.18, 8, 8),
+      byStrMat,
+      byBulbPts.length
     );
+    const byDummy = new THREE.Object3D();
+    const byGlows = [];
+    byBulbPts.forEach((pt, idx) => {
+      byDummy.position.copy(pt);
+      byDummy.updateMatrix();
+      byStrInst.setMatrixAt(idx, byDummy.matrix);
+      if (this.options.quality !== "low" && idx % 2 === 0 && glowTex) {
+        const gm = new THREE.SpriteMaterial({
+          map: glowTex,
+          color: 0xffcf87,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        });
+        const sp = new THREE.Sprite(gm);
+        sp.scale.set(2.8, 2.8, 1);
+        sp.position.copy(pt);
+        g.add(sp);
+        byGlows.push(gm);
+      }
+    });
+    byStrInst.instanceMatrix.needsUpdate = true;
+    g.add(byStrInst);
+    this._registerLightTarget(
+      byStrInst,
+      "light.backyard_switch_string_lights",
+      byMeta.label,
+      byMeta.popupKey,
+      byMeta.embedEntities
+    );
+    this.exteriorLights.push({
+      entity_id: "light.backyard_switch_string_lights",
+      mats: [byStrMat],
+      glows: byGlows,
+    });
 
     const byBulb = mkBulb(22.7, 8.0, -3.5, 0.24, 0xeef6ff, 5.5);
     this.exteriorLights.push({ entity_id: "light.backyard_floodlight", mats: [byBulb.mat], glows: [byBulb.glowMat] });
@@ -2656,6 +2774,23 @@ export class HouseScene {
     }
     shInst.instanceMatrix.needsUpdate = true;
     g.add(shInst);
+    const shHitBox = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.6, 4.7), hitMat);
+    shHitBox.position.set(-1.3, -1.2, -15.3);
+    g.add(shHitBox);
+    this._registerLightTarget(
+      shInst,
+      "light.outdoor_shower_string_lights",
+      "Outdoor Shower Lights",
+      "outdoor_shower_lights",
+      ["light.outdoor_shower_string_lights"]
+    );
+    this._registerLightTarget(
+      shHitBox,
+      "light.outdoor_shower_string_lights",
+      "Outdoor Shower Lights",
+      "outdoor_shower_lights",
+      ["light.outdoor_shower_string_lights"]
+    );
     this.exteriorLights.push({ entity_id: "light.outdoor_shower_string_lights", mats: [shMat] });
   }
 
@@ -3470,7 +3605,7 @@ export class HouseScene {
 
   /** Entity IDs (lights + WLED helper entities + Roborock) whose changes should trigger a repaint. */
   getExtraTrackedEntityIds() {
-    const ids = [...ROBOROCK_TRACKED_ENTITIES];
+    const ids = [...ROBOROCK_TRACKED_ENTITIES, "light.permanent_outdoor_lights"];
     for (const run of this.wledRuns) {
       const base = run.entity_id.replace(/^light\./, "");
       ids.push(run.entity_id, `select.${base}_color_palette`, `number.${base}_speed`, `number.${base}_intensity`);

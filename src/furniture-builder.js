@@ -243,7 +243,7 @@ function addBed(parent, opts) {
     frameMat, headboardMat, beddingMat, sheetMat,
     headboardH = 3.5, footboardH = 0, rotY = 0,
     slatted = false, tufted = false, trundleMat = null,
-    loftCubbies = false,
+    loftCubbies = false, loftCubbiesSide = 1,
   } = opts;
   const g = new THREE.Group();
   g.position.set(x, 0, z);
@@ -286,15 +286,16 @@ function addBed(parent, opts) {
 
   // Bed frame base
   if (loftCubbies) {
+    const cs = loftCubbiesSide >= 0 ? 1 : -1;
     addRoundedBox(g, w, bedH * 0.72, l, 0, bedH * 0.36, 0, frameMat, 0.05, 0, 1);
-    // Open lower cubby divider bars on +X face
-    addBox(g, 0.16, bedH * 0.68, l - 0.3, w / 2 - 0.05, bedH * 0.36, 0, headboardMat);
+    // Open lower cubby divider bars on cs * X face
+    addBox(g, 0.16, bedH * 0.68, l - 0.3, cs * (w / 2 - 0.05), bedH * 0.36, 0, headboardMat);
     for (const sz of [-l * 0.22, l * 0.15]) {
-      addBox(g, 0.22, bedH * 0.68, 0.12, w / 2 - 0.06, bedH * 0.36, sz, headboardMat);
+      addBox(g, 0.22, bedH * 0.68, 0.12, cs * (w / 2 - 0.06), bedH * 0.36, sz, headboardMat);
     }
-    // Upper loft safety guardrails
-    addRoundedBox(g, 0.16, 0.9, l * 0.72, w / 2 - 0.08, bedH + 0.55, -l * 0.12, headboardMat, 0.05, 0, 1);
-    addRoundedBox(g, 0.16, 0.9, l, -w / 2 + 0.08, bedH + 0.55, 0, headboardMat, 0.05, 0, 1);
+    // Upper loft safety guardrails (partial on cubby side, full on wall side)
+    addRoundedBox(g, 0.16, 0.9, l * 0.72, cs * (w / 2 - 0.08), bedH + 0.55, -l * 0.12, headboardMat, 0.05, 0, 1);
+    addRoundedBox(g, 0.16, 0.9, l, -cs * (w / 2 - 0.08), bedH + 0.55, 0, headboardMat, 0.05, 0, 1);
   } else {
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
@@ -771,14 +772,6 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
     addTableLamp(g, 11.6, 1.88, 2.5, palette.chrome, palette.chrome, 0.28, 0.4, 0.72, "light.lamp", registerLamp, palette);
     // 5-drawer dark gray dresser in front-left corner
     addDrawerUnit(g, 2.45, 3.65, 1.68, 1.45, 1.84, 10.6, palette.greyDresser, palette.greyDresser, palette.darkSteel, 5, Math.PI, true);
-    // Leaned floor mirror next to corner TV
-    const mirrorGroup = new THREE.Group();
-    mirrorGroup.position.set(10.3, 0, 10.6);
-    mirrorGroup.rotation.y = -Math.PI * 0.75;
-    mirrorGroup.rotation.x = -0.14;
-    addRoundedBox(mirrorGroup, 1.45, 4.4, 0.14, 0, 2.18, 0, palette.walnut, 0.04, 0, 1);
-    addBox(mirrorGroup, 1.22, 4.12, 0.06, 0, 2.18, 0.06, palette.mirrorGlass);
-    g.add(mirrorGroup);
     // Master Bedroom TV in front-right corner facing bed
     addTV(
       g, 2.8, 1.65, 12.1, 5.0, 10.4, -Math.PI * 0.75,
@@ -799,17 +792,19 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
 
   if (floor.index === 2 && id === "maggie_s_room") {
     addRug(g, 7.2, 7.2, 8.2, -5.8, 0xc0c2c4);
-    // White slatted captains/loft bed with cubbies & guardrails
+    // White slatted captains/loft bed rotated CCW 90° against back window wall (Z = -11.82) & left wall (X = 2.52)
     addBed(g, {
-      x: 4.4, z: -7.8, w: 3.4, l: 6.4, bedH: 2.75,
+      x: 5.8, z: -10.04, w: 3.4, l: 6.4, bedH: 2.75,
       frameMat: palette.whiteWood,
       headboardMat: palette.whiteWood,
       beddingMat: palette.pillowCream,
       sheetMat: palette.pillowTeal,
       headboardH: 3.7,
       footboardH: 3.4,
+      rotY: Math.PI / 2,
       slatted: true,
       loftCubbies: true,
+      loftCubbiesSide: -1,
     });
     // Pink 4-leg Lego table with raised edge lip
     addLeggedTable(g, 2.8, 2.0, 1.65, 0.14, 11.7, -10.5, palette.pinkTable, palette.pinkTable, 0, 0.16, false);
@@ -818,9 +813,9 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
     addBox(g, 0.1, 0.16, 2.0, 10.35, 1.72, -10.5, palette.pinkTable);
     addBox(g, 0.1, 0.16, 2.0, 13.05, 1.72, -10.5, palette.pinkTable);
 
-    // Low white open cube bookshelf with book blocks + lamp
+    // Low white open cube bookshelf slid against closet wall (small ~0.35 ft gap) + lamp
     const shelf = new THREE.Group();
-    shelf.position.set(12.9, 0, -5.6);
+    shelf.position.set(13.06, 0, -3.09);
     addRoundedBox(shelf, 1.32, 0.12, 4.6, 0, 2.48, 0, palette.whiteWood, 0.04, 0, 1);
     addRoundedBox(shelf, 1.32, 0.12, 4.6, 0, 1.28, 0, palette.whiteWood, 0.04, 0, 1);
     addRoundedBox(shelf, 1.32, 0.12, 4.6, 0, 0.14, 0, palette.whiteWood, 0.04, 0, 1);
@@ -832,11 +827,11 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
       addBox(shelf, 0.72, 0.58, 0.3, -0.1, 0.48, -1.6 + i * 0.62, palette.bookColors[(i + 2) % palette.bookColors.length]);
     }
     g.add(shelf);
-    addTableLamp(g, 12.9, 2.54, -6.9, palette.pillowTeal, palette.chrome, 0.28, 0.38, 0.72, "light.bookshelf_lamp", registerLamp, palette);
+    addTableLamp(g, 13.06, 2.54, -4.6, palette.pillowTeal, palette.chrome, 0.28, 0.38, 0.72, "light.bookshelf_lamp", registerLamp, palette);
 
-    // Cute white kids' armchair
-    addRoundedBox(g, 1.65, 0.72, 1.55, 10.6, 0.42, -5.1, palette.whiteWood, 0.16, -0.5, 2);
-    addRoundedBox(g, 1.65, 1.15, 0.42, 10.95, 1.02, -4.65, palette.whiteWood, 0.16, -0.5, 2);
+    // Cute white kids' armchair (clear of slid bookshelf)
+    addRoundedBox(g, 1.65, 0.72, 1.55, 10.6, 0.42, -5.8, palette.whiteWood, 0.16, -0.5, 2);
+    addRoundedBox(g, 1.65, 1.15, 0.42, 10.95, 1.02, -5.35, palette.whiteWood, 0.16, -0.5, 2);
     return g;
   }
 
@@ -852,13 +847,13 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
       footboardH: 2.35,
       slatted: true,
     });
-    // White 4-drawer dresser with changing tray rim & knobs
-    addDrawerUnit(g, 3.2, 3.05, 1.65, -11.8, 1.54, -10.5, palette.whiteWood, palette.whiteWood, palette.chrome, 4, 0, true);
-    addBox(g, 3.26, 0.18, 0.1, -11.8, 3.16, -11.28, palette.whiteWood);
-    // Plush gray glider armchair with rounded arms & pillow
+    // White 4-drawer dresser rotated CCW 90° and flush against left side exterior wall (X = -14.18)
+    addDrawerUnit(g, 3.2, 3.05, 1.65, -13.31, 1.54, -9.6, palette.whiteWood, palette.whiteWood, palette.chrome, 4, Math.PI / 2, true);
+    addBox(g, 0.1, 0.18, 3.26, -14.08, 3.16, -9.6, palette.whiteWood);
+    // Plush gray glider armchair in front-left corner facing diagonally toward the bed at (-6.8, -8.5)
     const glider = new THREE.Group();
-    glider.position.set(-12.2, 0, -3.5);
-    glider.rotation.y = Math.PI * 0.48;
+    glider.position.set(-12.45, 0, -1.35);
+    glider.rotation.y = Math.atan2(-6.8 - (-12.45), -8.5 - (-1.35));
     addRoundedBox(glider, 2.35, 0.85, 2.3, 0, 0.55, 0, palette.graySofaDark, 0.14, 0, 1);
     addRoundedBox(glider, 1.78, 0.42, 1.85, 0, 1.08, 0.12, palette.graySofa, 0.16, 0, 2);
     addRoundedBox(glider, 2.25, 1.45, 0.55, 0, 1.68, -0.82, palette.graySofa, 0.18, 0, 2).rotation.x = -0.14;
@@ -866,39 +861,39 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
     addRoundedBox(glider, 0.45, 1.05, 2.25, 1.02, 1.32, 0, palette.graySofa, 0.16, 0, 2);
     addPillow(glider, 0.9, 0.72, 0.3, 0, 1.52, -0.35, palette.pillowCream, 0, -0.2);
     g.add(glider);
-    // White open bookshelf + lamp near doorway
+    // White open bookshelf flush against front wall (Z = 0.36) + lamp
     const bShelf = new THREE.Group();
-    bShelf.position.set(-9.8, 0, -1.2);
+    bShelf.position.set(-9.1, 0, -0.18);
     addRoundedBox(bShelf, 2.8, 0.12, 1.08, 0, 2.48, 0, palette.whiteWood, 0.04, 0, 1);
     addRoundedBox(bShelf, 2.8, 0.12, 1.08, 0, 1.28, 0, palette.whiteWood, 0.04, 0, 1);
     addRoundedBox(bShelf, 2.8, 0.12, 1.08, 0, 0.14, 0, palette.whiteWood, 0.04, 0, 1);
     for (const sx of [-1.32, 0, 1.32]) addBox(bShelf, 0.1, 2.38, 1.02, sx, 1.3, 0, palette.whiteWood);
     for (let i = 0; i < 4; i++) addBox(bShelf, 0.28, 0.62, 0.7, -0.9 + i * 0.56, 1.65, 0, palette.bookColors[i]);
     g.add(bShelf);
-    addTableLamp(g, -9.1, 2.54, -1.2, palette.whiteWood, palette.chrome, 0.22, 0.32, 0.65, "light.bookshelf_lamp_2", registerLamp, palette);
+    addTableLamp(g, -8.4, 2.54, -0.18, palette.whiteWood, palette.chrome, 0.22, 0.32, 0.65, "light.bookshelf_lamp_2", registerLamp, palette);
     return g;
   }
 
   if (floor.index === 2 && id === "office") {
     addRug(g, 4.8, 5.2, -6.6, 7.6, 0x9b8d82);
-    // Walnut-top desk with white 3-drawer pedestal & open steel leg frame
-    addRoundedBox(g, 2.25, 0.16, 5.6, -4.1, 2.38, 7.8, palette.walnut, 0.06, 0, 2);
-    addDrawerUnit(g, 1.62, 2.28, 1.85, -4.1, 1.15, 5.95, palette.whiteWood, palette.whiteWood, palette.chrome, 3, -Math.PI / 2, false);
+    // Walnut-top desk extending all the way to the door wall (Z = 4.18..10.0) with white 3-drawer pedestal
+    addRoundedBox(g, 2.25, 0.16, 5.82, -4.01, 2.38, 7.09, palette.walnut, 0.06, 0, 2);
+    addDrawerUnit(g, 1.62, 2.28, 1.85, -4.01, 1.15, 5.0, palette.whiteWood, palette.whiteWood, palette.chrome, 3, -Math.PI / 2, false);
     // Open steel leg frame at front end
-    addBox(g, 0.12, 2.3, 0.12, -3.25, 1.15, 10.2, palette.darkSteel);
-    addBox(g, 0.12, 2.3, 0.12, -4.95, 1.15, 10.2, palette.darkSteel);
-    addBox(g, 1.75, 0.1, 0.1, -4.1, 0.25, 10.2, palette.darkSteel);
+    addBox(g, 0.12, 2.3, 0.12, -3.16, 1.15, 9.75, palette.darkSteel);
+    addBox(g, 0.12, 2.3, 0.12, -4.86, 1.15, 9.75, palette.darkSteel);
+    addBox(g, 1.75, 0.1, 0.1, -4.01, 0.25, 9.75, palette.darkSteel);
     // Keyboard accent
-    addRoundedBox(g, 0.52, 0.05, 1.25, -4.75, 2.49, 7.8, palette.darkSteel, 0.02, 0, 1);
+    addRoundedBox(g, 0.52, 0.05, 1.25, -4.65, 2.49, 7.4, palette.darkSteel, 0.02, 0, 1);
 
     addTV(
-      g, 3.4, 2.0, -3.5, 3.65, 7.8, -Math.PI / 2,
+      g, 3.4, 2.0, -3.45, 3.65, 7.4, -Math.PI / 2,
       palette, registerDevice, "media_player.office_tv_2", "Office TV", "tv_office"
     );
 
     // Cream tufted swivel chair on 5-star caster base
     const sw = new THREE.Group();
-    sw.position.set(-6.2, 0, 7.8);
+    sw.position.set(-6.15, 0, 7.4);
     sw.rotation.y = Math.PI / 2;
     addCyl(sw, 0.08, 0.08, 1.15, 0, 0.72, 0, palette.brass, 8);
     for (let i = 0; i < 5; i++) {
@@ -937,9 +932,14 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
   if (floor.index === 3 && id === "madeleine_s_room") {
     // Exposed brick chimney column near center (capped cleanly for attic cutaway)
     addBox(g, 2.3, 5.1, 2.0, -1.3, 2.55, -1.0, palette.brick);
-    // Coral-red slatted daybed + trundle facing -Z (headboard at right gable wall)
+
+    // Full-width built-in bench along right gable wall (X = 13.78, Z = -6.67..7.14; front face at x = 12.03)
+    addRoundedBox(g, 1.68, 1.5, 13.65, 12.94, 0.75, 0.22, palette.whiteWood, 0.04, 0, 1);
+    addRoundedBox(g, 1.82, 0.16, 13.72, 12.86, 1.58, 0.22, palette.whiteWood, 0.04, 0, 1);
+
+    // Coral-red slatted daybed + trundle butting flush against built-in bench (headboard at x = 12.03)
     addBed(g, {
-      x: 10.35, z: 1.0, w: 3.4, l: 6.2, bedH: 1.65,
+      x: 8.93, z: 1.0, w: 3.4, l: 6.2, bedH: 1.65,
       frameMat: palette.coralBed,
       headboardMat: palette.coralBed,
       beddingMat: palette.pillowCream,
@@ -949,9 +949,13 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
       rotY: -Math.PI / 2,
       slatted: true,
     });
-    // Pull-out trundle mattress extending toward -Z
-    addRoundedBox(g, 5.4, 0.85, 3.0, 10.35, 0.44, -2.1, palette.coralBed, 0.12, 0, 1);
-    addRoundedBox(g, 5.2, 0.3, 2.85, 10.35, 0.94, -2.1, palette.pillowCream, 0.12, 0, 1);
+    // Pull-out trundle mattress extending toward -Z, also flush against bench
+    addRoundedBox(g, 5.4, 0.85, 3.0, 8.93, 0.44, -2.1, palette.coralBed, 0.12, 0, 1);
+    addRoundedBox(g, 5.2, 0.3, 2.85, 8.93, 0.94, -2.1, palette.pillowCream, 0.12, 0, 1);
+
+    // Two 3-drawer white nightstands with dark walnut tops along front wall (Z = 7.14, facing -Z)
+    addDrawerUnit(g, 2.2, 2.45, 1.55, 10.85, 1.24, 6.32, palette.whiteWood, palette.walnut, palette.darkSteel, 3, Math.PI, true);
+    addDrawerUnit(g, 2.4, 2.55, 1.55, -1.5, 1.29, 6.32, palette.whiteWood, palette.walnut, palette.darkSteel, 3, Math.PI, true);
 
     // Angled white vanity desk aligned parallel to 45° slanted closet wall + mirror + lamp + stool
     const van = new THREE.Group();
@@ -975,16 +979,23 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
     // Accent Hue lamp on vanity desk wired to light.hue_color_lamp_2
     addTableLamp(g, 3.1, 2.56, -1.32, palette.chrome, palette.chrome, 0.28, 0.42, 0.56, "light.hue_color_lamp_2", registerLamp, palette);
 
-    // White farmhouse dresser with dark walnut top near left/back
-    addDrawerUnit(g, 2.8, 2.85, 1.5, -10.2, 1.44, -1.8, palette.whiteWood, palette.walnut, palette.darkSteel, 3, 0, true);
+    // Open closet (left alcove X: -14.18..-8.61, Z: -4.92..-2.09): 1 full-width upper shelf + 1 long chrome rod
+    addRoundedBox(g, 5.3, 0.12, 1.65, -11.45, 4.15, -4.05, palette.whiteWood, 0.03, 0, 1);
+    const closetRod = addCyl(g, 0.055, 0.055, 5.25, -11.45, 3.62, -3.85, palette.chrome, 8);
+    closetRod.rotation.z = Math.PI / 2;
+
+    // 4 stacked shelves in narrow alcove (X: -8.44..-6.08, Z: -4.92..-2.09)
+    for (const sy of [1.05, 2.1, 3.15, 4.2]) {
+      addRoundedBox(g, 2.28, 0.1, 1.85, -7.26, sy, -3.92, palette.whiteWood, 0.03, 0, 1);
+    }
     return g;
   }
 
   // ── BASEMENT ───────────────────────────────────────────────────────────────
   if (floor.index === 0 && id === "basement_exercise_area") {
-    // Plush blue 3-cushion sofa with rolled arms & throw pillows facing +X toward TV
+    // Plush blue 3-cushion sofa pushed flush against left dividing wall (X = 2.01), facing +X toward TV
     const bs = new THREE.Group();
-    bs.position.set(5.4, 0, -4.4);
+    bs.position.set(3.47, 0, -3.8);
     addRoundedBox(bs, 2.8, 0.56, 6.4, 0, 0.48, 0, palette.blueSofa, 0.1, 0, 1);
     for (let i = -1; i <= 1; i++) {
       addRoundedBox(bs, 2.15, 0.46, 1.88, 0.22, 0.96, i * 1.94, palette.blueSofa, 0.16, 0, 2);
@@ -1004,9 +1015,10 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
       palette, registerDevice, "media_player.living_room_bravia_xr_55x90j", "Basement Sony TV", "tv_basement"
     );
 
-    // Realistic Peloton bike along back wall clear of French doors
+    // Realistic Peloton bike rotated CW 90° and pushed flush against left wall (X = 2.01), facing +X
     const bike = new THREE.Group();
-    bike.position.set(7.5, 0, -10.2);
+    bike.position.set(3.46, 0, -9.4);
+    bike.rotation.y = -Math.PI / 2;
     // Floor stabilizers
     addRoundedBox(bike, 1.65, 0.12, 0.24, 0, 0.06, -1.3, palette.darkSteel, 0.04, 0, 1);
     addRoundedBox(bike, 1.65, 0.12, 0.24, 0, 0.06, 1.3, palette.darkSteel, 0.04, 0, 1);
@@ -1068,24 +1080,34 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
   }
 
   if (floor.index === 0 && id === "basement_storage") {
-    // Open 4-tier wooden shelving racks
-    const buildRack = (rx, rz, rw, rd, rotY = 0) => {
+    // Continuous 3-shelf-high open wooden shelving wrapping all 4 walls (doorway on left wall Z: 0.35..3.05 stays clear)
+    const buildRack = (rx, rz, rw, rd) => {
       const r = new THREE.Group();
       r.position.set(rx, 0, rz);
-      if (rotY) r.rotation.y = rotY;
-      const rh = 5.4;
-      for (const sx of [-1, 1]) {
-        for (const sz of [-1, 1]) {
-          addBox(r, 0.12, rh, 0.12, sx * (rw / 2 - 0.08), rh / 2, sz * (rd / 2 - 0.08), palette.walnut);
+      const rh = 5.0;
+      const sxOff = rw / 2 - 0.08;
+      const szOff = rd / 2 - 0.08;
+      const span = Math.max(rw, rd);
+      const nPosts = Math.max(2, Math.round(span / 3.8) + 1);
+      for (let i = 0; i < nPosts; i++) {
+        const t = nPosts === 1 ? 0 : i / (nPosts - 1) - 0.5;
+        if (rd >= rw) {
+          addBox(r, 0.12, rh, 0.12, -sxOff, rh / 2, t * (rd - 0.16), palette.walnut);
+          addBox(r, 0.12, rh, 0.12, sxOff, rh / 2, t * (rd - 0.16), palette.walnut);
+        } else {
+          addBox(r, 0.12, rh, 0.12, t * (rw - 0.16), rh / 2, -szOff, palette.walnut);
+          addBox(r, 0.12, rh, 0.12, t * (rw - 0.16), rh / 2, szOff, palette.walnut);
         }
       }
-      for (const sy of [0.35, 1.95, 3.55, 5.15]) {
+      for (const sy of [1.2, 2.8, 4.4]) {
         addRoundedBox(r, rw, 0.1, rd, 0, sy, 0, palette.warmWood, 0.03, 0, 1);
       }
       g.add(r);
     };
-    buildRack(21.4, 4.4, 1.6, 7.6);
-    buildRack(17.6, 8.2, 1.6, 3.6);
+    buildRack(21.86, 4.57, 1.5, 11.9);  // Right wall (X = 22.64)
+    buildRack(17.7, -0.68, 6.75, 1.5);  // Back wall (Z = -1.45)
+    buildRack(18.46, 9.82, 5.3, 1.5);   // Front wall (Z = 10.59)
+    buildRack(15.05, 7.0, 1.5, 7.05);   // Left wall south of doorway (Z = 3.48..10.52)
     return g;
   }
 

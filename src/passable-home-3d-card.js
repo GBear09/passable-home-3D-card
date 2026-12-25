@@ -13,7 +13,7 @@ import houseData from "./house-data.json";
 import interiorOverrides from "./interior-overrides.json";
 import { HouseScene } from "./scene-builder.js";
 
-const CARD_VERSION = "1.6.0";
+const CARD_VERSION = "1.7.0";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -97,6 +97,8 @@ class PassableHome3DCard extends LitElement {
     this._selectedRoom = null;
     this._customPopup = null;
     this._popupCardEl = null;
+    this._sheetTouch = null;
+    this._sheetCloseTimer = null;
     this._isMobile =
       typeof window !== "undefined" && window.matchMedia
         ? window.matchMedia("(max-width: 768px)").matches
@@ -228,6 +230,10 @@ class PassableHome3DCard extends LitElement {
       this._mobileMq = null;
     }
     this._closeMobileDialog();
+    if (this._sheetCloseTimer) {
+      clearTimeout(this._sheetCloseTimer);
+      this._sheetCloseTimer = null;
+    }
     this._stopLoop();
     this._destroyPopupCard();
     this._selectedRoom = null;
@@ -709,6 +715,31 @@ class PassableHome3DCard extends LitElement {
       (h) => h.object.userData?.type && h.object.userData.type !== "room"
     );
     const data = (priorityHit || visibleHits[0]).object.userData;
+    if (data.type === "light") {
+      const customCfg = this._resolveCardPopup("device", data.entity_id, data.popupKey);
+      if (customCfg) {
+        this._openCustomPopup(data.label || data.entity_id, customCfg);
+        return;
+      }
+      const embedEntities =
+        Array.isArray(data.embedEntities) && data.embedEntities.length
+          ? data.embedEntities
+          : [data.entity_id];
+      if (
+        (typeof customElements !== "undefined" && customElements.get("passable-lighting-card")) ||
+        (typeof window !== "undefined" && window.loadCardHelpers)
+      ) {
+        this._openCustomPopup(data.label || "Outdoor Lights", {
+          type: "custom:passable-lighting-card",
+          display_mode: "room_embed",
+          room_name: data.label || "Outdoor Lights",
+          embed_entities: embedEntities,
+        });
+        return;
+      }
+      _fireMoreInfo(this, data.entity_id);
+      return;
+    }
     if (data.type === "device" || data.type === "camera") {
       const customCfg = this._resolveCardPopup(data.type, data.entity_id, data.popupKey);
       if (customCfg) {
@@ -842,7 +873,117 @@ class PassableHome3DCard extends LitElement {
     }
   }
 
+  _onSheetTouchStart(e) {
+    if (!e.touches || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const target = e.target;
+    if (
+      target?.closest?.('input[type="range"], .dimmer-range, .slider-track')
+    ) {
+      return;
+    }
+    const sheet = e.currentTarget;
+    const fromHeader = Boolean(target?.closest?.(".sheet-drag-handle, .popup-header"));
+    const scrollArea =
+      sheet.querySelector(".popup-card-host") || sheet.querySelector(".popup-body");
+    if (!fromHeader && scrollArea && scrollArea.scrollTop > 1) return;
+
+    this._sheetTouch = {
+      sheet,
+      scrollArea,
+      startX: t.clientX,
+      startY: t.clientY,
+      curY: t.clientY,
+      startTime: performance.now(),
+      dragging: false,
+      lockedAxis: null,
+      fromHeader,
+    };
+  }
+
+  _onSheetTouchMove(e) {
+    const st = this._sheetTouch;
+    if (!st || !e.touches || e.touches.length !== 1) return;
+    if (st.lockedAxis === "x" || st.lockedAxis === "scroll") return;
+    const t = e.touches[0];
+    const dx = t.clientX - st.startX;
+    const dy = t.clientY - st.startY;
+    st.curY = t.clientY;
+
+    if (!st.dragging) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+        st.lockedAxis = "x";
+        return;
+      }
+      if (dy < 0) {
+        if (!st.fromHeader) {
+          st.lockedAxis = "scroll";
+          return;
+        }
+        return;
+      }
+      if (dy > 8 && Math.abs(dy) > Math.abs(dx)) {
+        if (!st.fromHeader && st.scrollArea && st.scrollArea.scrollTop > 1) {
+          st.lockedAxis = "scroll";
+          return;
+        }
+        st.dragging = true;
+        st.sheet.style.animation = "none";
+        st.sheet.style.transition = "none";
+      } else {
+        return;
+      }
+    }
+
+    if (e.cancelable) e.preventDefault();
+    const offset = Math.max(0, dy);
+    st.sheet.style.transform = `translateY(${offset}px)`;
+    st.sheet.style.opacity = String(Math.max(0.45, 1 - offset / 520));
+  }
+
+  _onSheetTouchEnd() {
+    const st = this._sheetTouch;
+    this._sheetTouch = null;
+    if (!st || !st.dragging) return;
+
+    const dy = Math.max(0, st.curY - st.startY);
+    const elapsed = Math.max(1, performance.now() - st.startTime);
+    const vy = dy / elapsed;
+    const sheet = st.sheet;
+
+    if (dy > 90 || (dy > 36 && vy > 0.45)) {
+      sheet.style.transition = "transform 0.2s ease-out, opacity 0.18s ease-out";
+      sheet.style.transform = "translateY(100%)";
+      sheet.style.opacity = "0";
+      if (this._sheetCloseTimer) clearTimeout(this._sheetCloseTimer);
+      this._sheetCloseTimer = setTimeout(() => {
+        this._sheetCloseTimer = null;
+        sheet.style.transition = "";
+        sheet.style.transform = "";
+        sheet.style.opacity = "";
+        sheet.style.animation = "";
+        this._closePopup();
+      }, 190);
+    } else {
+      sheet.style.transition =
+        "transform 0.24s var(--md-sys-motion-expressive-spatial, ease), opacity 0.2s ease";
+      sheet.style.transform = "";
+      sheet.style.opacity = "";
+      setTimeout(() => {
+        if (sheet) {
+          sheet.style.transition = "";
+          sheet.style.animation = "";
+        }
+      }, 250);
+    }
+  }
+
   _closePopup() {
+    if (this._sheetCloseTimer) {
+      clearTimeout(this._sheetCloseTimer);
+      this._sheetCloseTimer = null;
+    }
+    this._sheetTouch = null;
     this._closeMobileDialog();
     this._selectedRoom = null;
     this._customPopup = null;
@@ -1126,7 +1267,14 @@ class PassableHome3DCard extends LitElement {
             if (e.target === e.currentTarget) this._backdropClose();
           }}
         >
-          <div class="mobile-sheet" @click=${(e) => e.stopPropagation()}>
+          <div
+            class="mobile-sheet"
+            @click=${(e) => e.stopPropagation()}
+            @touchstart=${(e) => this._onSheetTouchStart(e)}
+            @touchmove=${(e) => this._onSheetTouchMove(e)}
+            @touchend=${() => this._onSheetTouchEnd()}
+            @touchcancel=${() => this._onSheetTouchEnd()}
+          >
             ${inner}
           </div>
         </dialog>
@@ -1320,7 +1468,14 @@ class PassableHome3DCard extends LitElement {
             if (e.target === e.currentTarget) this._backdropClose();
           }}
         >
-          <div class="mobile-sheet" @click=${(e) => e.stopPropagation()}>
+          <div
+            class="mobile-sheet"
+            @click=${(e) => e.stopPropagation()}
+            @touchstart=${(e) => this._onSheetTouchStart(e)}
+            @touchmove=${(e) => this._onSheetTouchMove(e)}
+            @touchend=${() => this._onSheetTouchEnd()}
+            @touchcancel=${() => this._onSheetTouchEnd()}
+          >
             ${inner}
           </div>
         </dialog>
@@ -1784,6 +1939,11 @@ class PassableHome3DCard extends LitElement {
         background: var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.42));
         margin: 10px auto 2px;
         flex-shrink: 0;
+        touch-action: none;
+      }
+
+      .mobile-sheet .popup-header {
+        touch-action: none;
       }
 
       .mobile-sheet .popup-card-host,
