@@ -1,6 +1,15 @@
 import * as THREE from "three";
 import { createTextureLibrary } from "./textures.js";
-import { createFurniturePalette, buildRoomFurniture } from "./furniture-builder.js";
+import {
+  createFurniturePalette,
+  buildRoomFurniture,
+  buildRoborockRobot,
+} from "./furniture-builder.js";
+import {
+  RoborockTracker,
+  ROBOROCK_TRACKED_ENTITIES,
+  DOCK_BOT_POSE,
+} from "./roborock-tracker.js";
 import { resolveWledConfig, wledBulbColor } from "./wled-effects.js";
 
 const COLOR_CREAM_TRIM = 0xf2ece1;
@@ -311,6 +320,20 @@ export class HouseScene {
     this.exteriorLights = [];
     this.wledRuns = [];
     this.isAnimating = false;
+    this.isRobotAnimating = false;
+    this._robotRig = null;
+    this._robotState = {
+      active: false,
+      floorIndex: DOCK_BOT_POSE.floorIndex,
+      targetX: DOCK_BOT_POSE.x,
+      targetZ: DOCK_BOT_POSE.z,
+      targetRotY: DOCK_BOT_POSE.rotY,
+      patrol: false,
+      patrolCenterX: DOCK_BOT_POSE.x,
+      patrolCenterZ: DOCK_BOT_POSE.z,
+      patrolRadius: 1.3,
+    };
+    this.roborockTracker = new RoborockTracker(houseData, options.onAsyncUpdate);
     this._env = { isNight: false, isDusk: false };
     this._lastStates = null;
     this.lightFixtures = [];
@@ -332,6 +355,7 @@ export class HouseScene {
     this._initMaterials();
     this._buildLightsAndSky();
     this._buildFloors();
+    this._buildRoborockRig();
     this._buildExteriorArchitecture();
     this._buildSiteAndBackyard();
     this._buildCameraPins();
@@ -666,6 +690,129 @@ export class HouseScene {
       this.floorGroups.push(group);
       this.houseGroup.add(group);
     }
+  }
+
+  _buildRoborockRig() {
+    const rig = buildRoborockRobot(
+      this.furnPalette,
+      (m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk)
+    );
+    rig.group.position.set(DOCK_BOT_POSE.x, 0, DOCK_BOT_POSE.z);
+    rig.group.rotation.y = DOCK_BOT_POSE.rotY;
+    const f1 = this.floorGroups[DOCK_BOT_POSE.floorIndex];
+    if (f1) f1.add(rig.group);
+    this._robotRig = {
+      ...rig,
+      currentFloor: DOCK_BOT_POSE.floorIndex,
+    };
+  }
+
+  _updateRoborockAnimating() {
+    const rs = this._robotState;
+    const isExt = this.currentView === "exterior" || this.currentView === "back";
+    const fg = this.floorGroups[rs.floorIndex];
+    this.isRobotAnimating = Boolean(rs.active && fg && fg.visible && !isExt);
+  }
+
+  _updateRoborock(hass) {
+    if (!this._robotRig || !this.roborockTracker) return;
+    const pose = this.roborockTracker.update(hass);
+    const rs = this._robotState;
+    const rig = this._robotRig;
+
+    // Reparent robot to the active floor group & snap immediately on floor change
+    if (rig.currentFloor !== pose.floorIndex) {
+      const targetFloor = this.floorGroups[pose.floorIndex];
+      if (targetFloor) {
+        targetFloor.add(rig.group);
+        rig.currentFloor = pose.floorIndex;
+        rig.group.position.set(pose.x, 0, pose.z);
+        if (pose.rotY !== null && pose.rotY !== undefined) {
+          rig.group.rotation.y = pose.rotY;
+        }
+      }
+    }
+
+    const wasActive = rs.active;
+    rs.active = pose.active;
+    rs.status = pose.status;
+    rs.floorIndex = pose.floorIndex;
+    rs.targetX = pose.x;
+    rs.targetZ = pose.z;
+    rs.targetRotY = pose.rotY;
+    rs.patrol = Boolean(pose.patrol);
+    rs.patrolCenterX = pose.x;
+    rs.patrolCenterZ = pose.z;
+    rs.patrolRadius = pose.patrolRadius || 1.3;
+
+    if (!pose.active) {
+      rig.group.position.set(DOCK_BOT_POSE.x, 0, DOCK_BOT_POSE.z);
+      rig.group.rotation.y = DOCK_BOT_POSE.rotY;
+      rig.haloMesh.visible = false;
+      rig.ringMat.color.setHex(0x22c55e);
+      rig.ringMat.emissive.setHex(0x22c55e);
+      rig.ringMat.emissiveIntensity = 0.45;
+    } else {
+      // Snap on initial transition out of dock if far from target
+      if (!wasActive) {
+        rig.group.position.set(pose.x, 0, pose.z);
+        if (pose.rotY !== null && pose.rotY !== undefined) {
+          rig.group.rotation.y = pose.rotY;
+        }
+      }
+      rig.haloMesh.visible = true;
+      const isAlert = pose.status === "paused" || pose.status === "error";
+      const hex = isAlert ? 0xf59e0b : 0x38bdf8;
+      rig.ringMat.color.setHex(hex);
+      rig.ringMat.emissive.setHex(hex);
+      rig.ringMat.emissiveIntensity = 1.25;
+      rig.haloMat.color.setHex(hex);
+    }
+
+    this._updateRoborockAnimating();
+  }
+
+  /** Advance live Roborock gliding / patrol orbit / halo pulse. Returns true if updated. */
+  tickRobot(nowMs) {
+    if (!this._robotRig || !this.isRobotAnimating) return false;
+    const rs = this._robotState;
+    const rig = this._robotRig;
+    const t = nowMs / 1000;
+
+    let tx = rs.targetX;
+    let tz = rs.targetZ;
+    let tRot = rs.targetRotY;
+
+    if (rs.patrol && rs.status !== "paused" && rs.status !== "error") {
+      // Gentle figure-8 patrol orbit inside the current room fallback
+      const r = rs.patrolRadius;
+      const w = 0.42;
+      const ox = Math.sin(t * w) * r;
+      const oz = Math.sin(t * w * 2) * (r * 0.52);
+      const vx = Math.cos(t * w) * r * w;
+      const vz = Math.cos(t * w * 2) * (r * 0.52) * w * 2;
+      tx = rs.patrolCenterX + ox;
+      tz = rs.patrolCenterZ + oz;
+      tRot = Math.atan2(vx, vz);
+    }
+
+    const alpha = 0.14;
+    rig.group.position.x += (tx - rig.group.position.x) * alpha;
+    rig.group.position.z += (tz - rig.group.position.z) * alpha;
+
+    if (tRot !== null && tRot !== undefined && Number.isFinite(tRot)) {
+      let diff = tRot - rig.group.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      rig.group.rotation.y += diff * alpha;
+    }
+
+    // Pulse cyan/amber floor halo ring smoothly
+    const pulse = (Math.sin(t * 3.2) + 1) * 0.5;
+    const s = 0.95 + pulse * 0.3;
+    rig.haloMesh.scale.set(s, s, 1);
+    rig.haloMat.opacity = 0.25 + pulse * 0.4;
+    return true;
   }
 
   _registerRoomSpace(floor, space, floorMesh) {
@@ -3284,6 +3431,7 @@ export class HouseScene {
     if (this._lastHass) {
       this._applyDynamicLighting(this._lastHass);
     }
+    this._updateRoborockAnimating();
   }
 
   getCameraPreset(view) {
@@ -3320,9 +3468,9 @@ export class HouseScene {
     return this._applyDynamicLighting(hass);
   }
 
-  /** Entity IDs (lights + WLED helper entities) whose changes should trigger a repaint. */
+  /** Entity IDs (lights + WLED helper entities + Roborock) whose changes should trigger a repaint. */
   getExtraTrackedEntityIds() {
-    const ids = [];
+    const ids = [...ROBOROCK_TRACKED_ENTITIES];
     for (const run of this.wledRuns) {
       const base = run.entity_id.replace(/^light\./, "");
       ids.push(run.entity_id, `select.${base}_color_palette`, `number.${base}_speed`, `number.${base}_intensity`);
@@ -3362,17 +3510,20 @@ export class HouseScene {
     wash.visible = !this.heatmapMode;
   }
 
-  /** Advance WLED-style effects. Returns true if anything animated this tick. */
+  /** Advance WLED-style effects & live robot motion. Returns true if anything animated this tick. */
   tickAnimations(nowMs) {
-    if (!this.isAnimating) return false;
-    if (this.currentView !== "exterior" && this.currentView !== "back") return false;
-    const t = nowMs / 1000;
     let any = false;
-    for (const run of this.wledRuns) {
-      if (run.on && run.cfg?.animated) {
-        this._paintWledRun(run, t);
-        any = true;
+    if (this.isAnimating && (this.currentView === "exterior" || this.currentView === "back")) {
+      const t = nowMs / 1000;
+      for (const run of this.wledRuns) {
+        if (run.on && run.cfg?.animated) {
+          this._paintWledRun(run, t);
+          any = true;
+        }
       }
+    }
+    if (this.isRobotAnimating) {
+      if (this.tickRobot(nowMs)) any = true;
     }
     return any;
   }
@@ -3654,10 +3805,7 @@ export class HouseScene {
         dev.mat.emissive.setHex(on ? 0x38bdf8 : 0x0c1a2e);
         dev.mat.emissiveIntensity = on ? 0.75 : 0.15;
       } else if (dev.kind === "vacuum") {
-        const active = val === "cleaning" || val === "returning";
-        dev.mat.color.setHex(active ? 0x38bdf8 : 0x22c55e);
-        dev.mat.emissive.setHex(active ? 0x38bdf8 : 0x22c55e);
-        dev.mat.emissiveIntensity = active ? 1.2 : 0.45;
+        // Handled dynamically by _updateRoborock() with full status color & halo support
       } else if (dev.kind === "binary_active") {
         const on = val === "on";
         dev.mat.emissive.setHex(on ? 0x38bdf8 : 0x0f172a);
@@ -3684,6 +3832,7 @@ export class HouseScene {
       }
     }
 
+    this._updateRoborock(hass);
     return { isNight, isDusk };
   }
 

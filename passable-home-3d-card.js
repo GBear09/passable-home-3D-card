@@ -43417,6 +43417,409 @@ function createTextureLibrary() {
   };
 }
 
+// src/roborock-tracker.js
+var MM_TO_FT = 1 / 304.8;
+var DOCK_POSE = Object.freeze({
+  floorIndex: 1,
+  x: -4.55,
+  z: 2.65,
+  rotY: Math.PI / 2
+  // facing +X into the living room
+});
+var DOCK_BOT_POSE = Object.freeze({
+  floorIndex: 1,
+  x: -4.02,
+  z: 2.65,
+  rotY: Math.PI / 2
+});
+var ROBOROCK_ENTITIES = Object.freeze({
+  vacuum: "vacuum.roborock_q_revo",
+  cleaningBinary: "binary_sensor.roborock_q_revo_cleaning",
+  status: "sensor.roborock_q_revo_status",
+  selectedMap: "select.roborock_q_revo_selected_map",
+  currentRoom: "sensor.roborock_q_revo_current_room",
+  downstairsMap: "image.roborock_q_revo_downstairs_custom",
+  upstairsMap: "image.roborock_q_revo_upstairs_custom"
+});
+var ROBOROCK_TRACKED_ENTITIES = Object.freeze(Object.values(ROBOROCK_ENTITIES));
+var ACTIVE_VAC_STATES = /* @__PURE__ */ new Set(["cleaning", "returning", "paused", "error"]);
+var ACTIVE_STATUS_STATES = /* @__PURE__ */ new Set([
+  "starting",
+  "charger_disconnected",
+  "remote_control_active",
+  "cleaning",
+  "returning_home",
+  "manual_mode",
+  "paused",
+  "spot_cleaning",
+  "error",
+  "docking",
+  "going_to_target",
+  "zoned_cleaning",
+  "segment_cleaning",
+  "going_to_wash_the_mop",
+  "mapping",
+  "patrol",
+  "robot_status_mopping",
+  "clean_mop_cleaning",
+  "clean_mop_mopping",
+  "segment_mopping",
+  "segment_clean_mop_cleaning",
+  "segment_clean_mop_mopping",
+  "zoned_mopping",
+  "zoned_clean_mop_cleaning",
+  "zoned_clean_mop_mopping",
+  "back_to_dock_washing_duster"
+]);
+var INACTIVE_STATUS_STATES = /* @__PURE__ */ new Set([
+  "charging",
+  "charging_complete",
+  "idle",
+  "docked",
+  "emptying_the_bin",
+  "washing_the_mop",
+  "air_drying_stopping",
+  "unknown",
+  "unavailable"
+]);
+var DOWNSTAIRS_ROOM_MAP = Object.freeze({
+  "living room": "living_room",
+  living_room: "living_room",
+  kitchen: "kitchen",
+  "dining room": "dining_room",
+  dining_room: "dining_room",
+  playroom: "playroom",
+  entryway: "front_foyer",
+  "front foyer": "front_foyer",
+  front_foyer: "front_foyer",
+  bathroom: "downstairs_bath",
+  "downstairs bath": "downstairs_bath",
+  downstairs_bath: "downstairs_bath",
+  "side entryway": "mudroom",
+  mudroom: "mudroom"
+});
+var UPSTAIRS_ROOM_MAP = Object.freeze({
+  "master bedroom": "master_bedroom",
+  master_bedroom: "master_bedroom",
+  "maggie's room": "maggie_s_room",
+  "maggies room": "maggie_s_room",
+  maggie_s_room: "maggie_s_room",
+  "max's room": "max_s_room",
+  "maxs room": "max_s_room",
+  max_s_room: "max_s_room",
+  office: "office",
+  bathroom: "upstairs_bath",
+  "upstairs bath": "upstairs_bath",
+  upstairs_bath: "upstairs_bath",
+  hallway: "upstairs_hallway",
+  "upstairs hallway": "upstairs_hallway",
+  upstairs_hallway: "upstairs_hallway"
+});
+var FLOOR_CLAMPS = Object.freeze({
+  1: { minX: -20.1, maxX: 22.3, minZ: -11.5, maxZ: 11.6 },
+  2: { minX: -13.8, maxX: 13.4, minZ: -11.5, maxZ: 11.6 }
+});
+function clamp2(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+function vacuumToHouse3D(vx, vy, floorIndex = 1) {
+  const bounds = FLOOR_CLAMPS[floorIndex] || FLOOR_CLAMPS[1];
+  if (floorIndex === 2) {
+    return {
+      x: clamp2(80.217 - vx * MM_TO_FT, bounds.minX, bounds.maxX),
+      z: clamp2(-82.2501 + vy * MM_TO_FT, bounds.minZ, bounds.maxZ)
+    };
+  }
+  return {
+    x: clamp2(-5.3083 - (vy - 27425) * MM_TO_FT, bounds.minX, bounds.maxX),
+    z: clamp2(0.525 - (vx - 28550) * MM_TO_FT, bounds.minZ, bounds.maxZ)
+  };
+}
+function vacuumHeadingToRotY(dvx, dvy, floorIndex = 1) {
+  let dx3d, dz3d;
+  if (floorIndex === 2) {
+    dx3d = -dvx * MM_TO_FT;
+    dz3d = dvy * MM_TO_FT;
+  } else {
+    dx3d = -dvy * MM_TO_FT;
+    dz3d = -dvx * MM_TO_FT;
+  }
+  if (Math.hypot(dx3d, dz3d) < 1e-6) return null;
+  return Math.atan2(dx3d, dz3d);
+}
+function buildMapToVacuum(calibrationPoints) {
+  if (!Array.isArray(calibrationPoints) || calibrationPoints.length < 3) return null;
+  const [p0, p1, p2] = calibrationPoints;
+  if (!p0?.map || !p0?.vacuum || !p1?.map || !p1?.vacuum || !p2?.map || !p2?.vacuum) {
+    return null;
+  }
+  const dmx1 = p1.map.x - p0.map.x;
+  const dmy1 = p1.map.y - p0.map.y;
+  const dmx2 = p2.map.x - p0.map.x;
+  const dmy2 = p2.map.y - p0.map.y;
+  const dvx1 = p1.vacuum.x - p0.vacuum.x;
+  const dvy1 = p1.vacuum.y - p0.vacuum.y;
+  const dvx2 = p2.vacuum.x - p0.vacuum.x;
+  const dvy2 = p2.vacuum.y - p0.vacuum.y;
+  const det = dmx1 * dmy2 - dmx2 * dmy1;
+  if (Math.abs(det) < 1e-9) return null;
+  return (mx, my) => {
+    const dx = mx - p0.map.x;
+    const dy = my - p0.map.y;
+    const u = (dx * dmy2 - dmx2 * dy) / det;
+    const v = (dmx1 * dy - dx * dmy1) / det;
+    return {
+      vx: p0.vacuum.x + u * dvx1 + v * dvx2,
+      vy: p0.vacuum.y + u * dvy1 + v * dvy2
+    };
+  };
+}
+function detectRobotInImageData(imageData, calibrationPoints, floorIndex = 1) {
+  if (!imageData || !imageData.data || !imageData.width || !imageData.height) return null;
+  const mapToVac = buildMapToVacuum(calibrationPoints);
+  if (!mapToVac) return null;
+  const { data, width, height } = imageData;
+  const step = 2;
+  let wCount = 0;
+  let wSumX = 0;
+  let wSumY = 0;
+  let minX = width;
+  let maxX = -1;
+  let minY = height;
+  let maxY = -1;
+  for (let y = 0; y < height; y += step) {
+    const rowOff = y * width * 4;
+    for (let x = 0; x < width; x += step) {
+      const i = rowOff + x * 4;
+      if (data[i + 3] === 255 && data[i] >= 250 && data[i + 1] >= 250 && data[i + 2] >= 250) {
+        wCount++;
+        wSumX += x;
+        wSumY += y;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (wCount < 60 || wCount > 3e3) return null;
+  if (maxX - minX > 100 || maxY - minY > 100) return null;
+  const mx = wSumX / wCount;
+  const my = wSumY / wCount;
+  const win = 38;
+  const xStart = Math.max(0, Math.floor(mx - win));
+  const xEnd = Math.min(width - 1, Math.ceil(mx + win));
+  const yStart = Math.max(0, Math.floor(my - win));
+  const yEnd = Math.min(height - 1, Math.ceil(my + win));
+  let gCount = 0;
+  let gSumX = 0;
+  let gSumY = 0;
+  for (let y = yStart; y <= yEnd; y++) {
+    const rowOff = y * width * 4;
+    for (let x = xStart; x <= xEnd; x++) {
+      const i = rowOff + x * 4;
+      if (data[i + 3] === 255 && Math.abs(data[i] - 127) <= 6 && Math.abs(data[i + 1] - 127) <= 6 && Math.abs(data[i + 2] - 127) <= 6) {
+        gCount++;
+        gSumX += x;
+        gSumY += y;
+      }
+    }
+  }
+  const vac = mapToVac(mx, my);
+  const pos3d = vacuumToHouse3D(vac.vx, vac.vy, floorIndex);
+  let rotY = null;
+  if (gCount >= 6) {
+    const gx = gSumX / gCount;
+    const gy = gSumY / gCount;
+    const gVac = mapToVac(gx, gy);
+    rotY = vacuumHeadingToRotY(gVac.vx - vac.vx, gVac.vy - vac.vy, floorIndex);
+  }
+  return {
+    x: pos3d.x,
+    z: pos3d.z,
+    rotY,
+    vx: vac.vx,
+    vy: vac.vy,
+    mapX: mx,
+    mapY: my,
+    whitePixels: wCount,
+    lidarPixels: gCount
+  };
+}
+function resolveRoomFallback(roomName, floorIndex, roomCentroids) {
+  const key = String(roomName || "").trim().toLowerCase();
+  const map = floorIndex === 2 ? UPSTAIRS_ROOM_MAP : DOWNSTAIRS_ROOM_MAP;
+  let areaId = map[key] || null;
+  if (!areaId && key && key !== "unknown") {
+    const normalized = key.replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    areaId = map[normalized] || normalized;
+  }
+  const centroidMap = roomCentroids.get(floorIndex);
+  if (areaId && centroidMap?.has(areaId)) {
+    const c = centroidMap.get(areaId);
+    return { area_id: areaId, x: c[0], z: c[1] };
+  }
+  if (floorIndex === 2) {
+    return { area_id: "upstairs_hallway", x: -1.9, z: 0 };
+  }
+  return { area_id: "living_room", x: 3.5, z: 3.8 };
+}
+var RoborockTracker = class {
+  constructor(houseData, onPoseUpdated = null) {
+    this.onPoseUpdated = typeof onPoseUpdated === "function" ? onPoseUpdated : null;
+    this._roomCentroids = /* @__PURE__ */ new Map();
+    for (const fl of houseData?.floors || []) {
+      const m = /* @__PURE__ */ new Map();
+      for (const sp of fl.spaces || []) {
+        if (sp.isCloset || !sp.centroid) continue;
+        if (!m.has(sp.area_id)) {
+          m.set(sp.area_id, sp.centroid);
+        }
+      }
+      this._roomCentroids.set(fl.index, m);
+    }
+    this._cachedPose = { 1: null, 2: null };
+    this._lastMapSig = { 1: "", 2: "" };
+    this._lastFetchAt = 0;
+    this._reqSeq = 0;
+    this._canvas = null;
+    this._ctx = null;
+  }
+  _isActive(states) {
+    const vacState = String(states[ROBOROCK_ENTITIES.vacuum]?.state || "").toLowerCase();
+    const cleanBin = String(states[ROBOROCK_ENTITIES.cleaningBinary]?.state || "").toLowerCase();
+    const status = String(states[ROBOROCK_ENTITIES.status]?.state || "").toLowerCase();
+    if (ACTIVE_VAC_STATES.has(vacState)) return true;
+    if (cleanBin === "on") return true;
+    if (ACTIVE_STATUS_STATES.has(status) && !INACTIVE_STATUS_STATES.has(status)) return true;
+    return false;
+  }
+  _resolveFloor(states) {
+    const sel = String(states[ROBOROCK_ENTITIES.selectedMap]?.state || "").toLowerCase();
+    return sel.includes("upstairs") ? 2 : 1;
+  }
+  update(hass) {
+    const states = hass?.states || {};
+    const vacState = String(states[ROBOROCK_ENTITIES.vacuum]?.state || "docked").toLowerCase();
+    const status = String(states[ROBOROCK_ENTITIES.status]?.state || "").toLowerCase();
+    const active = this._isActive(states);
+    if (!active) {
+      return {
+        active: false,
+        status: vacState,
+        detailStatus: status,
+        floorIndex: DOCK_BOT_POSE.floorIndex,
+        x: DOCK_BOT_POSE.x,
+        z: DOCK_BOT_POSE.z,
+        rotY: DOCK_BOT_POSE.rotY,
+        patrol: false,
+        source: "dock"
+      };
+    }
+    const floorIndex = this._resolveFloor(states);
+    const mapEntityId = floorIndex === 2 ? ROBOROCK_ENTITIES.upstairsMap : ROBOROCK_ENTITIES.downstairsMap;
+    const mapEntity = states[mapEntityId];
+    const entityPicture = mapEntity?.attributes?.entity_picture || "";
+    const calibrationPoints = mapEntity?.attributes?.calibration_points || null;
+    const mapSig = `${mapEntity?.state || ""}|${entityPicture}`;
+    if (typeof window !== "undefined" && typeof fetch === "function" && entityPicture && calibrationPoints && mapSig !== this._lastMapSig[floorIndex]) {
+      const now2 = Date.now();
+      if (now2 - this._lastFetchAt >= 2e3) {
+        this._lastFetchAt = now2;
+        this._lastMapSig[floorIndex] = mapSig;
+        this._fetchAndParseMap(entityPicture, calibrationPoints, floorIndex);
+      }
+    }
+    const exact = this._cachedPose[floorIndex];
+    if (exact) {
+      return {
+        active: true,
+        status: vacState,
+        detailStatus: status,
+        floorIndex,
+        x: exact.x,
+        z: exact.z,
+        rotY: exact.rotY,
+        patrol: false,
+        source: "map"
+      };
+    }
+    const roomName = states[ROBOROCK_ENTITIES.currentRoom]?.state || "";
+    const fb = resolveRoomFallback(roomName, floorIndex, this._roomCentroids);
+    return {
+      active: true,
+      status: vacState,
+      detailStatus: status,
+      floorIndex,
+      x: fb.x,
+      z: fb.z,
+      rotY: null,
+      patrol: true,
+      patrolRadius: 1.3,
+      area_id: fb.area_id,
+      source: "room"
+    };
+  }
+  async _fetchAndParseMap(url, calibrationPoints, floorIndex) {
+    const seq = ++this._reqSeq;
+    try {
+      const resp = await fetch(url, { credentials: "same-origin" });
+      if (!resp.ok || seq !== this._reqSeq) return;
+      const blob = await resp.blob();
+      if (seq !== this._reqSeq) return;
+      let source = null;
+      let width = 0;
+      let height = 0;
+      if (typeof createImageBitmap === "function") {
+        source = await createImageBitmap(blob);
+        width = source.width;
+        height = source.height;
+      } else {
+        const objUrl = URL.createObjectURL(blob);
+        try {
+          const img = await new Promise((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = reject;
+            el.src = objUrl;
+          });
+          source = img;
+          width = img.naturalWidth || img.width;
+          height = img.naturalHeight || img.height;
+        } finally {
+          URL.revokeObjectURL(objUrl);
+        }
+      }
+      if (seq !== this._reqSeq || !width || !height) {
+        source?.close?.();
+        return;
+      }
+      if (!this._canvas) {
+        this._canvas = document.createElement("canvas");
+        this._ctx = this._canvas.getContext("2d", { willReadFrequently: true });
+      }
+      if (!this._ctx) {
+        source?.close?.();
+        return;
+      }
+      if (this._canvas.width !== width || this._canvas.height !== height) {
+        this._canvas.width = width;
+        this._canvas.height = height;
+      } else {
+        this._ctx.clearRect(0, 0, width, height);
+      }
+      this._ctx.drawImage(source, 0, 0);
+      source?.close?.();
+      const imageData = this._ctx.getImageData(0, 0, width, height);
+      const detected = detectRobotInImageData(imageData, calibrationPoints, floorIndex);
+      if (seq !== this._reqSeq || !detected) return;
+      this._cachedPose[floorIndex] = detected;
+      if (this.onPoseUpdated) this.onPoseUpdated();
+    } catch {
+    }
+  }
+};
+
 // src/furniture-builder.js
 function getBounds(poly) {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -43462,28 +43865,264 @@ function addCyl(parent, rTop, rBot, h, x, y, z, mat, segs = 12) {
   parent.add(m);
   return m;
 }
-function addRug(parent, w, d, x, z, color = 13617599) {
-  const m = new Mesh(
-    new BoxGeometry(w, 0.035, d),
-    mkMat(color, 0.96, 0)
-  );
-  m.position.set(x, 0.04, z);
+function addRoundedBox(parent, w, h, d, x, y, z, mat, r = 0.08, rotY = 0, bevelSegs = 2) {
+  const rad = Math.max(0.01, Math.min(r, w * 0.24, d * 0.24, h * 0.24));
+  const bev = Math.min(rad * 0.65, h * 0.22);
+  const hw = Math.max(0.02, w / 2 - bev);
+  const hd = Math.max(0.02, d / 2 - bev);
+  const cr = Math.max(0.01, Math.min(rad - bev * 0.5, hw * 0.45, hd * 0.45));
+  const depth = Math.max(0.01, h - bev * 2);
+  const shape = new Shape();
+  shape.moveTo(-hw + cr, -hd);
+  shape.lineTo(hw - cr, -hd);
+  shape.quadraticCurveTo(hw, -hd, hw, -hd + cr);
+  shape.lineTo(hw, hd - cr);
+  shape.quadraticCurveTo(hw, hd, hw - cr, hd);
+  shape.lineTo(-hw + cr, hd);
+  shape.quadraticCurveTo(-hw, hd, -hw, hd - cr);
+  shape.lineTo(-hw, -hd + cr);
+  shape.quadraticCurveTo(-hw, -hd, -hw + cr, -hd);
+  const geo = new ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: bev,
+    bevelSize: bev,
+    bevelSegments: bevelSegs,
+    curveSegments: 3
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, -depth / 2, 0);
+  const m = new Mesh(geo, mat);
+  m.position.set(x, y, z);
+  if (rotY) m.rotation.y = rotY;
+  m.castShadow = false;
   m.receiveShadow = true;
   parent.add(m);
   return m;
 }
-function addTV(parent, w, h, x, y, z, rotY, palette, registerDevice, entityId, label, popupKey = null) {
+function addPillow(parent, w, h, d, x, y, z, mat, rotY = 0, rotX = 0) {
+  const m = new Mesh(new SphereGeometry(0.5, 10, 8), mat);
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  if (rotY) m.rotation.y = rotY;
+  if (rotX) m.rotation.x = rotX;
+  m.castShadow = false;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+function addRug(parent, w, d, x, z, color = 13617599) {
+  return addRoundedBox(parent, w, 0.04, d, x, 0.04, z, mkMat(color, 0.96, 0), 0.25, 0, 1);
+}
+function addLeggedTable(parent, w, d, h, topThick, x, z, topMat, legMat, rotY = 0, legInset = 0.22, hasShelf = false) {
+  const g = new Group();
+  g.position.set(x, 0, z);
+  if (rotY) g.rotation.y = rotY;
+  addRoundedBox(g, w, topThick, d, 0, h - topThick / 2, 0, topMat, 0.07);
+  const legH = Math.max(0.1, h - topThick);
+  const lx = w / 2 - legInset;
+  const lz = d / 2 - legInset;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addCyl(g, 0.08, 0.055, legH, sx * lx, legH / 2, sz * lz, legMat, 8);
+    }
+  }
+  if (hasShelf) {
+    addRoundedBox(g, w - legInset * 2 + 0.14, 0.08, d - legInset * 2 + 0.14, 0, legH * 0.28, 0, legMat, 0.04, 0, 1);
+  }
+  parent.add(g);
+  return g;
+}
+function addDrawerUnit(parent, w, h, d, x, y, z, bodyMat, topMat, handleMat, drawers = 4, rotY = 0, legs = true) {
+  const g = new Group();
+  g.position.set(x, y, z);
+  if (rotY) g.rotation.y = rotY;
+  const legH = legs ? Math.min(0.26, h * 0.1) : 0;
+  const topThick = Math.min(0.14, h * 0.07);
+  const bodyH = Math.max(0.2, h - legH - topThick);
+  const bodyY = -h / 2 + legH + bodyH / 2;
+  addRoundedBox(g, w, bodyH, d, 0, bodyY, 0, bodyMat, 0.05, 0, 1);
+  addRoundedBox(g, w + 0.14, topThick, d + 0.12, 0, h / 2 - topThick / 2, 0.02, topMat, 0.05, 0, 2);
+  if (legs) {
+    const fx = w / 2 - 0.18;
+    const fz = d / 2 - 0.18;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        addCyl(g, 0.08, 0.055, legH, sx * fx, -h / 2 + legH / 2, sz * fz, bodyMat, 6);
+      }
+    }
+  }
+  const n = Math.max(1, drawers);
+  const slotH = (bodyH - 0.16) / n;
+  const dw = w - 0.24;
+  for (let i = 0; i < n; i++) {
+    const dy = bodyY - (bodyH - 0.16) / 2 + slotH * (i + 0.5);
+    addBox(g, dw, Math.max(0.08, slotH - 0.08), 0.04, 0, dy, d / 2 + 0.015, bodyMat);
+    if (w >= 2.2) {
+      addCyl(g, 0.032, 0.032, 0.06, -dw * 0.26, dy, d / 2 + 0.05, handleMat, 6).rotation.x = Math.PI / 2;
+      addCyl(g, 0.032, 0.032, 0.06, dw * 0.26, dy, d / 2 + 0.05, handleMat, 6).rotation.x = Math.PI / 2;
+    } else {
+      addCyl(g, 0.035, 0.035, 0.06, 0, dy, d / 2 + 0.05, handleMat, 6).rotation.x = Math.PI / 2;
+    }
+  }
+  parent.add(g);
+  return g;
+}
+function addTableLamp(parent, x, yBase, z, baseMat, neckMat, shadeRTop, shadeRBot, shadeH, entityId, registerLamp, palette) {
+  const baseH = Math.max(0.32, shadeH * 0.78);
+  const gourd = new Mesh(new SphereGeometry(baseH * 0.44, 12, 10), baseMat);
+  gourd.scale.set(1, 1.15, 1);
+  gourd.position.set(x, yBase + baseH * 0.48, z);
+  gourd.receiveShadow = true;
+  parent.add(gourd);
+  addCyl(parent, shadeRBot * 0.28, shadeRBot * 0.34, 0.07, x, yBase + 0.035, z, neckMat, 10);
+  addCyl(parent, 0.045, 0.055, baseH * 0.55, x, yBase + baseH * 0.92, z, neckMat, 8);
+  const shadeMat = palette.lampShade.clone();
+  shadeMat.emissiveIntensity = 0;
+  const shadeY = yBase + baseH * 1.15 + shadeH * 0.32;
+  const shade = addCyl(parent, shadeRTop, shadeRBot, shadeH, x, shadeY, z, shadeMat, 14);
+  if (registerLamp && entityId) {
+    registerLamp(entityId, shadeMat, [x, shadeY, z]);
+  }
+  return shade;
+}
+function addUpholsteredChair(parent, x, z, seatMat, legMat, rotY = 0) {
+  const g = new Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  const lx = 0.5, lz = 0.48;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addCyl(g, 0.055, 0.038, 1.38, sx * lx, 0.69, sz * lz, legMat, 6);
+    }
+  }
+  addRoundedBox(g, 1.24, 0.24, 1.22, 0, 1.46, 0, seatMat, 0.07, 0, 1);
+  const back = addRoundedBox(g, 1.18, 1.58, 0.2, 0, 2.32, 0.52, seatMat, 0.07, 0, 1);
+  back.rotation.x = 0.08;
+  parent.add(g);
+  return g;
+}
+function addBed(parent, opts) {
+  const {
+    x,
+    z,
+    w,
+    l,
+    bedH = 1.6,
+    frameMat,
+    headboardMat,
+    beddingMat,
+    sheetMat,
+    headboardH = 3.5,
+    footboardH = 0,
+    rotY = 0,
+    slatted = false,
+    tufted = false,
+    trundleMat = null,
+    loftCubbies = false
+  } = opts;
+  const g = new Group();
+  g.position.set(x, 0, z);
+  if (rotY) g.rotation.y = rotY;
+  const railH = Math.max(0.45, bedH * 0.42);
+  const px2 = w / 2 - 0.14;
+  const pz2 = l / 2 - 0.14;
+  addRoundedBox(g, w + 0.12, headboardH, 0.28, 0, headboardH / 2, -l / 2 + 0.12, headboardMat, 0.09, 0, 2);
+  if (tufted) {
+    const cols = Math.max(3, Math.round(w / 1.4));
+    for (let c = 0; c < cols; c++) {
+      const tx = -w / 2 + 0.5 + c / (cols - 1 || 1) * (w - 1);
+      addPillow(g, 0.95, 0.95, 0.18, tx, headboardH * 0.68, -l / 2 + 0.28, headboardMat);
+    }
+  }
+  if (slatted) {
+    const slats = Math.max(4, Math.floor(w / 0.72));
+    for (let i = 0; i < slats; i++) {
+      const sx = -w / 2 + 0.45 + i / (slats - 1 || 1) * (w - 0.9);
+      addBox(g, 0.12, headboardH * 0.55, 0.14, sx, headboardH * 0.6, -l / 2 + 0.22, headboardMat);
+    }
+  }
+  if (footboardH > 0) {
+    addRoundedBox(g, w + 0.1, footboardH, 0.22, 0, footboardH / 2, l / 2 - 0.11, headboardMat, 0.06, 0, 1);
+    if (slatted) {
+      const slats = Math.max(4, Math.floor(w / 0.72));
+      for (let i = 0; i < slats; i++) {
+        const sx = -w / 2 + 0.45 + i / (slats - 1 || 1) * (w - 0.9);
+        addBox(g, 0.11, footboardH * 0.68, 0.08, sx, footboardH * 0.55, l / 2 - 0.08, headboardMat);
+      }
+    }
+  }
+  if (loftCubbies) {
+    addRoundedBox(g, w, bedH * 0.72, l, 0, bedH * 0.36, 0, frameMat, 0.05, 0, 1);
+    addBox(g, 0.16, bedH * 0.68, l - 0.3, w / 2 - 0.05, bedH * 0.36, 0, headboardMat);
+    for (const sz of [-l * 0.22, l * 0.15]) {
+      addBox(g, 0.22, bedH * 0.68, 0.12, w / 2 - 0.06, bedH * 0.36, sz, headboardMat);
+    }
+    addRoundedBox(g, 0.16, 0.9, l * 0.72, w / 2 - 0.08, bedH + 0.55, -l * 0.12, headboardMat, 0.05, 0, 1);
+    addRoundedBox(g, 0.16, 0.9, l, -w / 2 + 0.08, bedH + 0.55, 0, headboardMat, 0.05, 0, 1);
+  } else {
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        addCyl(g, 0.1, 0.08, railH * 0.6, sx * px2, railH * 0.3, sz * pz2, frameMat, 6);
+      }
+    }
+    addRoundedBox(g, w, railH, l, 0, railH * 0.85, 0, frameMat, 0.06, 0, 1);
+  }
+  const matH = 0.55;
+  const matY = loftCubbies ? bedH * 0.82 : bedH - matH * 0.45;
+  addRoundedBox(g, w - 0.14, matH, l - 0.22, 0, matY, 0.06, sheetMat, 0.14, 0, 2);
+  const duvetL = l * 0.72;
+  addRoundedBox(
+    g,
+    w + 0.06,
+    matH * 0.76,
+    duvetL,
+    0,
+    matY + matH * 0.32,
+    l / 2 - duvetL / 2 + 0.04,
+    beddingMat,
+    0.16,
+    0,
+    2
+  );
+  addRoundedBox(
+    g,
+    w + 0.08,
+    0.2,
+    0.65,
+    0,
+    matY + matH * 0.58,
+    l / 2 - duvetL + 0.25,
+    sheetMat,
+    0.09,
+    0,
+    1
+  );
+  const pillowW = Math.min(2.1, (w - 0.5) / 2);
+  if (w >= 3.8) {
+    addPillow(g, pillowW, 0.48, 1.15, -pillowW * 0.55, matY + matH * 0.55, -l / 2 + 0.92, sheetMat, 0, 0.18);
+    addPillow(g, pillowW, 0.48, 1.15, pillowW * 0.55, matY + matH * 0.55, -l / 2 + 0.92, sheetMat, 0, 0.18);
+  } else {
+    addPillow(g, w * 0.72, 0.44, 1.1, 0, matY + matH * 0.54, -l / 2 + 0.88, sheetMat, 0, 0.18);
+  }
+  if (trundleMat) {
+    addRoundedBox(g, w - 0.3, 0.8, l - 0.45, 0, 0.42, 0, trundleMat, 0.07, 0, 1);
+  }
+  parent.add(g);
+  return g;
+}
+function addTV(parent, w, h, x, y, z, rotY, palette, registerDevice, entityId, label, popupKey = null, shelfMat = null) {
   const tg = new Group();
   tg.position.set(x, y, z);
   tg.rotation.y = rotY;
-  const bezel = new Mesh(new BoxGeometry(w + 0.16, h + 0.16, 0.12), palette.darkSteel);
-  bezel.position.set(0, 0, -0.05);
-  bezel.receiveShadow = true;
-  tg.add(bezel);
+  const bezel = addRoundedBox(tg, w + 0.16, h + 0.16, 0.12, 0, 0, -0.05, palette.darkSteel, 0.04, 0, 1);
   const screenMat = palette.tvScreen.clone();
-  const screen = new Mesh(new BoxGeometry(w, h, 0.08), screenMat);
-  screen.position.set(0, 0, 0.06);
+  const screen = new Mesh(new BoxGeometry(w, h, 0.06), screenMat);
+  screen.position.set(0, 0, 0.045);
   tg.add(screen);
+  if (shelfMat) {
+    addRoundedBox(tg, w * 0.58, 0.1, 0.55, 0, -h / 2 - 0.25, 0.22, shelfMat, 0.03, 0, 1);
+  }
   parent.add(tg);
   if (registerDevice && entityId) {
     registerDevice(screen, entityId, label, "media_player", screenMat, popupKey);
@@ -43491,10 +44130,73 @@ function addTV(parent, w, h, x, y, z, rotY, palette, registerDevice, entityId, l
   }
   return tg;
 }
+function buildRoborockDock(palette, registerDevice = null) {
+  const g = new Group();
+  g.name = "roborock_dock";
+  g.position.set(DOCK_POSE.x, 0, DOCK_POSE.z);
+  g.rotation.y = DOCK_POSE.rotY;
+  const tower = addRoundedBox(g, 1.12, 1.78, 1.02, 0, 0.89, -0.04, palette.roborockWhite, 0.14, 0, 2);
+  addRoundedBox(g, 1.14, 0.05, 1.04, 0, 1.56, -0.04, palette.chrome, 0.02, 0, 1);
+  addBox(g, 0.22, 0.035, 0.04, 0, 1.24, 0.47, palette.panelGlow);
+  addRoundedBox(g, 0.92, 0.52, 0.34, 0, 0.27, 0.38, palette.darkSteel, 0.08, 0, 1);
+  const ramp = addRoundedBox(g, 1.1, 0.09, 0.72, 0, 0.05, 0.72, palette.roborockWhite, 0.04, 0, 1);
+  ramp.rotation.x = 0.09;
+  for (let i = -1; i <= 1; i++) {
+    addBox(g, 0.04, 0.02, 0.56, i * 0.28, 0.095, 0.72, palette.chrome).rotation.x = 0.09;
+  }
+  if (registerDevice) {
+    registerDevice(tower, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", null, "roborock");
+    registerDevice(ramp, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", null, "roborock");
+  }
+  return g;
+}
+function buildRoborockRobot(palette, registerDevice = null) {
+  const group = new Group();
+  group.name = "roborock_robot";
+  const body = addCyl(group, 0.56, 0.54, 0.22, 0, 0.14, 0, palette.roborockWhite, 20);
+  addCyl(group, 0.5, 0.55, 0.045, 0, 0.27, 0, palette.roborockWhite, 20);
+  const bumperGeo = new CylinderGeometry(0.575, 0.565, 0.11, 16, 1, true, -Math.PI * 0.42, Math.PI * 0.84);
+  const bumper = new Mesh(bumperGeo, palette.darkSteel);
+  bumper.position.set(0, 0.11, 0);
+  group.add(bumper);
+  addCyl(group, 0.17, 0.19, 0.09, 0, 0.33, 0.14, palette.roborockWhite, 14);
+  addCyl(group, 0.14, 0.14, 0.03, 0, 0.365, 0.14, palette.darkSteel, 14);
+  const ringMat = mkMat(2278750, 0.28, 0.1, {
+    emissive: new Color(2278750),
+    emissiveIntensity: 0.45
+  });
+  const ringGeo = new TorusGeometry(0.32, 0.028, 8, 20);
+  ringGeo.rotateX(Math.PI / 2);
+  const ring = new Mesh(ringGeo, ringMat);
+  ring.position.set(0, 0.295, 0);
+  group.add(ring);
+  const haloMat = new MeshBasicMaterial({
+    color: 3718648,
+    transparent: true,
+    opacity: 0.45,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    side: DoubleSide
+  });
+  const haloGeo = new RingGeometry(0.62, 0.92, 24);
+  haloGeo.rotateX(-Math.PI / 2);
+  const haloMesh = new Mesh(haloGeo, haloMat);
+  haloMesh.position.set(0, 0.045, 0);
+  haloMesh.visible = false;
+  group.add(haloMesh);
+  if (registerDevice) {
+    registerDevice(body, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", ringMat, "roborock");
+    registerDevice(ring, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", null, "roborock");
+  }
+  return { group, ringMat, haloMesh, haloMat };
+}
 function createFurniturePalette(textures) {
   return {
     graySofa: mkMat(9275779, 0.88),
+    graySofaDark: mkMat(7762540, 0.88),
     blueSofa: mkMat(3825538, 0.86),
+    pillowTeal: mkMat(8693685, 0.88),
+    pillowCream: mkMat(15065043, 0.9),
     leatherDark: mkMat(2892832, 0.45),
     darkWood: mkMat(3549216, 0.62),
     walnut: mkMat(6045222, 0.58),
@@ -43508,6 +44210,8 @@ function createFurniturePalette(textures) {
     coralBed: mkMat(13189702, 0.56),
     redMetal: mkMat(12068907, 0.36, 0.55),
     darkSteel: mkMat(2237996, 0.38, 0.65),
+    glassBase: mkMat(14478324, 0.14, 0.15, { transparent: true, opacity: 0.72 }),
+    mirrorGlass: mkMat(14476522, 0.08, 0.85),
     tvScreen: mkMat(1053722, 0.16, 0.45, {
       emissive: new Color(793134),
       emissiveIntensity: 0.35
@@ -43522,6 +44226,7 @@ function createFurniturePalette(textures) {
       emissiveIntensity: 0.45
     }),
     chrome: mkMat(13751771, 0.25, 0.8),
+    brass: mkMat(11900252, 0.32, 0.72),
     butcher: new MeshStandardMaterial({
       map: textures.butcherBlock,
       roughness: 0.55
@@ -43531,10 +44236,22 @@ function createFurniturePalette(textures) {
       roughness: 0.28,
       metalness: 0.12
     }),
+    brick: new MeshStandardMaterial({
+      map: textures.brick,
+      roughness: 0.88,
+      metalness: 0.02
+    }),
     whitePorcelain: mkMat(16250869, 0.2, 0.05),
     greyDresser: mkMat(7171177, 0.68),
     crateWhite: mkMat(15263974, 0.45, 0.2),
-    roborockWhite: mkMat(15921903, 0.3, 0.15)
+    roborockWhite: mkMat(15921903, 0.3, 0.15),
+    bookColors: [
+      mkMat(3900150, 0.75),
+      mkMat(15680580, 0.75),
+      mkMat(16096779, 0.75),
+      mkMat(1096065, 0.75),
+      mkMat(9133302, 0.75)
+    ]
   };
 }
 function buildRoomFurniture(space, floor, palette, registerDevice = null, registerLamp = null) {
@@ -43543,58 +44260,115 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
   const id = space.area_id;
   const g = new Group();
   g.name = `furniture_${id}`;
-  const addLampShade = (rTop, rBot, h, x, y, z, entityId) => {
-    const shadeMat = palette.lampShade.clone();
-    shadeMat.emissiveIntensity = 0;
-    const shade = addCyl(g, rTop, rBot, h, x, y, z, shadeMat, 12);
-    if (registerLamp && entityId) {
-      registerLamp(entityId, shadeMat, [x, y, z]);
-    }
-    return shade;
-  };
   if (floor.index === 1 && id === "kitchen") {
     for (let i = -1; i <= 1; i++) {
       const sx = -8.75 + i * 1.6;
       const sz = -2.85;
-      addCyl(g, 0.1, 0.14, 2, sx, 1, sz, palette.darkSteel, 6);
-      addBox(g, 0.9, 0.12, 0.9, sx, 2.04, sz, palette.warmWood);
+      const stool = new Group();
+      stool.position.set(sx, 0, sz);
+      for (const lx of [-1, 1]) {
+        for (const lz of [-1, 1]) {
+          const leg = addCyl(stool, 0.045, 0.038, 2.02, lx * 0.34, 0.99, lz * 0.34, palette.darkSteel, 6);
+          leg.rotation.z = lx * -0.07;
+          leg.rotation.x = lz * 0.07;
+        }
+      }
+      addBox(stool, 0.74, 0.05, 0.05, 0, 0.65, 0.36, palette.darkSteel);
+      addBox(stool, 0.74, 0.05, 0.05, 0, 0.65, -0.36, palette.darkSteel);
+      addBox(stool, 0.05, 0.05, 0.74, 0.36, 0.65, 0, palette.darkSteel);
+      addBox(stool, 0.05, 0.05, 0.74, -0.36, 0.65, 0, palette.darkSteel);
+      addRoundedBox(stool, 0.9, 0.14, 0.9, 0, 2.06, 0, palette.warmWood, 0.08, 0, 1);
+      g.add(stool);
     }
-    addBox(g, 1.5, 1.05, 0.1, -6.2, 4.6, 0.18, palette.darkSteel);
-    addBox(g, 1.36, 0.9, 0.12, -6.2, 4.6, 0.2, palette.panelGlow);
+    addRoundedBox(g, 1.5, 1.05, 0.1, -6.2, 4.6, 0.18, palette.darkSteel, 0.05, 0, 1);
+    addBox(g, 1.36, 0.9, 0.08, -6.2, 4.6, 0.21, palette.panelGlow);
     return g;
   }
   if (floor.index === 1 && id === "dining_room") {
-    addCyl(g, 0.35, 0.95, 2.35, 8.2, 1.2, -5.8, palette.darkWood, 12);
-    addCyl(g, 2.55, 2.55, 0.18, 8.2, 2.45, -5.8, palette.darkWood, 18);
+    addCyl(g, 0.42, 0.56, 0.32, 8.2, 0.16, -5.8, palette.darkWood, 12);
+    for (let i = 0; i < 4; i++) {
+      const ang = i / 4 * Math.PI * 2 + Math.PI * 0.25;
+      const foot = addRoundedBox(g, 0.34, 0.22, 1.35, 8.2 + Math.sin(ang) * 0.7, 0.12, -5.8 + Math.cos(ang) * 0.7, palette.darkWood, 0.05, ang, 1);
+      foot.rotation.x = 0.08;
+    }
+    addCyl(g, 0.3, 0.42, 2.05, 8.2, 1.25, -5.8, palette.darkWood, 14);
+    addCyl(g, 2.6, 2.52, 0.18, 8.2, 2.42, -5.8, palette.darkWood, 24);
+    addCyl(g, 2.48, 2.48, 0.05, 8.2, 2.52, -5.8, palette.walnut, 24);
     for (let i = 0; i < 5; i++) {
       const ang = i / 5 * Math.PI * 2 + 0.3;
-      const cx = 8.2 + Math.cos(ang) * 3.15;
-      const cz = -5.8 + Math.sin(ang) * 3.15;
-      addBox(g, 1.25, 0.22, 1.25, cx, 1.48, cz, palette.creamFabric, -ang);
-      addBox(g, 0.2, 1.85, 1.2, cx + Math.cos(ang) * 0.55, 2.25, cz + Math.sin(ang) * 0.55, palette.creamFabric, -ang);
+      const cx = 8.2 + Math.cos(ang) * 3.18;
+      const cz = -5.8 + Math.sin(ang) * 3.18;
+      addUpholsteredChair(g, cx, cz, palette.creamFabric, palette.darkWood, Math.atan2(Math.cos(ang), Math.sin(ang)));
     }
-    addBox(g, 1.65, 2.85, 4.1, 12.75, 1.44, -2.15, palette.darkWood);
-    addCyl(g, 0.22, 0.32, 0.85, 12.75, 3.28, -0.8, palette.chrome, 10);
-    addLampShade(0.45, 0.65, 0.72, 12.75, 3.95, -0.8, "light.buffet_lamp");
-    addBox(g, 3.4, 2.25, 2.15, 3.9, 1.15, -10.55, palette.crateWhite);
-    addBox(g, 0.45, 0.45, 0.14, 2.75, 4.75, 0.08, palette.darkSteel);
+    addDrawerUnit(g, 4.1, 2.85, 1.65, 12.75, 1.44, -2.15, palette.darkWood, palette.darkWood, palette.brass, 3, -Math.PI / 2, true);
+    addTableLamp(g, 12.75, 2.86, -0.8, palette.chrome, palette.chrome, 0.44, 0.64, 0.72, "light.buffet_lamp", registerLamp, palette);
+    const crate = new Group();
+    crate.position.set(3.9, 0, -10.55);
+    const cw = 3.4, ch = 2.2, cd = 2.15;
+    addRoundedBox(crate, cw, 0.1, cd, 0, 0.06, 0, palette.crateWhite, 0.04, 0, 1);
+    addRoundedBox(crate, cw * 0.75, 0.12, cd * 0.72, -0.2, 0.16, 0, palette.creamFabric, 0.06, 0, 1);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        addBox(crate, 0.08, ch, 0.08, sx * (cw / 2 - 0.04), ch / 2, sz * (cd / 2 - 0.04), palette.crateWhite);
+      }
+    }
+    addBox(crate, cw, 0.08, 0.08, 0, ch, cd / 2 - 0.04, palette.crateWhite);
+    addBox(crate, cw, 0.08, 0.08, 0, ch, -cd / 2 + 0.04, palette.crateWhite);
+    addBox(crate, 0.08, 0.08, cd, cw / 2 - 0.04, ch, 0, palette.crateWhite);
+    addBox(crate, 0.08, 0.08, cd, -cw / 2 + 0.04, ch, 0, palette.crateWhite);
+    for (let bx = -cw / 2 + 0.42; bx < cw / 2 - 0.2; bx += 0.42) {
+      addBox(crate, 0.035, ch - 0.08, 0.035, bx, ch / 2, cd / 2 - 0.04, palette.crateWhite);
+      addBox(crate, 0.035, ch - 0.08, 0.035, bx, ch / 2, -cd / 2 + 0.04, palette.crateWhite);
+    }
+    for (let bz = -cd / 2 + 0.42; bz < cd / 2 - 0.2; bz += 0.42) {
+      addBox(crate, 0.035, ch - 0.08, 0.035, cw / 2 - 0.04, ch / 2, bz, palette.crateWhite);
+      addBox(crate, 0.035, ch - 0.08, 0.035, -cw / 2 + 0.04, ch / 2, bz, palette.crateWhite);
+    }
+    g.add(crate);
+    addRoundedBox(g, 0.48, 0.48, 0.14, 2.75, 4.75, 0.08, palette.darkSteel, 0.08, 0, 1);
     const thermoMat = palette.panelGlow.clone();
-    const thermoScreen = addBox(g, 0.35, 0.35, 0.16, 2.75, 4.75, 0.09, thermoMat);
+    const thermoScreen = addRoundedBox(g, 0.36, 0.36, 0.08, 2.75, 4.75, 0.13, thermoMat, 0.06, 0, 1);
     if (registerDevice) {
       registerDevice(thermoScreen, "climate.downstairs", "Downstairs Thermostat", "climate", thermoMat, "thermostat_downstairs");
     }
     return g;
   }
   if (floor.index === 1 && id === "living_room") {
-    addRug(g, 11.5, 8.2, 6.2, 6.2, 13288375);
-    addBox(g, 8.4, 1.45, 3, 6.6, 0.74, 9.8, palette.graySofa);
-    addBox(g, 8.4, 1.65, 0.7, 6.6, 1.95, 11.05, palette.graySofa);
-    addBox(g, 3, 1.45, 5.6, 3.8, 0.74, 6.2, palette.graySofa);
-    addBox(g, 0.7, 1.65, 5.6, 2.55, 1.95, 6.2, palette.graySofa);
-    addBox(g, 3.1, 1.25, 2.8, 6.8, 0.64, 6.4, palette.leatherDark);
-    addBox(g, 1.3, 2.35, 4.4, 1.55, 1.2, 6.4, palette.walnut);
-    addCyl(g, 0.25, 0.38, 0.9, 1.55, 2.8, 8, palette.chrome, 10);
-    addLampShade(0.52, 0.72, 0.75, 1.55, 3.55, 8, "light.table_lamp");
+    addRug(g, 11.4, 8.1, 6.2, 6.2, 13288375);
+    const sofaBase = (w, d, cx, cz) => {
+      addRoundedBox(g, w, 0.56, d, cx, 0.5, cz, palette.graySofaDark, 0.09, 0, 1);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addCyl(g, 0.09, 0.06, 0.24, cx + sx * (w / 2 - 0.25), 0.12, cz + sz * (d / 2 - 0.25), palette.darkWood, 6);
+        }
+      }
+    };
+    sofaBase(8.5, 3, 6.65, 9.8);
+    sofaBase(3, 5.5, 3.8, 6.25);
+    for (let i = 0; i < 3; i++) {
+      addRoundedBox(g, 2.66, 0.52, 2.28, 3.95 + i * 2.72, 1.04, 9.48, palette.graySofa, 0.18, 0, 2);
+      const bk = addRoundedBox(g, 2.6, 1.35, 0.68, 3.95 + i * 2.72, 1.88, 10.82, palette.graySofa, 0.18, 0, 2);
+      bk.rotation.x = -0.15;
+    }
+    for (let i = 0; i < 2; i++) {
+      addRoundedBox(g, 2.26, 0.52, 2.58, 4.12, 1.04, 4.95 + i * 2.64, palette.graySofa, 0.18, 0, 2);
+      const bk = addRoundedBox(g, 0.68, 1.35, 2.52, 2.78, 1.88, 4.95 + i * 2.64, palette.graySofa, 0.18, 0, 2);
+      bk.rotation.z = 0.15;
+    }
+    addRoundedBox(g, 0.65, 1.25, 3, 10.82, 1.34, 9.8, palette.graySofa, 0.18, 0, 2);
+    addRoundedBox(g, 3, 1.25, 0.65, 3.8, 1.34, 3.55, palette.graySofa, 0.18, 0, 2);
+    addPillow(g, 1.05, 0.92, 0.36, 4.4, 1.62, 9.95, palette.pillowTeal, 0.45, -0.2);
+    addPillow(g, 0.95, 0.85, 0.34, 4.9, 1.56, 9.65, palette.pillowCream, -0.2, -0.15);
+    addPillow(g, 1.05, 0.92, 0.36, 4.2, 1.62, 5.1, palette.pillowTeal, 1.25, 0.18);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        addCyl(g, 0.11, 0.08, 0.22, 6.8 + sx * 1.22, 0.11, 6.4 + sz * 1.08, palette.darkWood, 8);
+      }
+    }
+    addRoundedBox(g, 3.05, 0.62, 2.75, 6.8, 0.52, 6.4, palette.leatherDark, 0.12, 0, 2);
+    addRoundedBox(g, 3.12, 0.44, 2.82, 6.8, 1.02, 6.4, palette.leatherDark, 0.2, 0, 2);
+    addLeggedTable(g, 1.32, 4.4, 2.35, 0.16, 1.55, 6.4, palette.walnut, palette.darkWood, 0, 0.18, true);
+    addTableLamp(g, 1.55, 2.36, 8, palette.glassBase, palette.chrome, 0.52, 0.72, 0.78, "light.table_lamp", registerLamp, palette);
     addTV(
       g,
       3.6,
@@ -43607,42 +44381,72 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
       registerDevice,
       "media_player.living_room_tv_2",
       "Living Room TV",
-      "tv_living_room"
+      "tv_living_room",
+      palette.whiteWood
     );
-    const dock = addBox(g, 1.2, 1.75, 1.2, -3.7, 0.9, 1.65, palette.roborockWhite);
-    const bot = addCyl(g, 0.52, 0.52, 0.28, -3.7, 0.16, 2.45, palette.roborockWhite, 12);
-    const ringMat = mkMat(2278750, 0.3, 0.1, {
-      emissive: new Color(2278750),
-      emissiveIntensity: 0.45
-    });
-    const ring = addCyl(g, 0.32, 0.32, 0.06, -3.7, 0.31, 2.45, ringMat, 12);
-    if (registerDevice) {
-      registerDevice(bot, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", ringMat, "roborock");
-      registerDevice(dock, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", null, "roborock");
-      registerDevice(ring, "vacuum.roborock_q_revo", "Roborock Q Revo", "vacuum", null, "roborock");
-    }
+    g.add(buildRoborockDock(palette, registerDevice));
     return g;
   }
   if (floor.index === 1 && id === "playroom") {
     addRug(g, 6.4, 8.4, 18.6, 5.6, 10134700);
-    addBox(g, 3.4, 1.4, 2.4, 19.6, 0.72, 0.4, palette.warmWood);
-    addBox(g, 1.3, 2.9, 2.6, 21.6, 1.47, 4.2, palette.whiteWood);
+    addLeggedTable(g, 3.4, 2.4, 1.4, 0.16, 19.6, 0.4, palette.warmWood, palette.warmWood, 0, 0.18, false);
+    addBox(g, 3.4, 0.14, 0.1, 19.6, 1.47, 1.55, palette.walnut);
+    addBox(g, 3.4, 0.14, 0.1, 19.6, 1.47, -0.75, palette.walnut);
+    addBox(g, 0.1, 0.14, 2.4, 17.95, 1.47, 0.4, palette.walnut);
+    addBox(g, 0.1, 0.14, 2.4, 21.25, 1.47, 0.4, palette.walnut);
+    addBox(g, 2.2, 0.04, 0.18, 19.6, 1.42, 0.9, palette.graySofa);
+    addBox(g, 2.2, 0.04, 0.18, 19.6, 1.42, -0.1, palette.graySofa);
+    const pk = new Group();
+    pk.position.set(21.6, 0, 4.2);
+    pk.rotation.y = -Math.PI / 2;
+    addRoundedBox(pk, 2.6, 1.45, 1.25, 0, 0.74, 0, palette.whiteWood, 0.06, 0, 1);
+    addRoundedBox(pk, 2.66, 0.12, 1.32, 0, 1.5, 0, palette.warmWood, 0.04, 0, 1);
+    addRoundedBox(pk, 2.6, 1.45, 0.22, 0, 2.24, -0.5, palette.whiteWood, 0.05, 0, 1);
+    addRoundedBox(pk, 2.5, 0.14, 0.56, 0, 2.95, -0.34, palette.whiteWood, 0.04, 0, 1);
+    addBox(pk, 0.85, 0.68, 0.04, -0.58, 0.74, 0.63, palette.darkSteel);
+    addBox(pk, 0.64, 0.36, 0.04, 0.62, 1.55, 0.08, palette.chrome);
+    addCyl(pk, 0.04, 0.04, 0.28, 0.62, 1.7, -0.22, palette.chrome, 6);
+    for (let i = 0; i < 3; i++) {
+      addCyl(pk, 0.05, 0.05, 0.06, -0.82 + i * 0.24, 1.34, 0.65, palette.coralBed, 6).rotation.x = Math.PI / 2;
+    }
+    g.add(pk);
     return g;
   }
   if (floor.index === 1 && id === "mudroom") {
-    addBox(g, 1.4, 1.6, 4.2, -19.65, 0.82, -2.5, palette.darkWood);
-    addBox(g, 0.3, 2.2, 4.2, -20.2, 4.1, -2.5, palette.darkWood);
+    addLeggedTable(g, 1.42, 4.2, 1.62, 0.16, -19.65, -2.5, palette.walnut, palette.darkWood, 0, 0.16, true);
+    addRoundedBox(g, 0.18, 0.42, 4.2, -20.26, 4.55, -2.5, palette.walnut, 0.04, 0, 1);
+    for (let i = -2; i <= 2; i++) {
+      addCyl(g, 0.04, 0.04, 0.18, -20.12, 4.5, -2.5 + i * 0.78, palette.darkSteel, 6).rotation.z = Math.PI / 2;
+    }
     return g;
   }
   if (floor.index === 2 && id === "master_bedroom") {
     addRug(g, 8.8, 7.6, 7.6, 5.6, 12235947);
     addBox(g, 11.2, 7.2, 0.14, 7.9, 3.65, 1.68, palette.slateBlue);
-    addBox(g, 6.1, 1.6, 6.4, 7.6, 0.82, 5.2, palette.sageBedding);
-    addBox(g, 6.2, 3.6, 0.45, 7.6, 1.85, 2, palette.graySofa);
-    addBox(g, 1.5, 1.8, 1.5, 3.6, 0.92, 2.5, palette.greyDresser);
-    addBox(g, 1.5, 1.8, 1.5, 11.6, 0.92, 2.5, palette.greyDresser);
-    addLampShade(0.25, 0.36, 0.72, 11.6, 2.2, 2.5, "light.lamp");
-    addBox(g, 2.4, 3.6, 1.7, 1.4, 1.82, 10.6, palette.greyDresser);
+    addBed(g, {
+      x: 7.6,
+      z: 5.2,
+      w: 6.1,
+      l: 6.4,
+      bedH: 1.65,
+      frameMat: palette.graySofaDark,
+      headboardMat: palette.graySofa,
+      beddingMat: palette.sageBedding,
+      sheetMat: palette.pillowCream,
+      headboardH: 3.75,
+      tufted: true
+    });
+    addDrawerUnit(g, 1.5, 1.85, 1.45, 3.6, 0.94, 2.5, palette.greyDresser, palette.greyDresser, palette.chrome, 2, 0, true);
+    addDrawerUnit(g, 1.5, 1.85, 1.45, 11.6, 0.94, 2.5, palette.greyDresser, palette.greyDresser, palette.chrome, 2, 0, true);
+    addTableLamp(g, 11.6, 1.88, 2.5, palette.chrome, palette.chrome, 0.28, 0.4, 0.72, "light.lamp", registerLamp, palette);
+    addDrawerUnit(g, 2.45, 3.65, 1.68, 1.45, 1.84, 10.6, palette.greyDresser, palette.greyDresser, palette.darkSteel, 5, Math.PI, true);
+    const mirrorGroup = new Group();
+    mirrorGroup.position.set(10.3, 0, 10.6);
+    mirrorGroup.rotation.y = -Math.PI * 0.75;
+    mirrorGroup.rotation.x = -0.14;
+    addRoundedBox(mirrorGroup, 1.45, 4.4, 0.14, 0, 2.18, 0, palette.walnut, 0.04, 0, 1);
+    addBox(mirrorGroup, 1.22, 4.12, 0.06, 0, 2.18, 0.06, palette.mirrorGlass);
+    g.add(mirrorGroup);
     addTV(
       g,
       2.8,
@@ -43660,9 +44464,9 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
     return g;
   }
   if (floor.index === 2 && id === "upstairs_hallway") {
-    addBox(g, 0.45, 0.45, 0.14, -2.5, 4.75, 0.45, palette.darkSteel);
+    addRoundedBox(g, 0.48, 0.48, 0.14, -2.5, 4.75, 0.45, palette.darkSteel, 0.08, 0, 1);
     const upThermoMat = palette.panelGlow.clone();
-    const upThermoScreen = addBox(g, 0.35, 0.35, 0.16, -2.5, 4.75, 0.46, upThermoMat);
+    const upThermoScreen = addRoundedBox(g, 0.36, 0.36, 0.08, -2.5, 4.75, 0.5, upThermoMat, 0.06, 0, 1);
     if (registerDevice) {
       registerDevice(upThermoScreen, "climate.upstairs", "Upstairs Thermostat", "climate", upThermoMat, "thermostat_upstairs");
     }
@@ -43670,27 +44474,90 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
   }
   if (floor.index === 2 && id === "maggie_s_room") {
     addRug(g, 7.2, 7.2, 8.2, -5.8, 12632772);
-    addBox(g, 3.4, 2.8, 6.4, 4.4, 1.42, -7.8, palette.whiteWood);
-    addBox(g, 3.1, 0.35, 6, 4.4, 2.95, -7.8, palette.creamFabric);
-    addBox(g, 2.8, 1.65, 2, 11.7, 0.85, -10.5, palette.pinkTable);
-    addBox(g, 1.4, 2.5, 4.6, 12.9, 1.27, -5.6, palette.whiteWood);
-    addLampShade(0.28, 0.36, 0.8, 12.9, 2.92, -6.9, "light.bookshelf_lamp");
+    addBed(g, {
+      x: 4.4,
+      z: -7.8,
+      w: 3.4,
+      l: 6.4,
+      bedH: 2.75,
+      frameMat: palette.whiteWood,
+      headboardMat: palette.whiteWood,
+      beddingMat: palette.pillowCream,
+      sheetMat: palette.pillowTeal,
+      headboardH: 3.7,
+      footboardH: 3.4,
+      slatted: true,
+      loftCubbies: true
+    });
+    addLeggedTable(g, 2.8, 2, 1.65, 0.14, 11.7, -10.5, palette.pinkTable, palette.pinkTable, 0, 0.16, false);
+    addBox(g, 2.8, 0.16, 0.1, 11.7, 1.72, -9.55, palette.pinkTable);
+    addBox(g, 2.8, 0.16, 0.1, 11.7, 1.72, -11.45, palette.pinkTable);
+    addBox(g, 0.1, 0.16, 2, 10.35, 1.72, -10.5, palette.pinkTable);
+    addBox(g, 0.1, 0.16, 2, 13.05, 1.72, -10.5, palette.pinkTable);
+    const shelf = new Group();
+    shelf.position.set(12.9, 0, -5.6);
+    addRoundedBox(shelf, 1.32, 0.12, 4.6, 0, 2.48, 0, palette.whiteWood, 0.04, 0, 1);
+    addRoundedBox(shelf, 1.32, 0.12, 4.6, 0, 1.28, 0, palette.whiteWood, 0.04, 0, 1);
+    addRoundedBox(shelf, 1.32, 0.12, 4.6, 0, 0.14, 0, palette.whiteWood, 0.04, 0, 1);
+    for (const sz of [-2.22, -0.74, 0.74, 2.22]) {
+      addBox(shelf, 1.24, 2.38, 0.1, 0, 1.3, sz, palette.whiteWood);
+    }
+    for (let i = 0; i < 6; i++) {
+      addBox(shelf, 0.75, 0.65, 0.28, -0.1, 1.66, -1.7 + i * 0.65, palette.bookColors[i % palette.bookColors.length]);
+      addBox(shelf, 0.72, 0.58, 0.3, -0.1, 0.48, -1.6 + i * 0.62, palette.bookColors[(i + 2) % palette.bookColors.length]);
+    }
+    g.add(shelf);
+    addTableLamp(g, 12.9, 2.54, -6.9, palette.pillowTeal, palette.chrome, 0.28, 0.38, 0.72, "light.bookshelf_lamp", registerLamp, palette);
+    addRoundedBox(g, 1.65, 0.72, 1.55, 10.6, 0.42, -5.1, palette.whiteWood, 0.16, -0.5, 2);
+    addRoundedBox(g, 1.65, 1.15, 0.42, 10.95, 1.02, -4.65, palette.whiteWood, 0.16, -0.5, 2);
     return g;
   }
   if (floor.index === 2 && id === "max_s_room") {
-    addBox(g, 4.6, 1.7, 6.2, -6.8, 0.87, -8.5, palette.navyBedding);
-    addBox(g, 4.8, 3.4, 0.35, -6.8, 1.75, -11.55, palette.whiteWood);
-    addBox(g, 4.8, 2.3, 0.3, -6.8, 1.18, -5.4, palette.whiteWood);
-    addBox(g, 3.2, 3.1, 1.7, -11.8, 1.57, -10.5, palette.whiteWood);
-    addBox(g, 2.5, 2, 2.5, -12.2, 1.02, -3.5, palette.graySofa);
-    addBox(g, 2.8, 2.5, 1.1, -9.8, 1.27, -1.2, palette.whiteWood);
-    addLampShade(0.22, 0.3, 0.65, -9.1, 2.85, -1.2, "light.bookshelf_lamp_2");
+    addBed(g, {
+      x: -6.8,
+      z: -8.5,
+      w: 4.6,
+      l: 6.2,
+      bedH: 1.72,
+      frameMat: palette.whiteWood,
+      headboardMat: palette.whiteWood,
+      beddingMat: palette.navyBedding,
+      sheetMat: palette.pillowCream,
+      headboardH: 3.45,
+      footboardH: 2.35,
+      slatted: true
+    });
+    addDrawerUnit(g, 3.2, 3.05, 1.65, -11.8, 1.54, -10.5, palette.whiteWood, palette.whiteWood, palette.chrome, 4, 0, true);
+    addBox(g, 3.26, 0.18, 0.1, -11.8, 3.16, -11.28, palette.whiteWood);
+    const glider = new Group();
+    glider.position.set(-12.2, 0, -3.5);
+    glider.rotation.y = Math.PI * 0.48;
+    addRoundedBox(glider, 2.35, 0.85, 2.3, 0, 0.55, 0, palette.graySofaDark, 0.14, 0, 1);
+    addRoundedBox(glider, 1.78, 0.42, 1.85, 0, 1.08, 0.12, palette.graySofa, 0.16, 0, 2);
+    addRoundedBox(glider, 2.25, 1.45, 0.55, 0, 1.68, -0.82, palette.graySofa, 0.18, 0, 2).rotation.x = -0.14;
+    addRoundedBox(glider, 0.45, 1.05, 2.25, -1.02, 1.32, 0, palette.graySofa, 0.16, 0, 2);
+    addRoundedBox(glider, 0.45, 1.05, 2.25, 1.02, 1.32, 0, palette.graySofa, 0.16, 0, 2);
+    addPillow(glider, 0.9, 0.72, 0.3, 0, 1.52, -0.35, palette.pillowCream, 0, -0.2);
+    g.add(glider);
+    const bShelf = new Group();
+    bShelf.position.set(-9.8, 0, -1.2);
+    addRoundedBox(bShelf, 2.8, 0.12, 1.08, 0, 2.48, 0, palette.whiteWood, 0.04, 0, 1);
+    addRoundedBox(bShelf, 2.8, 0.12, 1.08, 0, 1.28, 0, palette.whiteWood, 0.04, 0, 1);
+    addRoundedBox(bShelf, 2.8, 0.12, 1.08, 0, 0.14, 0, palette.whiteWood, 0.04, 0, 1);
+    for (const sx of [-1.32, 0, 1.32]) addBox(bShelf, 0.1, 2.38, 1.02, sx, 1.3, 0, palette.whiteWood);
+    for (let i = 0; i < 4; i++) addBox(bShelf, 0.28, 0.62, 0.7, -0.9 + i * 0.56, 1.65, 0, palette.bookColors[i]);
+    g.add(bShelf);
+    addTableLamp(g, -9.1, 2.54, -1.2, palette.whiteWood, palette.chrome, 0.22, 0.32, 0.65, "light.bookshelf_lamp_2", registerLamp, palette);
     return g;
   }
   if (floor.index === 2 && id === "office") {
     addRug(g, 4.8, 5.2, -6.6, 7.6, 10194306);
-    addBox(g, 2.2, 2.45, 5.6, -4.1, 1.24, 7.8, palette.walnut);
-    addBox(g, 1.4, 2.35, 1.6, -4.1, 1.2, 5.8, palette.whiteWood);
+    addRoundedBox(g, 2.25, 0.16, 5.6, -4.1, 2.38, 7.8, palette.walnut, 0.06, 0, 2);
+    addDrawerUnit(g, 1.62, 2.28, 1.85, -4.1, 1.15, 5.95, palette.whiteWood, palette.whiteWood, palette.chrome, 3, -Math.PI / 2, false);
+    addBox(g, 0.12, 2.3, 0.12, -3.25, 1.15, 10.2, palette.darkSteel);
+    addBox(g, 0.12, 2.3, 0.12, -4.95, 1.15, 10.2, palette.darkSteel);
+    addBox(g, 1.75, 0.1, 0.1, -4.1, 0.25, 10.2, palette.darkSteel);
+    addRoundedBox(g, 0.52, 0.05, 1.25, -4.75, 2.49, 7.8, palette.darkSteel, 0.02, 0, 1);
     addTV(
       g,
       3.4,
@@ -43705,28 +44572,91 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
       "Office TV",
       "tv_office"
     );
-    addCyl(g, 0.95, 0.8, 1.65, -6.2, 0.85, 7.8, palette.creamFabric, 10);
-    addBox(g, 4.8, 1.65, 1.8, -6.8, 0.84, 10.9, palette.walnut);
-    addBox(g, 1.1, 5.6, 2.6, -10.2, 2.82, 6.2, palette.darkWood);
+    const sw = new Group();
+    sw.position.set(-6.2, 0, 7.8);
+    sw.rotation.y = Math.PI / 2;
+    addCyl(sw, 0.08, 0.08, 1.15, 0, 0.72, 0, palette.brass, 8);
+    for (let i = 0; i < 5; i++) {
+      const ang = i / 5 * Math.PI * 2;
+      const spoke = addBox(sw, 0.09, 0.08, 0.85, Math.sin(ang) * 0.42, 0.18, Math.cos(ang) * 0.42, palette.brass);
+      spoke.rotation.y = ang;
+      addCyl(sw, 0.07, 0.07, 0.1, Math.sin(ang) * 0.78, 0.08, Math.cos(ang) * 0.78, palette.darkSteel, 6).rotation.z = Math.PI / 2;
+    }
+    addRoundedBox(sw, 1.52, 0.34, 1.48, 0, 1.38, 0, palette.creamFabric, 0.16, 0, 2);
+    const sBack = addRoundedBox(sw, 1.42, 1.18, 0.34, 0, 2.02, -0.58, palette.creamFabric, 0.16, 0, 2);
+    sBack.rotation.x = -0.14;
+    g.add(sw);
+    addLeggedTable(g, 4.8, 1.8, 1.65, 0.16, -6.8, 10.9, palette.walnut, palette.darkWood, 0, 0.2, true);
+    const pipe = new Group();
+    pipe.position.set(-10.2, 0, 6.2);
+    for (const sx of [-0.42, 0.42]) {
+      for (const sz of [-1.18, 1.18]) {
+        addCyl(pipe, 0.045, 0.045, 5.5, sx, 2.75, sz, palette.darkSteel, 6);
+      }
+    }
+    for (const hy of [0.8, 2, 3.2, 4.4, 5.4]) {
+      addRoundedBox(pipe, 1.1, 0.1, 2.65, 0, hy, 0, palette.walnut, 0.03, 0, 1);
+    }
+    for (let i = 0; i < 4; i++) {
+      addBox(pipe, 0.65, 0.55, 0.28, 0, 2.34, -0.6 + i * 0.38, palette.bookColors[i]);
+    }
+    g.add(pipe);
     return g;
   }
   if (floor.index === 3 && id === "madeleine_s_room") {
-    addBox(g, 2.3, 5.1, 2, -1.3, 2.55, -1, palette.walnut);
-    addBox(g, 0.4, 2.6, 3.5, 13.45, 1.32, 1, palette.coralBed);
-    addBox(g, 6.2, 1.65, 3.4, 10.35, 0.84, 1, palette.coralBed);
-    addBox(g, 5.8, 0.3, 3.1, 10.35, 1.82, 1, palette.creamFabric);
-    addBox(g, 5.4, 0.85, 3, 10.35, 0.44, -2.1, palette.coralBed);
-    addBox(g, 3.2, 2.65, 1.6, 3.1, 1.34, -1.32, palette.whiteWood, Math.PI * 0.25);
-    addBox(g, 1.1, 1.45, 1.1, 4.12, 0.74, -0.3, palette.creamFabric, Math.PI * 0.25);
-    addCyl(g, 0.16, 0.22, 0.5, 3.1, 2.88, -1.32, palette.chrome, 10);
-    addLampShade(0.28, 0.42, 0.55, 3.1, 3.35, -1.32, "light.hue_color_lamp_2");
-    addBox(g, 2.8, 2.8, 1.5, -10.2, 1.42, -1.8, palette.whiteWood);
+    addBox(g, 2.3, 5.1, 2, -1.3, 2.55, -1, palette.brick);
+    addBed(g, {
+      x: 10.35,
+      z: 1,
+      w: 3.4,
+      l: 6.2,
+      bedH: 1.65,
+      frameMat: palette.coralBed,
+      headboardMat: palette.coralBed,
+      beddingMat: palette.pillowCream,
+      sheetMat: palette.coralBed,
+      headboardH: 2.85,
+      footboardH: 2.45,
+      rotY: -Math.PI / 2,
+      slatted: true
+    });
+    addRoundedBox(g, 5.4, 0.85, 3, 10.35, 0.44, -2.1, palette.coralBed, 0.12, 0, 1);
+    addRoundedBox(g, 5.2, 0.3, 2.85, 10.35, 0.94, -2.1, palette.pillowCream, 0.12, 0, 1);
+    const van = new Group();
+    van.position.set(3.1, 0, -1.32);
+    van.rotation.y = Math.PI * 0.25;
+    addLeggedTable(van, 3.2, 1.55, 2.55, 0.14, 0, 0, palette.whiteWood, palette.whiteWood, 0, 0.18, false);
+    addRoundedBox(van, 2.7, 0.38, 1.4, 0, 2.3, 0, palette.whiteWood, 0.04, 0, 1);
+    const vMirror = addCyl(van, 0.65, 0.65, 0.08, 0, 3.42, -0.58, palette.whiteWood, 16);
+    vMirror.rotation.x = Math.PI / 2;
+    vMirror.scale.set(1, 1, 1.25);
+    const vGlass = addCyl(van, 0.56, 0.56, 0.09, 0, 3.42, -0.57, palette.mirrorGlass, 16);
+    vGlass.rotation.x = Math.PI / 2;
+    vGlass.scale.set(1, 1, 1.25);
+    g.add(van);
+    addCyl(g, 0.52, 0.48, 0.26, 4.12, 1.32, -0.3, palette.creamFabric, 12);
+    for (const ang of [0.4, 2, 3.6, 5.2]) {
+      addCyl(g, 0.055, 0.04, 1.22, 4.12 + Math.cos(ang) * 0.36, 0.61, -0.3 + Math.sin(ang) * 0.36, palette.whiteWood, 6);
+    }
+    addTableLamp(g, 3.1, 2.56, -1.32, palette.chrome, palette.chrome, 0.28, 0.42, 0.56, "light.hue_color_lamp_2", registerLamp, palette);
+    addDrawerUnit(g, 2.8, 2.85, 1.5, -10.2, 1.44, -1.8, palette.whiteWood, palette.walnut, palette.darkSteel, 3, 0, true);
     return g;
   }
   if (floor.index === 0 && id === "basement_exercise_area") {
-    addBox(g, 2.8, 1.55, 6.4, 5.4, 0.8, -4.4, palette.blueSofa);
-    addBox(g, 0.65, 1.6, 6.4, 4.2, 1.95, -4.4, palette.blueSofa);
-    addBox(g, 1.5, 2.4, 4.2, 12.9, 1.22, -2.05, palette.darkWood);
+    const bs = new Group();
+    bs.position.set(5.4, 0, -4.4);
+    addRoundedBox(bs, 2.8, 0.56, 6.4, 0, 0.48, 0, palette.blueSofa, 0.1, 0, 1);
+    for (let i = -1; i <= 1; i++) {
+      addRoundedBox(bs, 2.15, 0.46, 1.88, 0.22, 0.96, i * 1.94, palette.blueSofa, 0.16, 0, 2);
+      const bk = addRoundedBox(bs, 0.64, 1.32, 1.84, -0.98, 1.72, i * 1.94, palette.blueSofa, 0.18, 0, 2);
+      bk.rotation.z = 0.14;
+    }
+    addRoundedBox(bs, 2.7, 1.15, 0.52, 0, 1.24, -3.02, palette.blueSofa, 0.18, 0, 2);
+    addRoundedBox(bs, 2.7, 1.15, 0.52, 0, 1.24, 3.02, palette.blueSofa, 0.18, 0, 2);
+    addPillow(bs, 0.9, 0.8, 0.34, -0.35, 1.52, -2, palette.coralBed, 1.2, 0.15);
+    addPillow(bs, 0.9, 0.8, 0.34, -0.35, 1.52, 2, palette.pillowCream, -1.2, 0.15);
+    g.add(bs);
+    addDrawerUnit(g, 4.2, 2.4, 1.5, 12.9, 1.22, -2.05, palette.darkWood, palette.darkWood, palette.brass, 3, -Math.PI / 2, true);
     addTV(
       g,
       3.8,
@@ -43741,12 +44671,34 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
       "Basement Sony TV",
       "tv_basement"
     );
-    addBox(g, 1.4, 3.4, 3.6, 7.5, 1.72, -10.2, palette.darkSteel);
-    addBox(g, 1.3, 0.85, 0.14, 7.5, 4, -11.2, palette.tvScreen);
-    addBox(g, 3.6, 2.3, 1.1, 6.8, 1.17, 1.4, palette.darkSteel);
-    const spanBody = addBox(g, 1.45, 3.5, 0.3, -7.8, 4.6, 11.55, palette.spanWhite);
+    const bike = new Group();
+    bike.position.set(7.5, 0, -10.2);
+    addRoundedBox(bike, 1.65, 0.12, 0.24, 0, 0.06, -1.3, palette.darkSteel, 0.04, 0, 1);
+    addRoundedBox(bike, 1.65, 0.12, 0.24, 0, 0.06, 1.3, palette.darkSteel, 0.04, 0, 1);
+    addBox(bike, 0.18, 0.14, 2.7, 0, 0.1, 0, palette.darkSteel);
+    const wheel = addCyl(bike, 0.72, 0.72, 0.14, 0, 1.05, -0.82, palette.darkSteel, 16);
+    wheel.rotation.z = Math.PI / 2;
+    addCyl(bike, 0.12, 0.12, 0.2, 0, 1.78, -0.78, palette.coralBed, 8);
+    const frontPost = addBox(bike, 0.14, 2.95, 0.16, 0, 1.8, -0.92, palette.darkSteel);
+    frontPost.rotation.x = 0.24;
+    const seatPost = addBox(bike, 0.14, 2.35, 0.16, 0, 1.5, 0.68, palette.darkSteel);
+    seatPost.rotation.x = -0.24;
+    addRoundedBox(bike, 0.42, 0.14, 0.68, 0, 2.68, 0.94, palette.darkSteel, 0.06, 0, 1);
+    addCyl(bike, 0.055, 0.055, 1.25, 0, 3.2, -0.76, palette.darkSteel, 8).rotation.z = Math.PI / 2;
+    const pScreen = addRoundedBox(bike, 1.48, 0.92, 0.08, 0, 3.92, -1.08, palette.tvScreen, 0.04, 0, 1);
+    pScreen.rotation.x = -0.28;
+    g.add(bike);
+    addRoundedBox(g, 3.6, 0.34, 1.08, 6.8, 2.3, 1.4, palette.darkSteel, 0.06, 0, 1);
+    addBox(g, 3.2, 0.06, 0.38, 6.8, 2.49, 1.62, palette.whiteWood);
+    for (const sx of [-1.2, 1.2]) {
+      const l1 = addBox(g, 0.08, 2.6, 0.08, 6.8 + sx, 1.12, 1.4, palette.darkSteel);
+      l1.rotation.x = 0.42;
+      const l2 = addBox(g, 0.08, 2.6, 0.08, 6.8 + sx, 1.12, 1.4, palette.darkSteel);
+      l2.rotation.x = -0.42;
+    }
+    const spanBody = addRoundedBox(g, 1.45, 3.5, 0.3, -7.8, 4.6, 11.55, palette.spanWhite, 0.06, 0, 1);
     const spanMat = palette.panelGlow.clone();
-    const spanLed = addBox(g, 0.9, 0.12, 0.32, -7.8, 5.2, 11.57, spanMat);
+    const spanLed = addBox(g, 0.9, 0.12, 0.06, -7.8, 5.2, 11.4, spanMat);
     if (registerDevice) {
       registerDevice(spanBody, "sensor.span_panel_current_power", "SPAN Smart Panel", "power", spanMat, "span_panel");
       registerDevice(spanLed, "sensor.span_panel_current_power", "SPAN Smart Panel", "power", null, "span_panel");
@@ -43754,13 +44706,37 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
     return g;
   }
   if (floor.index === 0 && id === "workshop") {
-    addBox(g, 3.6, 4, 1.6, -2, 2.02, -5.2, palette.redMetal);
-    addBox(g, 5.8, 2.8, 2.6, -7.5, 1.42, -9.2, palette.warmWood);
+    const tc = new Group();
+    tc.position.set(-2, 0, -5.2);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        addCyl(tc, 0.12, 0.12, 0.16, sx * 1.45, 0.12, sz * 0.55, palette.darkSteel, 8).rotation.z = Math.PI / 2;
+      }
+    }
+    addDrawerUnit(tc, 3.6, 2.45, 1.6, 0, 1.45, 0, palette.redMetal, palette.darkSteel, palette.chrome, 4, 0, false);
+    addDrawerUnit(tc, 3.45, 1.4, 1.38, 0, 3.38, -0.04, palette.redMetal, palette.redMetal, palette.chrome, 3, 0, false);
+    g.add(tc);
+    addLeggedTable(g, 5.8, 2.6, 2.8, 0.22, -7.5, -9.2, palette.warmWood, palette.warmWood, 0, 0.22, true);
     return g;
   }
   if (floor.index === 0 && id === "basement_storage") {
-    addBox(g, 1.6, 5.4, 7.6, 21.4, 2.72, 4.4, palette.warmWood);
-    addBox(g, 1.6, 5.4, 3.6, 17.6, 2.72, 8.2, palette.warmWood);
+    const buildRack = (rx, rz, rw, rd, rotY = 0) => {
+      const r = new Group();
+      r.position.set(rx, 0, rz);
+      if (rotY) r.rotation.y = rotY;
+      const rh = 5.4;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addBox(r, 0.12, rh, 0.12, sx * (rw / 2 - 0.08), rh / 2, sz * (rd / 2 - 0.08), palette.walnut);
+        }
+      }
+      for (const sy of [0.35, 1.95, 3.55, 5.15]) {
+        addRoundedBox(r, rw, 0.1, rd, 0, sy, 0, palette.warmWood, 0.03, 0, 1);
+      }
+      g.add(r);
+    };
+    buildRack(21.4, 4.4, 1.6, 7.6);
+    buildRack(17.6, 8.2, 1.6, 3.6);
     return g;
   }
   void b;
@@ -44000,8 +44976,8 @@ function kelvinToRGB(kelvin) {
     g = 288.1221695283 * Math.pow(temp - 60, -0.0755148492);
     b = 255;
   }
-  const clamp2 = (v) => Math.max(0, Math.min(255, v)) / 255;
-  return new Color(clamp2(r), clamp2(g), clamp2(b));
+  const clamp3 = (v) => Math.max(0, Math.min(255, v)) / 255;
+  return new Color(clamp3(r), clamp3(g), clamp3(b));
 }
 function hsToRGB(h, s) {
   const col = new Color();
@@ -44196,6 +45172,20 @@ var HouseScene = class {
     this.exteriorLights = [];
     this.wledRuns = [];
     this.isAnimating = false;
+    this.isRobotAnimating = false;
+    this._robotRig = null;
+    this._robotState = {
+      active: false,
+      floorIndex: DOCK_BOT_POSE.floorIndex,
+      targetX: DOCK_BOT_POSE.x,
+      targetZ: DOCK_BOT_POSE.z,
+      targetRotY: DOCK_BOT_POSE.rotY,
+      patrol: false,
+      patrolCenterX: DOCK_BOT_POSE.x,
+      patrolCenterZ: DOCK_BOT_POSE.z,
+      patrolRadius: 1.3
+    };
+    this.roborockTracker = new RoborockTracker(houseData, options.onAsyncUpdate);
     this._env = { isNight: false, isDusk: false };
     this._lastStates = null;
     this.lightFixtures = [];
@@ -44215,6 +45205,7 @@ var HouseScene = class {
     this._initMaterials();
     this._buildLightsAndSky();
     this._buildFloors();
+    this._buildRoborockRig();
     this._buildExteriorArchitecture();
     this._buildSiteAndBackyard();
     this._buildCameraPins();
@@ -44537,6 +45528,112 @@ var HouseScene = class {
       this.floorGroups.push(group);
       this.houseGroup.add(group);
     }
+  }
+  _buildRoborockRig() {
+    const rig = buildRoborockRobot(
+      this.furnPalette,
+      (m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk)
+    );
+    rig.group.position.set(DOCK_BOT_POSE.x, 0, DOCK_BOT_POSE.z);
+    rig.group.rotation.y = DOCK_BOT_POSE.rotY;
+    const f1 = this.floorGroups[DOCK_BOT_POSE.floorIndex];
+    if (f1) f1.add(rig.group);
+    this._robotRig = {
+      ...rig,
+      currentFloor: DOCK_BOT_POSE.floorIndex
+    };
+  }
+  _updateRoborockAnimating() {
+    const rs = this._robotState;
+    const isExt = this.currentView === "exterior" || this.currentView === "back";
+    const fg = this.floorGroups[rs.floorIndex];
+    this.isRobotAnimating = Boolean(rs.active && fg && fg.visible && !isExt);
+  }
+  _updateRoborock(hass) {
+    if (!this._robotRig || !this.roborockTracker) return;
+    const pose = this.roborockTracker.update(hass);
+    const rs = this._robotState;
+    const rig = this._robotRig;
+    if (rig.currentFloor !== pose.floorIndex) {
+      const targetFloor = this.floorGroups[pose.floorIndex];
+      if (targetFloor) {
+        targetFloor.add(rig.group);
+        rig.currentFloor = pose.floorIndex;
+        rig.group.position.set(pose.x, 0, pose.z);
+        if (pose.rotY !== null && pose.rotY !== void 0) {
+          rig.group.rotation.y = pose.rotY;
+        }
+      }
+    }
+    const wasActive = rs.active;
+    rs.active = pose.active;
+    rs.status = pose.status;
+    rs.floorIndex = pose.floorIndex;
+    rs.targetX = pose.x;
+    rs.targetZ = pose.z;
+    rs.targetRotY = pose.rotY;
+    rs.patrol = Boolean(pose.patrol);
+    rs.patrolCenterX = pose.x;
+    rs.patrolCenterZ = pose.z;
+    rs.patrolRadius = pose.patrolRadius || 1.3;
+    if (!pose.active) {
+      rig.group.position.set(DOCK_BOT_POSE.x, 0, DOCK_BOT_POSE.z);
+      rig.group.rotation.y = DOCK_BOT_POSE.rotY;
+      rig.haloMesh.visible = false;
+      rig.ringMat.color.setHex(2278750);
+      rig.ringMat.emissive.setHex(2278750);
+      rig.ringMat.emissiveIntensity = 0.45;
+    } else {
+      if (!wasActive) {
+        rig.group.position.set(pose.x, 0, pose.z);
+        if (pose.rotY !== null && pose.rotY !== void 0) {
+          rig.group.rotation.y = pose.rotY;
+        }
+      }
+      rig.haloMesh.visible = true;
+      const isAlert = pose.status === "paused" || pose.status === "error";
+      const hex = isAlert ? 16096779 : 3718648;
+      rig.ringMat.color.setHex(hex);
+      rig.ringMat.emissive.setHex(hex);
+      rig.ringMat.emissiveIntensity = 1.25;
+      rig.haloMat.color.setHex(hex);
+    }
+    this._updateRoborockAnimating();
+  }
+  /** Advance live Roborock gliding / patrol orbit / halo pulse. Returns true if updated. */
+  tickRobot(nowMs) {
+    if (!this._robotRig || !this.isRobotAnimating) return false;
+    const rs = this._robotState;
+    const rig = this._robotRig;
+    const t = nowMs / 1e3;
+    let tx = rs.targetX;
+    let tz = rs.targetZ;
+    let tRot = rs.targetRotY;
+    if (rs.patrol && rs.status !== "paused" && rs.status !== "error") {
+      const r = rs.patrolRadius;
+      const w = 0.42;
+      const ox = Math.sin(t * w) * r;
+      const oz = Math.sin(t * w * 2) * (r * 0.52);
+      const vx = Math.cos(t * w) * r * w;
+      const vz = Math.cos(t * w * 2) * (r * 0.52) * w * 2;
+      tx = rs.patrolCenterX + ox;
+      tz = rs.patrolCenterZ + oz;
+      tRot = Math.atan2(vx, vz);
+    }
+    const alpha = 0.14;
+    rig.group.position.x += (tx - rig.group.position.x) * alpha;
+    rig.group.position.z += (tz - rig.group.position.z) * alpha;
+    if (tRot !== null && tRot !== void 0 && Number.isFinite(tRot)) {
+      let diff = tRot - rig.group.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      rig.group.rotation.y += diff * alpha;
+    }
+    const pulse = (Math.sin(t * 3.2) + 1) * 0.5;
+    const s = 0.95 + pulse * 0.3;
+    rig.haloMesh.scale.set(s, s, 1);
+    rig.haloMat.opacity = 0.25 + pulse * 0.4;
+    return true;
   }
   _registerRoomSpace(floor, space, floorMesh) {
     const id = space.area_id;
@@ -46808,6 +47905,7 @@ var HouseScene = class {
     if (this._lastHass) {
       this._applyDynamicLighting(this._lastHass);
     }
+    this._updateRoborockAnimating();
   }
   getCameraPreset(view) {
     switch (view) {
@@ -46839,9 +47937,9 @@ var HouseScene = class {
     this._lastHass = hass;
     return this._applyDynamicLighting(hass);
   }
-  /** Entity IDs (lights + WLED helper entities) whose changes should trigger a repaint. */
+  /** Entity IDs (lights + WLED helper entities + Roborock) whose changes should trigger a repaint. */
   getExtraTrackedEntityIds() {
-    const ids = [];
+    const ids = [...ROBOROCK_TRACKED_ENTITIES];
     for (const run of this.wledRuns) {
       const base = run.entity_id.replace(/^light\./, "");
       ids.push(run.entity_id, `select.${base}_color_palette`, `number.${base}_speed`, `number.${base}_intensity`);
@@ -46879,17 +47977,20 @@ var HouseScene = class {
     wash.instanceColor.needsUpdate = true;
     wash.visible = !this.heatmapMode;
   }
-  /** Advance WLED-style effects. Returns true if anything animated this tick. */
+  /** Advance WLED-style effects & live robot motion. Returns true if anything animated this tick. */
   tickAnimations(nowMs) {
-    if (!this.isAnimating) return false;
-    if (this.currentView !== "exterior" && this.currentView !== "back") return false;
-    const t = nowMs / 1e3;
     let any = false;
-    for (const run of this.wledRuns) {
-      if (run.on && run.cfg?.animated) {
-        this._paintWledRun(run, t);
-        any = true;
+    if (this.isAnimating && (this.currentView === "exterior" || this.currentView === "back")) {
+      const t = nowMs / 1e3;
+      for (const run of this.wledRuns) {
+        if (run.on && run.cfg?.animated) {
+          this._paintWledRun(run, t);
+          any = true;
+        }
       }
+    }
+    if (this.isRobotAnimating) {
+      if (this.tickRobot(nowMs)) any = true;
     }
     return any;
   }
@@ -47147,10 +48248,6 @@ var HouseScene = class {
         dev.mat.emissive.setHex(on ? 3718648 : 793134);
         dev.mat.emissiveIntensity = on ? 0.75 : 0.15;
       } else if (dev.kind === "vacuum") {
-        const active = val === "cleaning" || val === "returning";
-        dev.mat.color.setHex(active ? 3718648 : 2278750);
-        dev.mat.emissive.setHex(active ? 3718648 : 2278750);
-        dev.mat.emissiveIntensity = active ? 1.2 : 0.45;
       } else if (dev.kind === "binary_active") {
         const on = val === "on";
         dev.mat.emissive.setHex(on ? 3718648 : 988970);
@@ -47170,6 +48267,7 @@ var HouseScene = class {
         dev.mat.emissiveIntensity = 0.85;
       }
     }
+    this._updateRoborock(hass);
     return { isNight, isDusk };
   }
   getRoomLabelsForView() {
@@ -47200,7 +48298,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.5.0";
+var CARD_VERSION = "1.6.0";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -47243,6 +48341,7 @@ var PassableHome3DCard = class extends LitElement {
       _lightingMode: { state: true },
       _selectedRoom: { state: true },
       _customPopup: { state: true },
+      _isMobile: { state: true },
       _projectedLabels: { state: true },
       _webglError: { state: true }
     };
@@ -47269,6 +48368,11 @@ var PassableHome3DCard = class extends LitElement {
     this._selectedRoom = null;
     this._customPopup = null;
     this._popupCardEl = null;
+    this._isMobile = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(max-width: 768px)").matches : false;
+    this._mobileMq = null;
+    this._onMobileMqChange = (e) => {
+      this._isMobile = Boolean(e.matches);
+    };
     this._projectedLabels = [];
     this._webglError = null;
     this._renderer = null;
@@ -47353,6 +48457,11 @@ var PassableHome3DCard = class extends LitElement {
   }
   connectedCallback() {
     super.connectedCallback();
+    if (typeof window !== "undefined" && window.matchMedia) {
+      this._mobileMq = window.matchMedia("(max-width: 768px)");
+      this._isMobile = this._mobileMq.matches;
+      this._mobileMq.addEventListener?.("change", this._onMobileMqChange);
+    }
     if (this._renderer) {
       this._requestRender();
     } else if (this.hasUpdated) {
@@ -47365,6 +48474,11 @@ var PassableHome3DCard = class extends LitElement {
   }
   disconnectedCallback() {
     super.disconnectedCallback();
+    if (this._mobileMq) {
+      this._mobileMq.removeEventListener?.("change", this._onMobileMqChange);
+      this._mobileMq = null;
+    }
+    this._closeMobileDialog();
     this._stopLoop();
     this._destroyPopupCard();
     this._selectedRoom = null;
@@ -47399,6 +48513,21 @@ var PassableHome3DCard = class extends LitElement {
     if (changed.has("hass")) {
       if (this._house) this._syncHass();
       if (this._popupCardEl) this._popupCardEl.hass = this.hass;
+    }
+    if (changed.has("_isMobile") || changed.has("_selectedRoom") || changed.has("_customPopup")) {
+      const hasPopup = Boolean(this._selectedRoom || this._customPopup);
+      if (this._isMobile && hasPopup) {
+        this._openMobileDialog();
+      } else {
+        this._closeMobileDialog();
+      }
+      if (changed.has("_isMobile") && this._customPopup && this._popupCardEl) {
+        const host = this.renderRoot?.querySelector(".popup-card-host");
+        if (host && this._popupCardEl.parentNode !== host) {
+          host.innerHTML = "";
+          host.appendChild(this._popupCardEl);
+        }
+      }
     }
   }
   _applyPixelRatio(w, h) {
@@ -47464,6 +48593,7 @@ var PassableHome3DCard = class extends LitElement {
         if (Array.isArray(a.hs_color)) sig += `h${a.hs_color[0]},${a.hs_color[1]}`;
         if (a.hvac_action !== void 0) sig += `a${a.hvac_action}`;
         if (a.effect !== void 0) sig += `f${a.effect}`;
+        if (a.entity_picture !== void 0) sig += `p${a.entity_picture}`;
         if (id === "sun.sun" && a.elevation !== void 0) sig += `e${a.elevation}`;
       }
     }
@@ -47522,7 +48652,8 @@ var PassableHome3DCard = class extends LitElement {
         lightingMode: this._lightingMode,
         quality: this._config.quality,
         animateLights: this._config.animate_lights,
-        stringColors: this._config.string_light_colors
+        stringColors: this._config.string_light_colors,
+        onAsyncUpdate: () => this._requestRender()
       });
       scene.add(house.root);
       this._scene = scene;
@@ -47649,9 +48780,11 @@ var PassableHome3DCard = class extends LitElement {
     const dampingChanged = this._controls.update();
     if (dampingChanged) keepGoing = true;
     let skipDraw = false;
-    if (this._house && this._house.isAnimating) {
+    if (this._house) {
       const exteriorView = this._activeView === "exterior" || this._activeView === "back";
-      if (exteriorView) {
+      const wantWled = this._house.isAnimating && exteriorView;
+      const wantRobot = Boolean(this._house.isRobotAnimating);
+      if (wantWled || wantRobot) {
         keepGoing = true;
         const interval = this._config.quality === "low" ? 125 : 50;
         if (now2 - (this._lastAnimT || 0) >= interval) {
@@ -47865,7 +48998,26 @@ var PassableHome3DCard = class extends LitElement {
     if (performance.now() - (this._popupOpenedAt || 0) < 450) return;
     this._closePopup();
   }
+  _openMobileDialog() {
+    const dlg = this.renderRoot?.querySelector(".mobile-popup-dialog");
+    if (dlg && !dlg.open) {
+      try {
+        dlg.showModal();
+      } catch {
+      }
+    }
+  }
+  _closeMobileDialog() {
+    const dlg = this.renderRoot?.querySelector(".mobile-popup-dialog");
+    if (dlg && dlg.open) {
+      try {
+        dlg.close();
+      } catch {
+      }
+    }
+  }
   _closePopup() {
+    this._closeMobileDialog();
     this._selectedRoom = null;
     this._customPopup = null;
     this._destroyPopupCard();
@@ -48082,22 +49234,44 @@ var PassableHome3DCard = class extends LitElement {
   }
   _renderCustomPopup() {
     const title = this._customPopup?.title || "";
+    const inner = html`
+      ${this._isMobile ? html`<div class="sheet-drag-handle"></div>` : ""}
+      <div class="popup-header">
+        <button
+          class="close-button"
+          aria-label="Close"
+          @click=${() => this._closePopup()}
+        >
+          <ha-icon icon="mdi:close"></ha-icon>
+        </button>
+        <div class="popup-title-wrap">
+          <div class="popup-title">${title}</div>
+        </div>
+      </div>
+      <div class="popup-card-host"></div>
+    `;
+    if (this._isMobile) {
+      return html`
+        <dialog
+          class="mobile-popup-dialog"
+          @cancel=${(e) => {
+        e.preventDefault();
+        this._closePopup();
+      }}
+          @click=${(e) => {
+        if (e.target === e.currentTarget) this._backdropClose();
+      }}
+        >
+          <div class="mobile-sheet" @click=${(e) => e.stopPropagation()}>
+            ${inner}
+          </div>
+        </dialog>
+      `;
+    }
     return html`
       <div class="side-panel-dock">
         <div class="popup-dialog popup-dialog-card" @click=${(e) => e.stopPropagation()}>
-          <div class="popup-header">
-            <button
-              class="close-button"
-              aria-label="Close"
-              @click=${() => this._closePopup()}
-            >
-              <ha-icon icon="mdi:close"></ha-icon>
-            </button>
-            <div class="popup-title-wrap">
-              <div class="popup-title">${title}</div>
-            </div>
-          </div>
-          <div class="popup-card-host"></div>
+          ${inner}
         </div>
       </div>
     `;
@@ -48112,47 +49286,46 @@ var PassableHome3DCard = class extends LitElement {
     const contacts = rb.contacts || [];
     const temp = rb.temperature ? states[rb.temperature]?.state : null;
     const motion = rb.motion ? states[rb.motion]?.state === "on" : false;
-    return html`
-      <div class="side-panel-dock">
-        <div class="popup-dialog" @click=${(e) => e.stopPropagation()}>
-          <div class="popup-header">
-            <button
-              class="close-button"
-              aria-label="Close"
-              @click=${() => this._closePopup()}
-            >
-              <ha-icon icon="mdi:close"></ha-icon>
-            </button>
-            <div class="popup-title-wrap">
-              <div class="popup-title">${name}</div>
-              <div class="popup-subtitle">
-                ${temp && !Number.isNaN(Number(temp)) ? `${Number(temp).toFixed(1)}\xB0F` : ""}
-                ${motion ? " \xB7 Occupied" : ""}
-              </div>
-            </div>
-            ${lights.length > 0 ? html`
-                  <div class="popup-header-actions">
-                    <button
-                      class="mini-tonal-btn"
-                      @click=${() => this._setRoomLightsAll(lights, true)}
-                    >
-                      All On
-                    </button>
-                    <button
-                      class="mini-tonal-btn"
-                      @click=${() => this._setRoomLightsAll(lights, false)}
-                    >
-                      Off
-                    </button>
-                  </div>
-                ` : ""}
+    const inner = html`
+      ${this._isMobile ? html`<div class="sheet-drag-handle"></div>` : ""}
+      <div class="popup-header">
+        <button
+          class="close-button"
+          aria-label="Close"
+          @click=${() => this._closePopup()}
+        >
+          <ha-icon icon="mdi:close"></ha-icon>
+        </button>
+        <div class="popup-title-wrap">
+          <div class="popup-title">${name}</div>
+          <div class="popup-subtitle">
+            ${temp && !Number.isNaN(Number(temp)) ? `${Number(temp).toFixed(1)}\xB0F` : ""}
+            ${motion ? " \xB7 Occupied" : ""}
           </div>
+        </div>
+        ${lights.length > 0 ? html`
+              <div class="popup-header-actions">
+                <button
+                  class="mini-tonal-btn"
+                  @click=${() => this._setRoomLightsAll(lights, true)}
+                >
+                  All On
+                </button>
+                <button
+                  class="mini-tonal-btn"
+                  @click=${() => this._setRoomLightsAll(lights, false)}
+                >
+                  Off
+                </button>
+              </div>
+            ` : ""}
+      </div>
 
-          <div class="popup-body">
-            ${lights.length > 0 ? html`
-                  <div class="section-label">Lighting</div>
-                  <div class="light-list">
-                    ${lights.map((lid) => {
+      <div class="popup-body">
+        ${lights.length > 0 ? html`
+              <div class="section-label">Lighting</div>
+              <div class="light-list">
+                ${lights.map((lid) => {
       const s = states[lid];
       const isOn = s?.state === "on";
       const fname = s?.attributes?.friendly_name || lid;
@@ -48161,97 +49334,120 @@ var PassableHome3DCard = class extends LitElement {
       );
       const pct = isOn ? Number.isFinite(s?.attributes?.brightness) ? Math.round(s.attributes.brightness / 255 * 100) : 100 : 0;
       return html`
-                        <div class="light-item-row ${isOn ? "on" : ""}">
-                          <div class="light-row-top">
-                            <button
-                              class="light-toggle-btn ${isOn ? "on" : ""}"
-                              @click=${() => this._toggleLight(lid)}
-                            >
-                              <ha-icon
-                                icon="${isOn ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"}"
-                              ></ha-icon>
-                            </button>
-                            <span
-                              class="light-name"
-                              @click=${() => _fireMoreInfo(this, lid)}
-                            >
-                              ${fname}
-                            </span>
-                            <span class="light-pct">${isOn ? `${pct}%` : "Off"}</span>
-                          </div>
-                          ${supportsDim ? html`
-                                <div class="slider-track">
-                                  <div
-                                    class="slider-fill"
-                                    style="width: ${pct}%;"
-                                  ></div>
-                                  <input
-                                    class="dimmer-range"
-                                    type="range"
-                                    min="0"
-                                    max="100"
-                                    .value=${String(pct)}
-                                    @change=${(e) => this._setLightBrightness(lid, e.target.value)}
-                                  />
-                                </div>
-                              ` : ""}
-                        </div>
-                      `;
+                    <div class="light-item-row ${isOn ? "on" : ""}">
+                      <div class="light-row-top">
+                        <button
+                          class="light-toggle-btn ${isOn ? "on" : ""}"
+                          @click=${() => this._toggleLight(lid)}
+                        >
+                          <ha-icon
+                            icon="${isOn ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"}"
+                          ></ha-icon>
+                        </button>
+                        <span
+                          class="light-name"
+                          @click=${() => _fireMoreInfo(this, lid)}
+                        >
+                          ${fname}
+                        </span>
+                        <span class="light-pct">${isOn ? `${pct}%` : "Off"}</span>
+                      </div>
+                      ${supportsDim ? html`
+                            <div class="slider-track">
+                              <div
+                                class="slider-fill"
+                                style="width: ${pct}%;"
+                              ></div>
+                              <input
+                                class="dimmer-range"
+                                type="range"
+                                min="0"
+                                max="100"
+                                .value=${String(pct)}
+                                @change=${(e) => this._setLightBrightness(lid, e.target.value)}
+                              />
+                            </div>
+                          ` : ""}
+                    </div>
+                  `;
     })}
-                  </div>
-                ` : html`<div class="empty-note">No mapped lights in this room yet.</div>`}
+              </div>
+            ` : html`<div class="empty-note">No mapped lights in this room yet.</div>`}
 
-            ${locks.length > 0 || contacts.length > 0 || windows.length > 0 ? html`
-                  <div class="section-label">Openings & Security</div>
-                  <div class="chip-grid">
-                    ${locks.map((lk) => {
+        ${locks.length > 0 || contacts.length > 0 || windows.length > 0 ? html`
+              <div class="section-label">Openings & Security</div>
+              <div class="chip-grid">
+                ${locks.map((lk) => {
       const s = states[lk];
       const locked = s?.state === "locked";
       return html`
-                        <button
-                          class="entity-chip ${locked ? "ok" : "warn"}"
-                          @click=${() => this._toggleLock(lk)}
-                        >
-                          <ha-icon
-                            icon="${locked ? "mdi:lock" : "mdi:lock-open-variant"}"
-                          ></ha-icon>
-                          <span>${s?.attributes?.friendly_name || lk}: ${s?.state || "?"}</span>
-                        </button>
-                      `;
+                    <button
+                      class="entity-chip ${locked ? "ok" : "warn"}"
+                      @click=${() => this._toggleLock(lk)}
+                    >
+                      <ha-icon
+                        icon="${locked ? "mdi:lock" : "mdi:lock-open-variant"}"
+                      ></ha-icon>
+                      <span>${s?.attributes?.friendly_name || lk}: ${s?.state || "?"}</span>
+                    </button>
+                  `;
     })}
-                    ${contacts.map((cid) => {
+                ${contacts.map((cid) => {
       const s = states[cid];
       const open = s?.state === "on";
       return html`
-                        <button
-                          class="entity-chip ${open ? "warn" : "ok"}"
-                          @click=${() => _fireMoreInfo(this, cid)}
-                        >
-                          <ha-icon
-                            icon="${open ? "mdi:door-open" : "mdi:door-closed"}"
-                          ></ha-icon>
-                          <span>${s?.attributes?.friendly_name || cid}: ${open ? "Open" : "Closed"}</span>
-                        </button>
-                      `;
+                    <button
+                      class="entity-chip ${open ? "warn" : "ok"}"
+                      @click=${() => _fireMoreInfo(this, cid)}
+                    >
+                      <ha-icon
+                        icon="${open ? "mdi:door-open" : "mdi:door-closed"}"
+                      ></ha-icon>
+                      <span>${s?.attributes?.friendly_name || cid}: ${open ? "Open" : "Closed"}</span>
+                    </button>
+                  `;
     })}
-                    ${windows.map((wid) => {
+                ${windows.map((wid) => {
       const s = states[wid];
       const open = s?.state === "on";
       return html`
-                        <button
-                          class="entity-chip ${open ? "warn" : "ok"}"
-                          @click=${() => _fireMoreInfo(this, wid)}
-                        >
-                          <ha-icon
-                            icon="${open ? "mdi:window-open-variant" : "mdi:window-closed-variant"}"
-                          ></ha-icon>
-                          <span>${s?.attributes?.friendly_name || wid}: ${open ? "Open" : "Closed"}</span>
-                        </button>
-                      `;
+                    <button
+                      class="entity-chip ${open ? "warn" : "ok"}"
+                      @click=${() => _fireMoreInfo(this, wid)}
+                    >
+                      <ha-icon
+                        icon="${open ? "mdi:window-open-variant" : "mdi:window-closed-variant"}"
+                      ></ha-icon>
+                      <span>${s?.attributes?.friendly_name || wid}: ${open ? "Open" : "Closed"}</span>
+                    </button>
+                  `;
     })}
-                  </div>
-                ` : ""}
+              </div>
+            ` : ""}
+      </div>
+    `;
+    if (this._isMobile) {
+      return html`
+        <dialog
+          class="mobile-popup-dialog"
+          @cancel=${(e) => {
+        e.preventDefault();
+        this._closePopup();
+      }}
+          @click=${(e) => {
+        if (e.target === e.currentTarget) this._backdropClose();
+      }}
+        >
+          <div class="mobile-sheet" @click=${(e) => e.stopPropagation()}>
+            ${inner}
           </div>
+        </dialog>
+      `;
+    }
+    return html`
+      <div class="side-panel-dock">
+        <div class="popup-dialog" @click=${(e) => e.stopPropagation()}>
+          ${inner}
         </div>
       </div>
     `;
@@ -48646,6 +49842,75 @@ var PassableHome3DCard = class extends LitElement {
         min-height: 0;
       }
 
+      /* Mobile Top-Layer Native <dialog> M3 Expressive Bottom Sheet */
+      .mobile-popup-dialog {
+        padding: 0;
+        border: none;
+        background: transparent;
+        max-width: 100vw;
+        max-height: 100dvh;
+        width: 100vw;
+        margin: 0;
+        overflow: visible;
+      }
+
+      .mobile-popup-dialog[open] {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: stretch;
+        height: 100dvh;
+      }
+
+      .mobile-popup-dialog::backdrop {
+        background: rgba(0, 0, 0, 0.45);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+      }
+
+      .mobile-sheet {
+        width: 100%;
+        max-height: 88dvh;
+        display: flex;
+        flex-direction: column;
+        border-radius: 28px 28px 0 0;
+        overflow: hidden;
+        background: var(--md-sys-color-surface-container-high, var(--card-background-color, #ffffff));
+        color: var(--md-sys-color-on-surface, var(--primary-text-color, #1a1c1e));
+        box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.28);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        animation: home3d-sheet-in 0.34s var(--md-sys-motion-expressive-spatial, ease) both;
+      }
+
+      @keyframes home3d-sheet-in {
+        from {
+          transform: translateY(36px);
+          opacity: 0;
+        }
+        to {
+          transform: translateY(0);
+          opacity: 1;
+        }
+      }
+
+      .sheet-drag-handle {
+        width: 38px;
+        height: 4px;
+        border-radius: 999px;
+        background: var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.42));
+        margin: 10px auto 2px;
+        flex-shrink: 0;
+      }
+
+      .mobile-sheet .popup-card-host,
+      .mobile-sheet .popup-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+      }
+
       .popup-header {
         display: flex;
         align-items: center;
@@ -48841,8 +50106,10 @@ var PassableHome3DCard = class extends LitElement {
         .viewport,
         .icon-circle-btn,
         .room-pill,
-        .floor-pill {
+        .floor-pill,
+        .mobile-sheet {
           transition: none !important;
+          animation: none !important;
         }
       }
     `;

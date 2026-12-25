@@ -13,7 +13,7 @@ import houseData from "./house-data.json";
 import interiorOverrides from "./interior-overrides.json";
 import { HouseScene } from "./scene-builder.js";
 
-const CARD_VERSION = "1.5.0";
+const CARD_VERSION = "1.6.0";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -69,6 +69,7 @@ class PassableHome3DCard extends LitElement {
       _lightingMode: { state: true },
       _selectedRoom: { state: true },
       _customPopup: { state: true },
+      _isMobile: { state: true },
       _projectedLabels: { state: true },
       _webglError: { state: true },
     };
@@ -96,6 +97,14 @@ class PassableHome3DCard extends LitElement {
     this._selectedRoom = null;
     this._customPopup = null;
     this._popupCardEl = null;
+    this._isMobile =
+      typeof window !== "undefined" && window.matchMedia
+        ? window.matchMedia("(max-width: 768px)").matches
+        : false;
+    this._mobileMq = null;
+    this._onMobileMqChange = (e) => {
+      this._isMobile = Boolean(e.matches);
+    };
     this._projectedLabels = [];
     this._webglError = null;
 
@@ -195,6 +204,11 @@ class PassableHome3DCard extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    if (typeof window !== "undefined" && window.matchMedia) {
+      this._mobileMq = window.matchMedia("(max-width: 768px)");
+      this._isMobile = this._mobileMq.matches;
+      this._mobileMq.addEventListener?.("change", this._onMobileMqChange);
+    }
     if (this._renderer) {
       this._requestRender();
     } else if (this.hasUpdated) {
@@ -209,6 +223,11 @@ class PassableHome3DCard extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    if (this._mobileMq) {
+      this._mobileMq.removeEventListener?.("change", this._onMobileMqChange);
+      this._mobileMq = null;
+    }
+    this._closeMobileDialog();
     this._stopLoop();
     this._destroyPopupCard();
     this._selectedRoom = null;
@@ -245,6 +264,26 @@ class PassableHome3DCard extends LitElement {
     if (changed.has("hass")) {
       if (this._house) this._syncHass();
       if (this._popupCardEl) this._popupCardEl.hass = this.hass;
+    }
+    if (
+      changed.has("_isMobile") ||
+      changed.has("_selectedRoom") ||
+      changed.has("_customPopup")
+    ) {
+      const hasPopup = Boolean(this._selectedRoom || this._customPopup);
+      if (this._isMobile && hasPopup) {
+        this._openMobileDialog();
+      } else {
+        this._closeMobileDialog();
+      }
+      // If switching mobile<->desktop while a custom popup is open, re-mount card into new host
+      if (changed.has("_isMobile") && this._customPopup && this._popupCardEl) {
+        const host = this.renderRoot?.querySelector(".popup-card-host");
+        if (host && this._popupCardEl.parentNode !== host) {
+          host.innerHTML = "";
+          host.appendChild(this._popupCardEl);
+        }
+      }
     }
   }
 
@@ -315,6 +354,7 @@ class PassableHome3DCard extends LitElement {
         if (Array.isArray(a.hs_color)) sig += `h${a.hs_color[0]},${a.hs_color[1]}`;
         if (a.hvac_action !== undefined) sig += `a${a.hvac_action}`;
         if (a.effect !== undefined) sig += `f${a.effect}`;
+        if (a.entity_picture !== undefined) sig += `p${a.entity_picture}`;
         if (id === "sun.sun" && a.elevation !== undefined) sig += `e${a.elevation}`;
       }
     }
@@ -383,6 +423,7 @@ class PassableHome3DCard extends LitElement {
         quality: this._config.quality,
         animateLights: this._config.animate_lights,
         stringColors: this._config.string_light_colors,
+        onAsyncUpdate: () => this._requestRender(),
       });
       scene.add(house.root);
 
@@ -526,11 +567,13 @@ class PassableHome3DCard extends LitElement {
     const dampingChanged = this._controls.update();
     if (dampingChanged) keepGoing = true;
 
-    // WLED / Lumary string-light effects (twinkle, chase, etc.) tick at a capped frame rate
+    // WLED / Lumary string-light effects & live Roborock robot tracking tick at a capped frame rate
     let skipDraw = false;
-    if (this._house && this._house.isAnimating) {
+    if (this._house) {
       const exteriorView = this._activeView === "exterior" || this._activeView === "back";
-      if (exteriorView) {
+      const wantWled = this._house.isAnimating && exteriorView;
+      const wantRobot = Boolean(this._house.isRobotAnimating);
+      if (wantWled || wantRobot) {
         keepGoing = true;
         const interval = this._config.quality === "low" ? 125 : 50;
         if (now - (this._lastAnimT || 0) >= interval) {
@@ -777,7 +820,30 @@ class PassableHome3DCard extends LitElement {
     this._closePopup();
   }
 
+  _openMobileDialog() {
+    const dlg = this.renderRoot?.querySelector(".mobile-popup-dialog");
+    if (dlg && !dlg.open) {
+      try {
+        dlg.showModal();
+      } catch {
+        // Ignore if already open or detached
+      }
+    }
+  }
+
+  _closeMobileDialog() {
+    const dlg = this.renderRoot?.querySelector(".mobile-popup-dialog");
+    if (dlg && dlg.open) {
+      try {
+        dlg.close();
+      } catch {
+        // Ignore if already closed
+      }
+    }
+  }
+
   _closePopup() {
+    this._closeMobileDialog();
     this._selectedRoom = null;
     this._customPopup = null;
     this._destroyPopupCard();
@@ -1032,22 +1098,44 @@ class PassableHome3DCard extends LitElement {
 
   _renderCustomPopup() {
     const title = this._customPopup?.title || "";
+    const inner = html`
+      ${this._isMobile ? html`<div class="sheet-drag-handle"></div>` : ""}
+      <div class="popup-header">
+        <button
+          class="close-button"
+          aria-label="Close"
+          @click=${() => this._closePopup()}
+        >
+          <ha-icon icon="mdi:close"></ha-icon>
+        </button>
+        <div class="popup-title-wrap">
+          <div class="popup-title">${title}</div>
+        </div>
+      </div>
+      <div class="popup-card-host"></div>
+    `;
+    if (this._isMobile) {
+      return html`
+        <dialog
+          class="mobile-popup-dialog"
+          @cancel=${(e) => {
+            e.preventDefault();
+            this._closePopup();
+          }}
+          @click=${(e) => {
+            if (e.target === e.currentTarget) this._backdropClose();
+          }}
+        >
+          <div class="mobile-sheet" @click=${(e) => e.stopPropagation()}>
+            ${inner}
+          </div>
+        </dialog>
+      `;
+    }
     return html`
       <div class="side-panel-dock">
         <div class="popup-dialog popup-dialog-card" @click=${(e) => e.stopPropagation()}>
-          <div class="popup-header">
-            <button
-              class="close-button"
-              aria-label="Close"
-              @click=${() => this._closePopup()}
-            >
-              <ha-icon icon="mdi:close"></ha-icon>
-            </button>
-            <div class="popup-title-wrap">
-              <div class="popup-title">${title}</div>
-            </div>
-          </div>
-          <div class="popup-card-host"></div>
+          ${inner}
         </div>
       </div>
     `;
@@ -1064,161 +1152,185 @@ class PassableHome3DCard extends LitElement {
     const temp = rb.temperature ? states[rb.temperature]?.state : null;
     const motion = rb.motion ? states[rb.motion]?.state === "on" : false;
 
+    const inner = html`
+      ${this._isMobile ? html`<div class="sheet-drag-handle"></div>` : ""}
+      <div class="popup-header">
+        <button
+          class="close-button"
+          aria-label="Close"
+          @click=${() => this._closePopup()}
+        >
+          <ha-icon icon="mdi:close"></ha-icon>
+        </button>
+        <div class="popup-title-wrap">
+          <div class="popup-title">${name}</div>
+          <div class="popup-subtitle">
+            ${temp && !Number.isNaN(Number(temp)) ? `${Number(temp).toFixed(1)}°F` : ""}
+            ${motion ? " · Occupied" : ""}
+          </div>
+        </div>
+        ${lights.length > 0
+          ? html`
+              <div class="popup-header-actions">
+                <button
+                  class="mini-tonal-btn"
+                  @click=${() => this._setRoomLightsAll(lights, true)}
+                >
+                  All On
+                </button>
+                <button
+                  class="mini-tonal-btn"
+                  @click=${() => this._setRoomLightsAll(lights, false)}
+                >
+                  Off
+                </button>
+              </div>
+            `
+          : ""}
+      </div>
+
+      <div class="popup-body">
+        ${lights.length > 0
+          ? html`
+              <div class="section-label">Lighting</div>
+              <div class="light-list">
+                ${lights.map((lid) => {
+                  const s = states[lid];
+                  const isOn = s?.state === "on";
+                  const fname = s?.attributes?.friendly_name || lid;
+                  const supportsDim =
+                    Number.isFinite(s?.attributes?.brightness) ||
+                    s?.attributes?.supported_color_modes?.some(
+                      (m) => m !== "onoff" && m !== "unknown"
+                    );
+                  const pct = isOn
+                    ? Number.isFinite(s?.attributes?.brightness)
+                      ? Math.round((s.attributes.brightness / 255) * 100)
+                      : 100
+                    : 0;
+                  return html`
+                    <div class="light-item-row ${isOn ? "on" : ""}">
+                      <div class="light-row-top">
+                        <button
+                          class="light-toggle-btn ${isOn ? "on" : ""}"
+                          @click=${() => this._toggleLight(lid)}
+                        >
+                          <ha-icon
+                            icon="${isOn ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"}"
+                          ></ha-icon>
+                        </button>
+                        <span
+                          class="light-name"
+                          @click=${() => _fireMoreInfo(this, lid)}
+                        >
+                          ${fname}
+                        </span>
+                        <span class="light-pct">${isOn ? `${pct}%` : "Off"}</span>
+                      </div>
+                      ${supportsDim
+                        ? html`
+                            <div class="slider-track">
+                              <div
+                                class="slider-fill"
+                                style="width: ${pct}%;"
+                              ></div>
+                              <input
+                                class="dimmer-range"
+                                type="range"
+                                min="0"
+                                max="100"
+                                .value=${String(pct)}
+                                @change=${(e) =>
+                                  this._setLightBrightness(lid, e.target.value)}
+                              />
+                            </div>
+                          `
+                        : ""}
+                    </div>
+                  `;
+                })}
+              </div>
+            `
+          : html`<div class="empty-note">No mapped lights in this room yet.</div>`}
+
+        ${locks.length > 0 || contacts.length > 0 || windows.length > 0
+          ? html`
+              <div class="section-label">Openings & Security</div>
+              <div class="chip-grid">
+                ${locks.map((lk) => {
+                  const s = states[lk];
+                  const locked = s?.state === "locked";
+                  return html`
+                    <button
+                      class="entity-chip ${locked ? "ok" : "warn"}"
+                      @click=${() => this._toggleLock(lk)}
+                    >
+                      <ha-icon
+                        icon="${locked ? "mdi:lock" : "mdi:lock-open-variant"}"
+                      ></ha-icon>
+                      <span>${s?.attributes?.friendly_name || lk}: ${s?.state || "?"}</span>
+                    </button>
+                  `;
+                })}
+                ${contacts.map((cid) => {
+                  const s = states[cid];
+                  const open = s?.state === "on";
+                  return html`
+                    <button
+                      class="entity-chip ${open ? "warn" : "ok"}"
+                      @click=${() => _fireMoreInfo(this, cid)}
+                    >
+                      <ha-icon
+                        icon="${open ? "mdi:door-open" : "mdi:door-closed"}"
+                      ></ha-icon>
+                      <span>${s?.attributes?.friendly_name || cid}: ${open ? "Open" : "Closed"}</span>
+                    </button>
+                  `;
+                })}
+                ${windows.map((wid) => {
+                  const s = states[wid];
+                  const open = s?.state === "on";
+                  return html`
+                    <button
+                      class="entity-chip ${open ? "warn" : "ok"}"
+                      @click=${() => _fireMoreInfo(this, wid)}
+                    >
+                      <ha-icon
+                        icon="${open ? "mdi:window-open-variant" : "mdi:window-closed-variant"}"
+                      ></ha-icon>
+                      <span>${s?.attributes?.friendly_name || wid}: ${open ? "Open" : "Closed"}</span>
+                    </button>
+                  `;
+                })}
+              </div>
+            `
+          : ""}
+      </div>
+    `;
+
+    if (this._isMobile) {
+      return html`
+        <dialog
+          class="mobile-popup-dialog"
+          @cancel=${(e) => {
+            e.preventDefault();
+            this._closePopup();
+          }}
+          @click=${(e) => {
+            if (e.target === e.currentTarget) this._backdropClose();
+          }}
+        >
+          <div class="mobile-sheet" @click=${(e) => e.stopPropagation()}>
+            ${inner}
+          </div>
+        </dialog>
+      `;
+    }
+
     return html`
       <div class="side-panel-dock">
         <div class="popup-dialog" @click=${(e) => e.stopPropagation()}>
-          <div class="popup-header">
-            <button
-              class="close-button"
-              aria-label="Close"
-              @click=${() => this._closePopup()}
-            >
-              <ha-icon icon="mdi:close"></ha-icon>
-            </button>
-            <div class="popup-title-wrap">
-              <div class="popup-title">${name}</div>
-              <div class="popup-subtitle">
-                ${temp && !Number.isNaN(Number(temp)) ? `${Number(temp).toFixed(1)}°F` : ""}
-                ${motion ? " · Occupied" : ""}
-              </div>
-            </div>
-            ${lights.length > 0
-              ? html`
-                  <div class="popup-header-actions">
-                    <button
-                      class="mini-tonal-btn"
-                      @click=${() => this._setRoomLightsAll(lights, true)}
-                    >
-                      All On
-                    </button>
-                    <button
-                      class="mini-tonal-btn"
-                      @click=${() => this._setRoomLightsAll(lights, false)}
-                    >
-                      Off
-                    </button>
-                  </div>
-                `
-              : ""}
-          </div>
-
-          <div class="popup-body">
-            ${lights.length > 0
-              ? html`
-                  <div class="section-label">Lighting</div>
-                  <div class="light-list">
-                    ${lights.map((lid) => {
-                      const s = states[lid];
-                      const isOn = s?.state === "on";
-                      const fname = s?.attributes?.friendly_name || lid;
-                      const supportsDim =
-                        Number.isFinite(s?.attributes?.brightness) ||
-                        s?.attributes?.supported_color_modes?.some(
-                          (m) => m !== "onoff" && m !== "unknown"
-                        );
-                      const pct = isOn
-                        ? Number.isFinite(s?.attributes?.brightness)
-                          ? Math.round((s.attributes.brightness / 255) * 100)
-                          : 100
-                        : 0;
-                      return html`
-                        <div class="light-item-row ${isOn ? "on" : ""}">
-                          <div class="light-row-top">
-                            <button
-                              class="light-toggle-btn ${isOn ? "on" : ""}"
-                              @click=${() => this._toggleLight(lid)}
-                            >
-                              <ha-icon
-                                icon="${isOn ? "mdi:lightbulb-on" : "mdi:lightbulb-outline"}"
-                              ></ha-icon>
-                            </button>
-                            <span
-                              class="light-name"
-                              @click=${() => _fireMoreInfo(this, lid)}
-                            >
-                              ${fname}
-                            </span>
-                            <span class="light-pct">${isOn ? `${pct}%` : "Off"}</span>
-                          </div>
-                          ${supportsDim
-                            ? html`
-                                <div class="slider-track">
-                                  <div
-                                    class="slider-fill"
-                                    style="width: ${pct}%;"
-                                  ></div>
-                                  <input
-                                    class="dimmer-range"
-                                    type="range"
-                                    min="0"
-                                    max="100"
-                                    .value=${String(pct)}
-                                    @change=${(e) =>
-                                      this._setLightBrightness(lid, e.target.value)}
-                                  />
-                                </div>
-                              `
-                            : ""}
-                        </div>
-                      `;
-                    })}
-                  </div>
-                `
-              : html`<div class="empty-note">No mapped lights in this room yet.</div>`}
-
-            ${locks.length > 0 || contacts.length > 0 || windows.length > 0
-              ? html`
-                  <div class="section-label">Openings & Security</div>
-                  <div class="chip-grid">
-                    ${locks.map((lk) => {
-                      const s = states[lk];
-                      const locked = s?.state === "locked";
-                      return html`
-                        <button
-                          class="entity-chip ${locked ? "ok" : "warn"}"
-                          @click=${() => this._toggleLock(lk)}
-                        >
-                          <ha-icon
-                            icon="${locked ? "mdi:lock" : "mdi:lock-open-variant"}"
-                          ></ha-icon>
-                          <span>${s?.attributes?.friendly_name || lk}: ${s?.state || "?"}</span>
-                        </button>
-                      `;
-                    })}
-                    ${contacts.map((cid) => {
-                      const s = states[cid];
-                      const open = s?.state === "on";
-                      return html`
-                        <button
-                          class="entity-chip ${open ? "warn" : "ok"}"
-                          @click=${() => _fireMoreInfo(this, cid)}
-                        >
-                          <ha-icon
-                            icon="${open ? "mdi:door-open" : "mdi:door-closed"}"
-                          ></ha-icon>
-                          <span>${s?.attributes?.friendly_name || cid}: ${open ? "Open" : "Closed"}</span>
-                        </button>
-                      `;
-                    })}
-                    ${windows.map((wid) => {
-                      const s = states[wid];
-                      const open = s?.state === "on";
-                      return html`
-                        <button
-                          class="entity-chip ${open ? "warn" : "ok"}"
-                          @click=${() => _fireMoreInfo(this, wid)}
-                        >
-                          <ha-icon
-                            icon="${open ? "mdi:window-open-variant" : "mdi:window-closed-variant"}"
-                          ></ha-icon>
-                          <span>${s?.attributes?.friendly_name || wid}: ${open ? "Open" : "Closed"}</span>
-                        </button>
-                      `;
-                    })}
-                  </div>
-                `
-              : ""}
-          </div>
+          ${inner}
         </div>
       </div>
     `;
@@ -1614,6 +1726,75 @@ class PassableHome3DCard extends LitElement {
         min-height: 0;
       }
 
+      /* Mobile Top-Layer Native <dialog> M3 Expressive Bottom Sheet */
+      .mobile-popup-dialog {
+        padding: 0;
+        border: none;
+        background: transparent;
+        max-width: 100vw;
+        max-height: 100dvh;
+        width: 100vw;
+        margin: 0;
+        overflow: visible;
+      }
+
+      .mobile-popup-dialog[open] {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: stretch;
+        height: 100dvh;
+      }
+
+      .mobile-popup-dialog::backdrop {
+        background: rgba(0, 0, 0, 0.45);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+      }
+
+      .mobile-sheet {
+        width: 100%;
+        max-height: 88dvh;
+        display: flex;
+        flex-direction: column;
+        border-radius: 28px 28px 0 0;
+        overflow: hidden;
+        background: var(--md-sys-color-surface-container-high, var(--card-background-color, #ffffff));
+        color: var(--md-sys-color-on-surface, var(--primary-text-color, #1a1c1e));
+        box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.28);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        animation: home3d-sheet-in 0.34s var(--md-sys-motion-expressive-spatial, ease) both;
+      }
+
+      @keyframes home3d-sheet-in {
+        from {
+          transform: translateY(36px);
+          opacity: 0;
+        }
+        to {
+          transform: translateY(0);
+          opacity: 1;
+        }
+      }
+
+      .sheet-drag-handle {
+        width: 38px;
+        height: 4px;
+        border-radius: 999px;
+        background: var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.42));
+        margin: 10px auto 2px;
+        flex-shrink: 0;
+      }
+
+      .mobile-sheet .popup-card-host,
+      .mobile-sheet .popup-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+      }
+
       .popup-header {
         display: flex;
         align-items: center;
@@ -1809,8 +1990,10 @@ class PassableHome3DCard extends LitElement {
         .viewport,
         .icon-circle-btn,
         .room-pill,
-        .floor-pill {
+        .floor-pill,
+        .mobile-sheet {
           transition: none !important;
+          animation: none !important;
         }
       }
     `;

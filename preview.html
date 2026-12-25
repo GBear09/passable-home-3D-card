@@ -87,6 +87,7 @@
       <button id="btn-theme">Toggle Light/Dark</button>
       <button id="btn-shower">Toggle Outdoor Shower Lights</button>
       <button id="btn-night">Toggle Day/Night</button>
+      <button id="btn-roborock">Roborock: Docked</button>
     </div>
 
     <div class="card-wrap">
@@ -202,6 +203,11 @@
         "binary_sensor.dryer_active": { state: "on", attributes: { friendly_name: "LG Dryer" } },
         "water_heater.dt507030_fridge": { state: "Normal", attributes: { friendly_name: "Café Fridge" } },
         "water_heater.sqdr174020p_oven": { state: "off", attributes: { friendly_name: "Café Range" } },
+        "vacuum.roborock_q_revo": { state: "docked", attributes: { friendly_name: "Roborock Q Revo" } },
+        "binary_sensor.roborock_q_revo_cleaning": { state: "off", attributes: { friendly_name: "Roborock Q Revo Cleaning" } },
+        "sensor.roborock_q_revo_status": { state: "charging", attributes: { friendly_name: "Roborock Q Revo Status" } },
+        "select.roborock_q_revo_selected_map": { state: "Downstairs", attributes: { friendly_name: "Roborock Q Revo Selected map" } },
+        "sensor.roborock_q_revo_current_room": { state: "Living room", attributes: { friendly_name: "Roborock Q Revo Current room" } },
       };
 
       function pushHass() {
@@ -293,6 +299,25 @@
           attributes: { elevation: isNightNow ? 38 : -22, azimuth: 205 },
         };
         document.body.classList.toggle("dark", !isNightNow);
+        pushHass();
+      };
+      const roboModes = [
+        { label: "Roborock: Docked", vac: "docked", clean: "off", status: "charging", map: "Downstairs", room: "Living room" },
+        { label: "Roborock: Kitchen", vac: "cleaning", clean: "on", status: "segment_cleaning", map: "Downstairs", room: "Kitchen" },
+        { label: "Roborock: Dining", vac: "cleaning", clean: "on", status: "segment_cleaning", map: "Downstairs", room: "Dining room" },
+        { label: "Roborock: Upstairs", vac: "cleaning", clean: "on", status: "cleaning", map: "Upstairs", room: "Unknown" },
+      ];
+      let roboIdx = 0;
+      document.getElementById("btn-roborock").onclick = (e) => {
+        roboIdx = (roboIdx + 1) % roboModes.length;
+        const m = roboModes[roboIdx];
+        states["vacuum.roborock_q_revo"] = { ...states["vacuum.roborock_q_revo"], state: m.vac };
+        states["binary_sensor.roborock_q_revo_cleaning"] = { ...states["binary_sensor.roborock_q_revo_cleaning"], state: m.clean };
+        states["sensor.roborock_q_revo_status"] = { ...states["sensor.roborock_q_revo_status"], state: m.status };
+        states["select.roborock_q_revo_selected_map"] = { ...states["select.roborock_q_revo_selected_map"], state: m.map };
+        states["sensor.roborock_q_revo_current_room"] = { ...states["sensor.roborock_q_revo_current_room"], state: m.room };
+        e.target.textContent = m.label;
+        logEl.textContent = `Roborock -> ${m.vac} (${m.map} / ${m.room})`;
         pushHass();
       };
     </script>
