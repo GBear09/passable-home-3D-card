@@ -1,6 +1,6 @@
 /**
  * Passable Home 3D Card
- * Version: 2.0.0
+ * Version: 2.0.1
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
@@ -15,7 +15,7 @@ import interiorOverrides from "./interior-overrides.json";
 import { HouseScene, HOUSE_MEDIA_ANCHORS } from "./scene-builder.js";
 import { formatMinutes12h } from "./vehicles-and-env.js";
 
-const CARD_VERSION = "2.0.0";
+const CARD_VERSION = "2.0.1";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -687,7 +687,7 @@ class PassableHome3DCard extends LitElement {
     this._northSnapToggle = !this._northSnapToggle;
     if (this._northSnapToggle && this._camera && this._controls) {
       const dist = this._camera.position.distanceTo(this._controls.target);
-      const heading = Number(houseData.compassHeading ?? 161);
+      const heading = Number(houseData.meta?.compassHeading ?? 230);
       // North direction in world XZ is (sin(h), cos(h)), so put camera at South (-sin(h), -cos(h)) looking North
       const nX = Math.sin(THREE.MathUtils.degToRad(heading));
       const nZ = Math.cos(THREE.MathUtils.degToRad(heading));
@@ -812,7 +812,7 @@ class PassableHome3DCard extends LitElement {
       this._compassDialEl = this.renderRoot?.querySelector(".compass-dial") || null;
     }
     if (!this._compassDialEl) return;
-    const heading = Number(houseData.compassHeading ?? 161);
+    const heading = Number(houseData.meta?.compassHeading ?? 230);
     const hRad = THREE.MathUtils.degToRad(heading);
     const nX = Math.sin(hRad);
     const nZ = Math.cos(hRad);

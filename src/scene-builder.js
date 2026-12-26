@@ -4222,7 +4222,7 @@ export class HouseScene {
     // 3D Ground Compass Ring + Sun-Path Sky Arc
     this._compass = buildCompassAndSunArc(
       g,
-      this.houseData.meta?.compassHeading || 161,
+      this.houseData.meta?.compassHeading || 230,
       42.8517
     );
 
@@ -4422,7 +4422,7 @@ export class HouseScene {
   _buildCameraPins() {
     // Use real camera mount positions verified from exterior photos!
     const realCams = [
-      { entity_id: "camera.front_porch", label: "Front Porch", pos: [-7.8, 7.05, 16.55] },
+      { entity_id: "camera.front_porch", label: "Front Porch", pos: [-6.2, 4.6, 16.45] },
       { entity_id: "camera.driveway", label: "Driveway", pos: [-15.0, 8.3, 12.1] },
       { entity_id: "camera.backyard", label: "Backyard", pos: [22.7, 8.2, -3.5] },
     ];
@@ -4949,7 +4949,7 @@ export class HouseScene {
 
     const radEl = THREE.MathUtils.degToRad(Math.max(12, elevation));
     const radAz = THREE.MathUtils.degToRad(
-      azimuth - (this.houseData.meta?.compassHeading || 161)
+      azimuth - (this.houseData.meta?.compassHeading || 230)
     );
     const radius = 58;
     // Fixed sign: CW azimuth from North places SSW afternoon sun onto front-left (+Z, -X)
