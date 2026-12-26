@@ -44922,6 +44922,331 @@ function wledBulbColor(cfg, i, n, t, out) {
   }
 }
 
+// src/heatmap.js
+var MAX_HEATMAP_SENSORS = 24;
+var HEATMAP_COLOR_STOPS = [
+  { stop: 0, hex: "#1d63dc", rgb: [0.114, 0.388, 0.863], label: "Cool" },
+  { stop: 0.25, hex: "#14b8c4", rgb: [0.078, 0.722, 0.769], label: "Chilly" },
+  { stop: 0.5, hex: "#28c76f", rgb: [0.157, 0.78, 0.435], label: "Balanced" },
+  { stop: 0.75, hex: "#f59e0b", rgb: [0.961, 0.62, 0.043], label: "Warm" },
+  { stop: 1, hex: "#ef4444", rgb: [0.937, 0.267, 0.267], label: "Hot" }
+];
+var DEFAULT_TEMP_SENSORS = [
+  // Floor 0: Basement (floorY = -8.25, ceilingH = 7.42)
+  {
+    entity_id: "sensor.basement_temperature",
+    label: "Bonus Room",
+    type: "ecobee",
+    floorIndex: 0,
+    area_id: "basement_exercise_area",
+    pos: [13.7, 5, -0.5],
+    enabled: true
+  },
+  // Floor 1: 1st Floor / Downstairs (floorY = 0.0, ceilingH = 8.25)
+  {
+    entity_id: "sensor.bathroom_temperature",
+    label: "Downstairs Bath",
+    type: "ecobee",
+    floorIndex: 1,
+    area_id: "downstairs_bath",
+    pos: [-14.8, 5, -5.6],
+    enabled: true
+  },
+  {
+    entity_id: "sensor.kitchen_sensor_temperature",
+    label: "Kitchen (Hue)",
+    type: "hue",
+    floorIndex: 1,
+    area_id: "kitchen",
+    pos: [-13.7, 7.9, -11.3],
+    enabled: true
+  },
+  {
+    entity_id: "sensor.kitchen_temperature",
+    label: "Kitchen",
+    type: "ecobee",
+    floorIndex: 1,
+    area_id: "kitchen",
+    pos: [-6.8, 5, 0.15],
+    enabled: true
+  },
+  {
+    entity_id: "sensor.entryway_sensor_temperature",
+    label: "Front Foyer (Hue)",
+    type: "hue",
+    floorIndex: 1,
+    area_id: "front_foyer",
+    pos: [-5.9, 7.9, 11.6],
+    enabled: true
+  },
+  {
+    entity_id: "sensor.downstairs_temperature",
+    label: "Dining Room",
+    type: "ecobee",
+    floorIndex: 1,
+    area_id: "dining_room",
+    pos: [4.1, 5, 0.15],
+    enabled: true
+  },
+  {
+    entity_id: "sensor.living_room_temperature",
+    label: "Living Room",
+    type: "ecobee",
+    floorIndex: 1,
+    area_id: "living_room",
+    pos: [1.7, 5, 0.9],
+    enabled: true
+  },
+  {
+    entity_id: "sensor.living_room_sensor_temperature",
+    label: "Living Room (Hue)",
+    type: "hue",
+    floorIndex: 1,
+    area_id: "living_room",
+    pos: [13.4, 7.9, 11.6],
+    enabled: true
+  },
+  {
+    entity_id: "sensor.playroom_temperature",
+    label: "Playroom",
+    type: "ecobee",
+    floorIndex: 1,
+    area_id: "playroom",
+    pos: [14.6, 5, 2.6],
+    enabled: true
+  },
+  // Disabled by default until DPS310 temperature offset is calibrated in HA
+  {
+    entity_id: "sensor.radar_sensor_living_room_dps310_temperature",
+    label: "Living Room (MSR-2)",
+    type: "msr2",
+    floorIndex: 1,
+    area_id: "living_room",
+    pos: [11.8, 3.2, 1.95],
+    enabled: false
+  },
+  // Floor 2: 2nd Floor / Upstairs (floorY = 9.0833, ceilingH = 7.75)
+  {
+    entity_id: "sensor.maxs_room_temperature",
+    label: "Max's Room",
+    type: "ecobee",
+    floorIndex: 2,
+    area_id: "max_s_room",
+    pos: [-7.6, 4.8, 0.15],
+    enabled: true
+  },
+  {
+    entity_id: "sensor.upstairs_temperature",
+    label: "Upstairs Hallway",
+    type: "ecobee",
+    floorIndex: 2,
+    area_id: "upstairs_hallway",
+    pos: [-2.4, 5, 0.9],
+    enabled: true
+  },
+  {
+    entity_id: "sensor.upstairs_hallway_sensor_temperature",
+    label: "Upstairs Hallway (Hue)",
+    type: "hue",
+    floorIndex: 2,
+    area_id: "upstairs_hallway",
+    pos: [0.8, 7.4, 2.5],
+    enabled: true
+  },
+  {
+    entity_id: "sensor.office_temperature",
+    label: "Office",
+    type: "ecobee",
+    floorIndex: 2,
+    area_id: "office",
+    pos: [-3.7, 5, 4.3],
+    enabled: true
+  },
+  {
+    entity_id: "sensor.master_bedroom_temperature",
+    label: "Master Bedroom",
+    type: "ecobee",
+    floorIndex: 2,
+    area_id: "master_bedroom",
+    pos: [6.9, 5, 1.75],
+    enabled: true
+  },
+  {
+    entity_id: "sensor.maggies_room_temperature",
+    label: "Maggie's Room",
+    type: "ecobee",
+    floorIndex: 2,
+    area_id: "maggie_s_room",
+    pos: [12.9, 3.2, -1.2],
+    enabled: true
+  },
+  // Floor 3: Attic / 3rd Floor (floorY = 17.6667, ceilingH = 7.0, cutaway wallTop = 5.2)
+  {
+    entity_id: "sensor.madeleines_room_temperature",
+    label: "Madeleine's Room",
+    type: "ecobee",
+    floorIndex: 3,
+    area_id: "madeleine_s_room",
+    pos: [3.1, 4.8, -2.1],
+    enabled: true
+  }
+];
+function evalThermalColor(tempF, minTemp, maxTemp, outColor = new Color()) {
+  const span = Math.max(0.5, maxTemp - minTemp);
+  const k = Math.max(0, Math.min(1, (Number(tempF) - minTemp) / span));
+  const c0 = HEATMAP_COLOR_STOPS[0].rgb;
+  const c1 = HEATMAP_COLOR_STOPS[1].rgb;
+  const c2 = HEATMAP_COLOR_STOPS[2].rgb;
+  const c3 = HEATMAP_COLOR_STOPS[3].rgb;
+  const c4 = HEATMAP_COLOR_STOPS[4].rgb;
+  let a, b, t;
+  if (k < 0.25) {
+    a = c0;
+    b = c1;
+    t = k * 4;
+  } else if (k < 0.5) {
+    a = c1;
+    b = c2;
+    t = (k - 0.25) * 4;
+  } else if (k < 0.75) {
+    a = c2;
+    b = c3;
+    t = (k - 0.5) * 4;
+  } else {
+    a = c3;
+    b = c4;
+    t = (k - 0.75) * 4;
+  }
+  outColor.setRGB(
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t
+  );
+  return outColor;
+}
+function computeAdaptiveRange(temps, mode = "adaptive", fixedMin = 58, fixedMax = 80) {
+  if (!temps || !temps.length) {
+    return { min: fixedMin, max: fixedMax, rawMin: null, rawMax: null };
+  }
+  const rawMin = Math.min(...temps);
+  const rawMax = Math.max(...temps);
+  if (mode === "fixed") {
+    return { min: fixedMin, max: fixedMax, rawMin, rawMax };
+  }
+  const span = Math.max(4, rawMax - rawMin);
+  const mid = (rawMin + rawMax) * 0.5;
+  return {
+    min: mid - span * 0.5,
+    max: mid + span * 0.5,
+    rawMin,
+    rawMax
+  };
+}
+function createHeatmapUniforms() {
+  return {
+    uHeatmapStrength: { value: 0 },
+    uSensorCount: { value: 0 },
+    uSensorPos: {
+      value: Array.from({ length: MAX_HEATMAP_SENSORS }, () => new Vector4())
+    },
+    uSensorTemp: { value: new Float32Array(MAX_HEATMAP_SENSORS) },
+    uTempMin: { value: 60 },
+    uTempMax: { value: 72 }
+  };
+}
+function patchMaterialWithHeatmap(material, sharedUniforms, floorUniforms, surfaceConfig = {}) {
+  if (!material || material.userData?.heatmapPatched) return material;
+  const albedoMix = surfaceConfig.albedoMix ?? 0.58;
+  const emissiveGain = surfaceConfig.emissiveGain ?? 0.5;
+  material.userData = { ...material.userData || {}, heatmapPatched: true };
+  material.customProgramCacheKey = () => "passable-heatmap-v1";
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uHeatmapStrength = sharedUniforms.uHeatmapStrength;
+    shader.uniforms.uSensorCount = sharedUniforms.uSensorCount;
+    shader.uniforms.uSensorPos = sharedUniforms.uSensorPos;
+    shader.uniforms.uSensorTemp = sharedUniforms.uSensorTemp;
+    shader.uniforms.uTempMin = sharedUniforms.uTempMin;
+    shader.uniforms.uTempMax = sharedUniforms.uTempMax;
+    shader.uniforms.uFloorDeltaY = floorUniforms.uFloorDeltaY;
+    shader.uniforms.uFloorIndex = floorUniforms.uFloorIndex;
+    shader.uniforms.uHeatmapAlbedoMix = { value: albedoMix };
+    shader.uniforms.uHeatmapEmissiveGain = { value: emissiveGain };
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <common>",
+      `#include <common>
+uniform float uFloorDeltaY;
+varying vec3 vHeatmapHousePos;`
+    ).replace(
+      "#include <project_vertex>",
+      `#include <project_vertex>
+vec4 hmWorldPos = modelMatrix * vec4(transformed, 1.0);
+vHeatmapHousePos = hmWorldPos.xyz + vec3(0.0, uFloorDeltaY, 0.0);`
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <common>",
+      `#include <common>
+uniform float uHeatmapStrength;
+uniform int uSensorCount;
+uniform vec4 uSensorPos[${MAX_HEATMAP_SENSORS}];
+uniform float uSensorTemp[${MAX_HEATMAP_SENSORS}];
+uniform float uTempMin;
+uniform float uTempMax;
+uniform float uFloorIndex;
+uniform float uHeatmapAlbedoMix;
+uniform float uHeatmapEmissiveGain;
+varying vec3 vHeatmapHousePos;
+
+vec3 hmThermalRamp(float t) {
+  float k = clamp(t, 0.0, 1.0);
+  vec3 c0 = vec3(0.114, 0.388, 0.863);
+  vec3 c1 = vec3(0.078, 0.722, 0.769);
+  vec3 c2 = vec3(0.157, 0.780, 0.435);
+  vec3 c3 = vec3(0.961, 0.620, 0.043);
+  vec3 c4 = vec3(0.937, 0.267, 0.267);
+  if (k < 0.25) return mix(c0, c1, k * 4.0);
+  if (k < 0.50) return mix(c1, c2, (k - 0.25) * 4.0);
+  if (k < 0.75) return mix(c2, c3, (k - 0.50) * 4.0);
+  return mix(c3, c4, (k - 0.75) * 4.0);
+}
+
+float hmSampleTemp(vec3 p) {
+  float sumW = 0.0;
+  float sumT = 0.0;
+  for (int i = 0; i < ${MAX_HEATMAP_SENSORS}; i++) {
+    if (i >= uSensorCount) break;
+    vec4 sp = uSensorPos[i];
+    vec3 d = p - sp.xyz;
+    float dy = d.y * 0.85;
+    float floorDiff = abs(uFloorIndex - sp.w);
+    float slabPenalty = floorDiff > 0.25 ? (14.0 * floorDiff) : 0.0;
+    float distSq = d.x * d.x + d.z * d.z + dy * dy + slabPenalty * slabPenalty + 2.25;
+    float w = pow(distSq, -1.35);
+    sumW += w;
+    sumT += w * uSensorTemp[i];
+  }
+  return sumW > 0.0 ? (sumT / sumW) : 0.5 * (uTempMin + uTempMax);
+}`
+    ).replace(
+      "#include <map_fragment>",
+      `#include <map_fragment>
+vec3 hmCachedColor = vec3(0.0);
+bool hmActive = (uHeatmapStrength > 0.001 && uSensorCount > 0);
+if (hmActive) {
+  float hmT = hmSampleTemp(vHeatmapHousePos);
+  hmCachedColor = hmThermalRamp((hmT - uTempMin) / max(0.5, uTempMax - uTempMin));
+  diffuseColor.rgb = mix(diffuseColor.rgb, hmCachedColor, uHeatmapStrength * uHeatmapAlbedoMix);
+}`
+    ).replace(
+      "#include <emissivemap_fragment>",
+      `#include <emissivemap_fragment>
+if (hmActive) {
+  totalEmissiveRadiance += hmCachedColor * (uHeatmapStrength * uHeatmapEmissiveGain);
+}`
+    );
+  };
+  return material;
+}
+
 // src/scene-builder.js
 var COLOR_CREAM_TRIM = 15920353;
 var COLOR_DRYWALL = 15789027;
@@ -44965,21 +45290,6 @@ function getBounds2(poly) {
     cx: (minX + maxX) / 2,
     cz: (minZ + maxZ) / 2
   };
-}
-function tempToColor(tempF) {
-  const t = Math.max(58, Math.min(80, Number(tempF)));
-  const norm = (t - 58) / 22;
-  const col = new Color();
-  if (norm < 0.35) {
-    col.setRGB(0.2 + norm * 0.4, 0.55 + norm * 0.7, 0.95);
-  } else if (norm < 0.65) {
-    const k = (norm - 0.35) / 0.3;
-    col.setRGB(0.35 + k * 0.55, 0.85 - k * 0.05, 0.65 - k * 0.45);
-  } else {
-    const k = (norm - 0.65) / 0.35;
-    col.setRGB(0.95, 0.75 - k * 0.45, 0.25 - k * 0.15);
-  }
-  return col;
 }
 function kelvinToRGB(kelvin) {
   const temp = Math.max(1500, Math.min(9e3, Number(kelvin))) / 100;
@@ -45216,12 +45526,32 @@ var HouseScene = class {
     this.floor2CornerStubs = [];
     this.floor2SideWallSolids = [];
     this._roomWallMatCache = /* @__PURE__ */ new Map();
+    this._floorDrywallMats = /* @__PURE__ */ new Map();
+    this.heatmapUniforms = createHeatmapUniforms();
+    this.floorHeatmapUniforms = this.houseData.floors.map((f) => ({
+      uFloorDeltaY: { value: 0 },
+      uFloorIndex: { value: f.index }
+    }));
+    this.heatmapScale = options.heatmapScale || "adaptive";
+    this.showHeatmapPins = options.showHeatmapPins !== false;
+    this.heatmapInfo = {
+      active: false,
+      min: 60,
+      max: 72,
+      rawMin: null,
+      rawMax: null,
+      sensorCount: 0,
+      scale: this.heatmapScale
+    };
+    this.tempSensors = this._resolveTempSensors(options.heatmapSensors, options.includeMsr2);
+    this.sensorPins = [];
     this.currentView = options.defaultView || "exterior";
     this.heatmapMode = false;
     this.lightingMode = options.lightingMode || "auto";
     this._initMaterials();
     this._buildLightsAndSky();
     this._buildFloors();
+    this._buildSensorPins();
     this._buildRoborockRig();
     this._buildExteriorArchitecture();
     this._buildSiteAndBackyard();
@@ -45362,19 +45692,52 @@ var HouseScene = class {
       })
     };
   }
-  _getWallColorMat(hex) {
-    if (!hex) return this.mats.drywall;
-    if (!this._roomWallMatCache.has(hex)) {
-      this._roomWallMatCache.set(
-        hex,
-        new MeshStandardMaterial({
-          color: new Color(hex),
-          roughness: 0.86,
-          metalness: 0
-        })
-      );
+  _resolveTempSensors(customSensors, includeMsr2 = false) {
+    const base = Array.isArray(customSensors) && customSensors.length ? customSensors : DEFAULT_TEMP_SENSORS;
+    return base.filter((s) => s && s.entity_id && Array.isArray(s.pos) && s.pos.length === 3).map((s) => ({
+      ...s,
+      enabled: s.type === "msr2" && includeMsr2 ? true : s.enabled !== false
+    }));
+  }
+  _getFloorHeatmapUniforms(floorIndex) {
+    if (!this.floorHeatmapUniforms[floorIndex]) {
+      this.floorHeatmapUniforms[floorIndex] = {
+        uFloorDeltaY: { value: 0 },
+        uFloorIndex: { value: floorIndex }
+      };
     }
-    return this._roomWallMatCache.get(hex);
+    return this.floorHeatmapUniforms[floorIndex];
+  }
+  _getFloorDrywallAltMat(floorIndex = 0) {
+    if (!this._floorDrywallMats.has(floorIndex)) {
+      const mat = this.mats.drywallAlt.clone();
+      patchMaterialWithHeatmap(
+        mat,
+        this.heatmapUniforms,
+        this._getFloorHeatmapUniforms(floorIndex),
+        { albedoMix: 0.5, emissiveGain: 0.36 }
+      );
+      this._floorDrywallMats.set(floorIndex, mat);
+    }
+    return this._floorDrywallMats.get(floorIndex);
+  }
+  _getWallColorMat(hex, floorIndex = 0) {
+    const key = `${floorIndex}:${hex || "default"}`;
+    if (!this._roomWallMatCache.has(key)) {
+      const mat = new MeshStandardMaterial({
+        color: hex ? new Color(hex) : COLOR_DRYWALL,
+        roughness: hex ? 0.86 : 0.88,
+        metalness: 0
+      });
+      patchMaterialWithHeatmap(
+        mat,
+        this.heatmapUniforms,
+        this._getFloorHeatmapUniforms(floorIndex),
+        { albedoMix: 0.5, emissiveGain: 0.36 }
+      );
+      this._roomWallMatCache.set(key, mat);
+    }
+    return this._roomWallMatCache.get(key);
   }
   _findClosestRoomColor(px2, pz2, floor) {
     const colors = this.overrides?.roomColors || {};
@@ -45421,7 +45784,7 @@ var HouseScene = class {
       this.lightPool.push(pl);
     }
   }
-  _getRoomMaterial(space) {
+  _getRoomMaterial(space, floorIndex = 0) {
     const fm = this.overrides?.floorMaterials?.[space.area_id];
     let map = this.textures.hardwood;
     let color = 15260101;
@@ -45439,7 +45802,7 @@ var HouseScene = class {
       color = 12960444;
       roughness = 0.88;
     }
-    return new MeshStandardMaterial({
+    const mat = new MeshStandardMaterial({
       color,
       map,
       roughness,
@@ -45447,6 +45810,13 @@ var HouseScene = class {
       emissive: new Color(0),
       emissiveIntensity: 0
     });
+    patchMaterialWithHeatmap(
+      mat,
+      this.heatmapUniforms,
+      this._getFloorHeatmapUniforms(floorIndex),
+      { albedoMix: 0.62, emissiveGain: 0.56 }
+    );
+    return mat;
   }
   _registerDevice(mesh, entityId, label, kind = "device", statusMat = null, popupKey = null) {
     if (!mesh || !entityId) return;
@@ -45490,7 +45860,7 @@ var HouseScene = class {
       for (const space of floor.spaces) {
         const shape = polyToShape(space.polygon);
         const geo = new ShapeGeometry(shape);
-        const mat = this._getRoomMaterial(space);
+        const mat = this._getRoomMaterial(space, floor.index);
         const mesh = new Mesh(geo, mat);
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.y = space.isCloset ? 0.015 : 0.022;
@@ -45508,7 +45878,7 @@ var HouseScene = class {
           this._registerRoomSpace(floor, space, mesh);
         }
         for (const furn of space.fixedFurniture || []) {
-          const fm = this._buildFixedFurniture(furn, floor.ceilingHeight, space.area_id);
+          const fm = this._buildFixedFurniture(furn, floor.ceilingHeight, space.area_id, floor.index);
           if (fm) group.add(fm);
         }
         const movable = buildRoomFurniture(
@@ -45555,6 +45925,43 @@ var HouseScene = class {
       }
       this.floorGroups.push(group);
       this.houseGroup.add(group);
+    }
+  }
+  _buildSensorPins() {
+    const sphereGeo = new SphereGeometry(0.32, 14, 14);
+    const ringGeo = new TorusGeometry(0.38, 0.055, 8, 22);
+    const ringMat = new MeshBasicMaterial({
+      color: 16777215,
+      transparent: true,
+      opacity: 0.92
+    });
+    for (const sensor of this.tempSensors) {
+      if (!sensor.enabled) continue;
+      const fg = this.floorGroups[sensor.floorIndex];
+      if (!fg) continue;
+      const group = new Group();
+      group.position.set(sensor.pos[0], sensor.pos[1], sensor.pos[2]);
+      group.visible = false;
+      const sphereMat = new MeshStandardMaterial({
+        color: 2672495,
+        emissive: new Color(2672495),
+        emissiveIntensity: 0.85,
+        roughness: 0.25,
+        metalness: 0.1
+      });
+      const sphere = new Mesh(sphereGeo, sphereMat);
+      sphere.userData = {
+        type: "device",
+        entity_id: sensor.entity_id,
+        label: `${sensor.label} (${String(sensor.type || "sensor").toUpperCase()})`,
+        popupKey: sensor.entity_id
+      };
+      this.interactiveMeshes.push(sphere);
+      const ring = new Mesh(ringGeo, ringMat);
+      ring.rotation.x = Math.PI / 2;
+      group.add(sphere, ring);
+      fg.add(group);
+      this.sensorPins.push({ sensor, group, sphereMat });
     }
   }
   _buildRoborockRig() {
@@ -45861,12 +46268,13 @@ var HouseScene = class {
       }
       const inProbeSign = extOnPosZ ? -1 : 1;
       const roomHex = this._findClosestRoomColor(midX + nx * inProbeSign * 1.1, midZ + nz * inProbeSign * 1.1, floor);
-      const intMat = this._getWallColorMat(roomHex);
+      const intMat = this._getWallColorMat(roomHex, floor.index);
       solidMat = makeSolidWallMaterials(intMat, extMat, true, extOnPosZ);
     } else {
-      const colPos = this._getWallColorMat(this._findClosestRoomColor(midX + nx * 0.9, midZ + nz * 0.9, floor));
-      const colNeg = this._getWallColorMat(this._findClosestRoomColor(midX - nx * 0.9, midZ - nz * 0.9, floor));
-      solidMat = [this.mats.drywallAlt, this.mats.drywallAlt, this.mats.drywallAlt, this.mats.drywallAlt, colPos, colNeg];
+      const colPos = this._getWallColorMat(this._findClosestRoomColor(midX + nx * 0.9, midZ + nz * 0.9, floor), floor.index);
+      const colNeg = this._getWallColorMat(this._findClosestRoomColor(midX - nx * 0.9, midZ - nz * 0.9, floor), floor.index);
+      const dwAlt = this._getFloorDrywallAltMat(floor.index);
+      solidMat = [dwAlt, dwAlt, dwAlt, dwAlt, colPos, colNeg];
     }
     if (floor.index === 3 && isExternal) {
       this.atticExtWalls.push(group);
@@ -46147,7 +46555,7 @@ var HouseScene = class {
     if (length - cursor > 0.08) addSolidSegment(cursor, length, 0, wallTop);
     return group;
   }
-  _buildFixedFurniture(furn, floorH, areaId) {
+  _buildFixedFurniture(furn, floorH, areaId, floorIndex = 0) {
     if (!furn.polygon || furn.polygon.length < 3) return null;
     const b = getBounds2(furn.polygon);
     const cls = furn.class;
@@ -46429,7 +46837,7 @@ var HouseScene = class {
       });
     } else if (cls.includes("Fireplace")) {
       const fg = new Group();
-      const wallCol = this._getWallColorMat(this.overrides?.roomColors?.living_room || "#cfc9bf");
+      const wallCol = this._getWallColorMat(this.overrides?.roomColors?.living_room || "#cfc9bf", floorIndex);
       const totalH = floorH - 0.05;
       const chaseD = Math.max(0.5, d - 0.32);
       const chase = new Mesh(new BoxGeometry(w, totalH, chaseD), wallCol);
@@ -46482,7 +46890,7 @@ var HouseScene = class {
       return hp;
     } else if (cls.includes("Closet")) {
       h = floorH <= 7.1 ? 4.4 : Math.min(floorH - 0.2, 6.8);
-      mat = this.mats.drywallAlt;
+      mat = this._getFloorDrywallAltMat(floorIndex);
     } else {
       return null;
     }
@@ -48049,6 +48457,13 @@ var HouseScene = class {
       f2.position.y = 10.5;
       f3.position.y = 24;
     }
+    for (let i = 0; i < this.floorGroups.length; i++) {
+      const trueFloorY = this.houseData.floors[i]?.floorY || 0;
+      const curY = this.floorGroups[i]?.position.y || 0;
+      if (this.floorHeatmapUniforms[i]) {
+        this.floorHeatmapUniforms[i].uFloorDeltaY.value = trueFloorY - curY;
+      }
+    }
     if (this._lastHass) {
       this._applyDynamicLighting(this._lastHass);
     }
@@ -48077,6 +48492,69 @@ var HouseScene = class {
   setHeatmapMode(enabled) {
     this.heatmapMode = Boolean(enabled);
   }
+  setHeatmapScale(scale) {
+    this.heatmapScale = scale === "fixed" ? "fixed" : "adaptive";
+  }
+  setShowHeatmapPins(show) {
+    this.showHeatmapPins = Boolean(show);
+  }
+  getHeatmapInfo() {
+    return this.heatmapInfo;
+  }
+  _updateHeatmap(states, isExt) {
+    const readings = [];
+    for (const s of this.tempSensors) {
+      if (!s.enabled) continue;
+      const raw = states?.[s.entity_id]?.state;
+      const val = raw !== void 0 && raw !== null && raw !== "" ? Number(raw) : NaN;
+      if (!Number.isFinite(val)) continue;
+      readings.push({ sensor: s, temp: val });
+    }
+    const { min, max, rawMin, rawMax } = computeAdaptiveRange(
+      readings.map((r) => r.temp),
+      this.heatmapScale
+    );
+    const count = Math.min(readings.length, MAX_HEATMAP_SENSORS);
+    this.heatmapUniforms.uSensorCount.value = count;
+    for (let i = 0; i < count; i++) {
+      const { sensor, temp } = readings[i];
+      const floorY = this.houseData.floors[sensor.floorIndex]?.floorY || 0;
+      this.heatmapUniforms.uSensorPos.value[i].set(
+        sensor.pos[0],
+        floorY + sensor.pos[1],
+        sensor.pos[2],
+        sensor.floorIndex
+      );
+      this.heatmapUniforms.uSensorTemp.value[i] = temp;
+    }
+    this.heatmapUniforms.uTempMin.value = min;
+    this.heatmapUniforms.uTempMax.value = max;
+    const active = Boolean(this.heatmapMode && !isExt && count > 0);
+    this.heatmapUniforms.uHeatmapStrength.value = active ? 1 : 0;
+    const tmpCol = this._tmpHeatColor || (this._tmpHeatColor = new Color());
+    for (const pin of this.sensorPins) {
+      const raw = states?.[pin.sensor.entity_id]?.state;
+      const val = raw !== void 0 && raw !== null && raw !== "" ? Number(raw) : NaN;
+      const valid = Number.isFinite(val);
+      const vis = Boolean(active && this.showHeatmapPins && valid);
+      pin.group.visible = vis;
+      if (vis) {
+        evalThermalColor(val, min, max, tmpCol);
+        pin.sphereMat.color.copy(tmpCol);
+        pin.sphereMat.emissive.copy(tmpCol);
+        pin.sphereMat.emissiveIntensity = 0.85;
+      }
+    }
+    this.heatmapInfo = {
+      active,
+      min,
+      max,
+      rawMin,
+      rawMax,
+      sensorCount: count,
+      scale: this.heatmapScale
+    };
+  }
   setLightingMode(mode) {
     this.lightingMode = mode || "auto";
   }
@@ -48084,9 +48562,12 @@ var HouseScene = class {
     this._lastHass = hass;
     return this._applyDynamicLighting(hass);
   }
-  /** Entity IDs (lights + WLED helper entities + Roborock) whose changes should trigger a repaint. */
+  /** Entity IDs (lights + WLED helper entities + Roborock + temp sensors) whose changes should trigger a repaint. */
   getExtraTrackedEntityIds() {
     const ids = [...ROBOROCK_TRACKED_ENTITIES, "light.permanent_outdoor_lights"];
+    for (const s of this.tempSensors) {
+      if (s.enabled && s.entity_id) ids.push(s.entity_id);
+    }
     for (const run of this.wledRuns) {
       const base = run.entity_id.replace(/^light\./, "");
       ids.push(run.entity_id, `select.${base}_color_palette`, `number.${base}_speed`, `number.${base}_intensity`);
@@ -48226,18 +48707,13 @@ var HouseScene = class {
       }
       if (onCount > 0) blendColor.multiplyScalar(1 / onCount);
       roomGlowMap.set(areaId, { anyOn, maxBright, color: blendColor });
-      const tempVal = rb.temperature ? Number(states[rb.temperature]?.state) : NaN;
       for (const mesh of entry.meshes) {
         const m = mesh.material;
-        if (this.heatmapMode && Number.isFinite(tempVal)) {
-          m.emissive.copy(tempToColor(tempVal));
-          m.emissiveIntensity = 0.55;
-        } else {
-          m.emissive.setHex(0);
-          m.emissiveIntensity = 0;
-        }
+        m.emissive.setHex(0);
+        m.emissiveIntensity = 0;
       }
     }
+    this._updateHeatmap(states, isExt);
     const candidates = [];
     for (const fx of this.lightFixtures) {
       const s = states[fx.entity_id];
@@ -48445,7 +48921,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.7.0";
+var CARD_VERSION = "1.8.0";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -48485,6 +48961,9 @@ var PassableHome3DCard = class extends LitElement {
       _activeView: { state: true },
       _showLabels: { state: true },
       _heatmap: { state: true },
+      _heatmapScale: { state: true },
+      _showHeatmapPins: { state: true },
+      _heatmapInfo: { state: true },
       _lightingMode: { state: true },
       _selectedRoom: { state: true },
       _customPopup: { state: true },
@@ -48504,6 +48983,10 @@ var PassableHome3DCard = class extends LitElement {
       bottom_offset: 0,
       show_labels: true,
       show_heatmap: false,
+      heatmap_scale: "adaptive",
+      show_heatmap_pins: true,
+      include_msr2: false,
+      heatmap_sensors: null,
       lighting_mode: "auto",
       enable_shadows: true,
       popups: null
@@ -48511,6 +48994,9 @@ var PassableHome3DCard = class extends LitElement {
     this._activeView = "exterior";
     this._showLabels = true;
     this._heatmap = false;
+    this._heatmapScale = "adaptive";
+    this._showHeatmapPins = true;
+    this._heatmapInfo = null;
     this._lightingMode = "auto";
     this._selectedRoom = null;
     this._customPopup = null;
@@ -48538,6 +49024,7 @@ var PassableHome3DCard = class extends LitElement {
     this._needsRender = false;
     this._isRenderingFrame = false;
     this._labelCache = /* @__PURE__ */ new Map();
+    this._labelsPendingDom = false;
     this._lastLabelStateSig = "";
     this._projVec = new Vector3();
     this._lastW = 0;
@@ -48589,6 +49076,10 @@ var PassableHome3DCard = class extends LitElement {
       string_light_colors: config.string_light_colors || null,
       show_labels: config.show_labels !== false,
       show_heatmap: Boolean(config.show_heatmap),
+      heatmap_scale: config.heatmap_scale === "fixed" ? "fixed" : "adaptive",
+      show_heatmap_pins: config.show_heatmap_pins !== false,
+      include_msr2: Boolean(config.include_msr2),
+      heatmap_sensors: Array.isArray(config.heatmap_sensors) ? config.heatmap_sensors : null,
       lighting_mode: config.lighting_mode || "auto",
       enable_shadows: config.enable_shadows !== false,
       popups: config.popups || null
@@ -48596,10 +49087,14 @@ var PassableHome3DCard = class extends LitElement {
     this._activeView = this._config.default_view;
     this._showLabels = this._config.show_labels;
     this._heatmap = this._config.show_heatmap;
+    this._heatmapScale = this._config.heatmap_scale;
+    this._showHeatmapPins = this._config.show_heatmap_pins;
     this._lightingMode = this._config.lighting_mode;
     if (this._house) {
       this._house.setLightingMode(this._lightingMode);
       this._house.setHeatmapMode(this._heatmap);
+      this._house.setHeatmapScale(this._heatmapScale);
+      this._house.setShowHeatmapPins(this._showHeatmapPins);
       this._switchView(this._activeView, false);
       this._syncHass(true);
     }
@@ -48656,6 +49151,9 @@ var PassableHome3DCard = class extends LitElement {
     this._lastH = 0;
     this._lastHassSig = "";
     this._lastShadowEnvKey = "";
+    this._labelsPendingDom = false;
+    this._labelCache.clear();
+    this._lastLabelStateSig = "";
     const container = this.renderRoot?.querySelector(".canvas-stage");
     if (container) container.innerHTML = "";
   }
@@ -48666,6 +49164,13 @@ var PassableHome3DCard = class extends LitElement {
     if (changed.has("hass")) {
       if (this._house) this._syncHass();
       if (this._popupCardEl) this._popupCardEl.hass = this.hass;
+    }
+    if (changed.has("_projectedLabels") || changed.has("_showLabels")) {
+      this._labelsPendingDom = false;
+      this._rebuildLabelCache();
+      if (this._showLabels && this._projectedLabels.length > 0) {
+        this._projectLabelPositions();
+      }
     }
     if (changed.has("_isMobile") || changed.has("_selectedRoom") || changed.has("_customPopup")) {
       const hasPopup = Boolean(this._selectedRoom || this._customPopup);
@@ -48732,7 +49237,7 @@ var PassableHome3DCard = class extends LitElement {
   _computeHassSignature(hass) {
     const states = hass?.states;
     if (!states || !this._trackedEntityIds) return "";
-    let sig = `${this._activeView}|${this._lightingMode}|${this._heatmap ? 1 : 0}`;
+    let sig = `${this._activeView}|${this._lightingMode}|${this._heatmap ? 1 : 0}|${this._heatmapScale}|${this._showHeatmapPins ? 1 : 0}`;
     for (let i = 0; i < this._trackedEntityIds.length; i++) {
       const id = this._trackedEntityIds[i];
       const s = states[id];
@@ -48806,6 +49311,10 @@ var PassableHome3DCard = class extends LitElement {
         quality: this._config.quality,
         animateLights: this._config.animate_lights,
         stringColors: this._config.string_light_colors,
+        heatmapScale: this._heatmapScale,
+        showHeatmapPins: this._showHeatmapPins,
+        includeMsr2: this._config.include_msr2,
+        heatmapSensors: this._config.heatmap_sensors,
         onAsyncUpdate: () => this._requestRender()
       });
       scene.add(house.root);
@@ -48828,6 +49337,8 @@ var PassableHome3DCard = class extends LitElement {
       this._resizeObserver = new ResizeObserver(() => this._handleResize());
       this._resizeObserver.observe(container);
       house.setHeatmapMode(this._heatmap);
+      house.setHeatmapScale(this._heatmapScale);
+      house.setShowHeatmapPins(this._showHeatmapPins);
       house.setLightingMode(this._lightingMode);
       this._switchView(this._activeView, false);
       this._syncHass(true);
@@ -48857,6 +49368,7 @@ var PassableHome3DCard = class extends LitElement {
     this._activeView = view;
     if (!this._house || !this._camera || !this._controls) return;
     this._house.setView(view);
+    this._syncHeatmapInfo();
     this._markShadowsDirty();
     const preset = this._house.getCameraPreset(view);
     const targetPos = new Vector3(...preset.pos);
@@ -48885,6 +49397,7 @@ var PassableHome3DCard = class extends LitElement {
     if (!force && sig && sig === this._lastHassSig) return;
     this._lastHassSig = sig;
     const env = this._house.updateFromHass(this.hass);
+    this._syncHeatmapInfo();
     if (this._scene && env) {
       this.toggleAttribute("data-night", Boolean(env.isNight));
       this.toggleAttribute("data-dusk", Boolean(env.isDusk));
@@ -48957,14 +49470,23 @@ var PassableHome3DCard = class extends LitElement {
       this._rafId = requestAnimationFrame((t) => this._renderFrame(t));
     }
   }
+  _syncHeatmapInfo() {
+    if (!this._house?.getHeatmapInfo) return;
+    const info = this._house.getHeatmapInfo();
+    const prev = this._heatmapInfo;
+    if (!prev || prev.active !== info.active || prev.min !== info.min || prev.max !== info.max || prev.sensorCount !== info.sensorCount || prev.scale !== info.scale) {
+      this._heatmapInfo = { ...info };
+    }
+  }
   _syncLabelList() {
     if (!this._showLabels || !this._house) {
       if (this._projectedLabels.length) {
         this._projectedLabels = [];
         this._lastLabelStateSig = "";
         this._labelCache.clear();
+        this._labelsPendingDom = false;
       }
-      return;
+      return false;
     }
     const entries = this._house.getRoomLabelsForView();
     const states = this.hass?.states || {};
@@ -48988,30 +49510,53 @@ var PassableHome3DCard = class extends LitElement {
       this._lastLabelStateSig = sig;
       this._projectedLabels = labels;
       this._labelCache.clear();
-      this.updateComplete.then(() => this._projectLabelPositions());
+      this._labelsPendingDom = true;
+      return true;
     }
+    return false;
+  }
+  _rebuildLabelCache() {
+    this._labelCache.clear();
+    this.renderRoot?.querySelectorAll(".room-pill[data-area-id]").forEach((el) => {
+      el.style.display = "none";
+      this._labelCache.set(el.dataset.areaId, el);
+    });
   }
   _updateProjectedLabels() {
     if (!this._showLabels || !this._house || !this._camera || !this._renderer) {
       if (this._projectedLabels.length) this._syncLabelList();
       return;
     }
-    this._syncLabelList();
+    const pending = this._syncLabelList();
+    if (pending || this._labelsPendingDom) return;
     this._projectLabelPositions();
   }
   _projectLabelPositions() {
-    if (!this._showLabels || !this._house || !this._camera || !this._renderer) return;
+    if (this._labelsPendingDom || !this._showLabels || !this._house || !this._camera || !this._renderer) {
+      return;
+    }
     const entries = this._house.getRoomLabelsForView();
     if (!entries.length) return;
     const canvas = this._renderer.domElement;
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
-    if (this._labelCache.size < entries.length) {
-      this._labelCache.clear();
-      this.renderRoot.querySelectorAll(".room-pill[data-area-id]").forEach((el) => {
-        this._labelCache.set(el.dataset.areaId, el);
-      });
+    if (w < 10 || h < 10) return;
+    let cacheValid = this._labelCache.size === entries.length;
+    if (cacheValid) {
+      for (const entry of entries) {
+        const el = this._labelCache.get(entry.area_id);
+        if (!el || !el.isConnected || el.dataset.areaId !== entry.area_id) {
+          cacheValid = false;
+          break;
+        }
+      }
     }
+    if (!cacheValid) {
+      this._rebuildLabelCache();
+    }
+    this._camera.updateMatrixWorld();
+    const legendVisible = this._heatmap && this._activeView !== "exterior" && this._activeView !== "back";
+    const bottomMargin = legendVisible ? 92 : 55;
     for (const entry of entries) {
       const el = this._labelCache.get(entry.area_id);
       if (!el) continue;
@@ -49022,7 +49567,7 @@ var PassableHome3DCard = class extends LitElement {
       }
       const sx = Math.round((this._projVec.x * 0.5 + 0.5) * w);
       const sy = Math.round((-this._projVec.y * 0.5 + 0.5) * h);
-      if (sx < 10 || sx > w - 10 || sy < 40 || sy > h - 55) {
+      if (sx < 10 || sx > w - 10 || sy < 40 || sy > h - bottomMargin) {
         el.style.display = "none";
         continue;
       }
@@ -49338,6 +49883,20 @@ var PassableHome3DCard = class extends LitElement {
       this._syncHass(true);
     }
   }
+  _toggleHeatmapPins() {
+    this._showHeatmapPins = !this._showHeatmapPins;
+    if (this._house) {
+      this._house.setShowHeatmapPins(this._showHeatmapPins);
+      this._syncHass(true);
+    }
+  }
+  _toggleHeatmapScale() {
+    this._heatmapScale = this._heatmapScale === "adaptive" ? "fixed" : "adaptive";
+    if (this._house) {
+      this._house.setHeatmapScale(this._heatmapScale);
+      this._syncHass(true);
+    }
+  }
   _toggleLabels() {
     this._showLabels = !this._showLabels;
     this._requestRender();
@@ -49474,6 +50033,33 @@ var PassableHome3DCard = class extends LitElement {
                       </button>
                     `
     )}
+                </div>
+              ` : ""}
+
+          <!-- Thermal Heatmap Legend Pill -->
+          ${this._heatmap && this._heatmapInfo?.active ? html`
+                <div class="heatmap-legend-wrap">
+                  <div class="heatmap-legend">
+                    <span class="hm-temp">${this._heatmapInfo.min.toFixed(1)}°</span>
+                    <div class="hm-bar"></div>
+                    <span class="hm-temp">${this._heatmapInfo.max.toFixed(1)}°</span>
+                    <button
+                      class="hm-ctrl-btn ${this._heatmapScale === "adaptive" ? "active" : ""}"
+                      title="Toggle Adaptive / Fixed Scale"
+                      @click=${() => this._toggleHeatmapScale()}
+                    >
+                      ${this._heatmapScale === "adaptive" ? "Auto" : "Fixed"}
+                    </button>
+                    <button
+                      class="hm-icon-btn ${this._showHeatmapPins ? "active" : ""}"
+                      title="Toggle Sensor Pins"
+                      @click=${() => this._toggleHeatmapPins()}
+                    >
+                      <ha-icon
+                        icon="${this._showHeatmapPins ? "mdi:map-marker" : "mdi:map-marker-off"}"
+                      ></ha-icon>
+                    </button>
+                  </div>
                 </div>
               ` : ""}
 
@@ -49967,6 +50553,94 @@ var PassableHome3DCard = class extends LitElement {
         font-variant-numeric: tabular-nums;
       }
 
+      .heatmap-legend-wrap {
+        position: absolute;
+        bottom: 64px;
+        left: 12px;
+        right: 12px;
+        display: flex;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 5;
+      }
+
+      .heatmap-legend {
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 10px 5px 12px;
+        border-radius: 999px;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, var(--card-background-color, #ffffff)) 94%,
+          transparent
+        );
+        color: var(--md-sys-color-on-surface, var(--primary-text-color, #1a1c1e));
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.18));
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .hm-temp {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .hm-bar {
+        width: 112px;
+        height: 8px;
+        border-radius: 999px;
+        background: linear-gradient(
+          90deg,
+          #1d63dc 0%,
+          #14b8c4 25%,
+          #28c76f 50%,
+          #f59e0b 75%,
+          #ef4444 100%
+        );
+      }
+
+      .hm-ctrl-btn {
+        border: none;
+        border-radius: 999px;
+        padding: 3px 8px;
+        font-size: 10px;
+        font-weight: 700;
+        cursor: pointer;
+        background: var(--md-sys-color-surface-container-high, rgba(128, 128, 128, 0.14));
+        color: var(--md-sys-color-on-surface, inherit);
+        transition: background 0.2s var(--md-sys-motion-expressive-spatial, ease),
+          color 0.2s var(--md-sys-motion-expressive-effects, ease);
+      }
+
+      .hm-ctrl-btn.active {
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+      }
+
+      .hm-icon-btn {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        background: var(--md-sys-color-surface-container-high, rgba(128, 128, 128, 0.14));
+        color: var(--md-sys-color-on-surface, inherit);
+        --mdc-icon-size: 14px;
+        transition: background 0.2s var(--md-sys-motion-expressive-spatial, ease),
+          color 0.2s var(--md-sys-motion-expressive-effects, ease);
+      }
+
+      .hm-icon-btn.active {
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+      }
+
       .hud-bottom {
         position: absolute;
         bottom: 12px;
@@ -50041,7 +50715,95 @@ var PassableHome3DCard = class extends LitElement {
       }
 
       @container (max-width: 480px) {
-        .hud-bottom {
+        .heatmap-legend-wrap {
+        position: absolute;
+        bottom: 64px;
+        left: 12px;
+        right: 12px;
+        display: flex;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 5;
+      }
+
+      .heatmap-legend {
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 10px 5px 12px;
+        border-radius: 999px;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, var(--card-background-color, #ffffff)) 94%,
+          transparent
+        );
+        color: var(--md-sys-color-on-surface, var(--primary-text-color, #1a1c1e));
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.18));
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .hm-temp {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .hm-bar {
+        width: 112px;
+        height: 8px;
+        border-radius: 999px;
+        background: linear-gradient(
+          90deg,
+          #1d63dc 0%,
+          #14b8c4 25%,
+          #28c76f 50%,
+          #f59e0b 75%,
+          #ef4444 100%
+        );
+      }
+
+      .hm-ctrl-btn {
+        border: none;
+        border-radius: 999px;
+        padding: 3px 8px;
+        font-size: 10px;
+        font-weight: 700;
+        cursor: pointer;
+        background: var(--md-sys-color-surface-container-high, rgba(128, 128, 128, 0.14));
+        color: var(--md-sys-color-on-surface, inherit);
+        transition: background 0.2s var(--md-sys-motion-expressive-spatial, ease),
+          color 0.2s var(--md-sys-motion-expressive-effects, ease);
+      }
+
+      .hm-ctrl-btn.active {
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+      }
+
+      .hm-icon-btn {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        background: var(--md-sys-color-surface-container-high, rgba(128, 128, 128, 0.14));
+        color: var(--md-sys-color-on-surface, inherit);
+        --mdc-icon-size: 14px;
+        transition: background 0.2s var(--md-sys-motion-expressive-spatial, ease),
+          color 0.2s var(--md-sys-motion-expressive-effects, ease);
+      }
+
+      .hm-icon-btn.active {
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+      }
+
+      .hud-bottom {
           bottom: 10px;
           left: 8px;
           right: 8px;
@@ -50396,6 +51158,8 @@ var PassableHome3DCard = class extends LitElement {
         .icon-circle-btn,
         .room-pill,
         .floor-pill,
+        .hm-ctrl-btn,
+        .hm-icon-btn,
         .mobile-sheet {
           transition: none !important;
           animation: none !important;
@@ -50496,6 +51260,24 @@ var PassableHome3DCardEditor = class extends LitElement {
             @change=${(e) => this._update("show_heatmap", e.target.checked)}
           />
           <span>Temperature Heatmap</span>
+        </label>
+        <label>
+          <span>Heatmap Scale</span>
+          <select
+            .value=${c.heatmap_scale || "adaptive"}
+            @change=${(e) => this._update("heatmap_scale", e.target.value)}
+          >
+            <option value="adaptive">Adaptive (Auto Min/Max)</option>
+            <option value="fixed">Fixed (58°F – 80°F)</option>
+          </select>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.show_heatmap_pins !== false}
+            @change=${(e) => this._update("show_heatmap_pins", e.target.checked)}
+          />
+          <span>Show Sensor Pins</span>
         </label>
         <label class="row">
           <input

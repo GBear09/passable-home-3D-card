@@ -11,6 +11,14 @@ import {
   DOCK_BOT_POSE,
 } from "./roborock-tracker.js";
 import { resolveWledConfig, wledBulbColor } from "./wled-effects.js";
+import {
+  DEFAULT_TEMP_SENSORS,
+  MAX_HEATMAP_SENSORS,
+  createHeatmapUniforms,
+  patchMaterialWithHeatmap,
+  evalThermalColor,
+  computeAdaptiveRange,
+} from "./heatmap.js";
 
 const COLOR_CREAM_TRIM = 0xf2ece1;
 const COLOR_DRYWALL = 0xf0ebe3;
@@ -58,22 +66,6 @@ function getBounds(poly) {
     cx: (minX + maxX) / 2,
     cz: (minZ + maxZ) / 2,
   };
-}
-
-function tempToColor(tempF) {
-  const t = Math.max(58, Math.min(80, Number(tempF)));
-  const norm = (t - 58) / 22;
-  const col = new THREE.Color();
-  if (norm < 0.35) {
-    col.setRGB(0.2 + norm * 0.4, 0.55 + norm * 0.7, 0.95);
-  } else if (norm < 0.65) {
-    const k = (norm - 0.35) / 0.3;
-    col.setRGB(0.35 + k * 0.55, 0.85 - k * 0.05, 0.65 - k * 0.45);
-  } else {
-    const k = (norm - 0.65) / 0.35;
-    col.setRGB(0.95, 0.75 - k * 0.45, 0.25 - k * 0.15);
-  }
-  return col;
 }
 
 function kelvinToRGB(kelvin) {
@@ -347,6 +339,26 @@ export class HouseScene {
     this.floor2CornerStubs = [];
     this.floor2SideWallSolids = [];
     this._roomWallMatCache = new Map();
+    this._floorDrywallMats = new Map();
+
+    this.heatmapUniforms = createHeatmapUniforms();
+    this.floorHeatmapUniforms = this.houseData.floors.map((f) => ({
+      uFloorDeltaY: { value: 0.0 },
+      uFloorIndex: { value: f.index },
+    }));
+    this.heatmapScale = options.heatmapScale || "adaptive";
+    this.showHeatmapPins = options.showHeatmapPins !== false;
+    this.heatmapInfo = {
+      active: false,
+      min: 60,
+      max: 72,
+      rawMin: null,
+      rawMax: null,
+      sensorCount: 0,
+      scale: this.heatmapScale,
+    };
+    this.tempSensors = this._resolveTempSensors(options.heatmapSensors, options.includeMsr2);
+    this.sensorPins = [];
 
     this.currentView = options.defaultView || "exterior";
     this.heatmapMode = false;
@@ -355,6 +367,7 @@ export class HouseScene {
     this._initMaterials();
     this._buildLightsAndSky();
     this._buildFloors();
+    this._buildSensorPins();
     this._buildRoborockRig();
     this._buildExteriorArchitecture();
     this._buildSiteAndBackyard();
@@ -497,19 +510,63 @@ export class HouseScene {
     };
   }
 
-  _getWallColorMat(hex) {
-    if (!hex) return this.mats.drywall;
-    if (!this._roomWallMatCache.has(hex)) {
-      this._roomWallMatCache.set(
-        hex,
-        new THREE.MeshStandardMaterial({
-          color: new THREE.Color(hex),
-          roughness: 0.86,
-          metalness: 0.0,
-        })
-      );
+  _resolveTempSensors(customSensors, includeMsr2 = false) {
+    const base =
+      Array.isArray(customSensors) && customSensors.length
+        ? customSensors
+        : DEFAULT_TEMP_SENSORS;
+    return base
+      .filter((s) => s && s.entity_id && Array.isArray(s.pos) && s.pos.length === 3)
+      .map((s) => ({
+        ...s,
+        enabled:
+          s.type === "msr2" && includeMsr2
+            ? true
+            : s.enabled !== false,
+      }));
+  }
+
+  _getFloorHeatmapUniforms(floorIndex) {
+    if (!this.floorHeatmapUniforms[floorIndex]) {
+      this.floorHeatmapUniforms[floorIndex] = {
+        uFloorDeltaY: { value: 0.0 },
+        uFloorIndex: { value: floorIndex },
+      };
     }
-    return this._roomWallMatCache.get(hex);
+    return this.floorHeatmapUniforms[floorIndex];
+  }
+
+  _getFloorDrywallAltMat(floorIndex = 0) {
+    if (!this._floorDrywallMats.has(floorIndex)) {
+      const mat = this.mats.drywallAlt.clone();
+      patchMaterialWithHeatmap(
+        mat,
+        this.heatmapUniforms,
+        this._getFloorHeatmapUniforms(floorIndex),
+        { albedoMix: 0.5, emissiveGain: 0.36 }
+      );
+      this._floorDrywallMats.set(floorIndex, mat);
+    }
+    return this._floorDrywallMats.get(floorIndex);
+  }
+
+  _getWallColorMat(hex, floorIndex = 0) {
+    const key = `${floorIndex}:${hex || "default"}`;
+    if (!this._roomWallMatCache.has(key)) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: hex ? new THREE.Color(hex) : COLOR_DRYWALL,
+        roughness: hex ? 0.86 : 0.88,
+        metalness: 0.0,
+      });
+      patchMaterialWithHeatmap(
+        mat,
+        this.heatmapUniforms,
+        this._getFloorHeatmapUniforms(floorIndex),
+        { albedoMix: 0.5, emissiveGain: 0.36 }
+      );
+      this._roomWallMatCache.set(key, mat);
+    }
+    return this._roomWallMatCache.get(key);
   }
 
   _findClosestRoomColor(px, pz, floor) {
@@ -563,7 +620,7 @@ export class HouseScene {
     }
   }
 
-  _getRoomMaterial(space) {
+  _getRoomMaterial(space, floorIndex = 0) {
     const fm = this.overrides?.floorMaterials?.[space.area_id];
     let map = this.textures.hardwood;
     let color = 0xe8d9c5;
@@ -583,7 +640,7 @@ export class HouseScene {
       roughness = 0.88;
     }
 
-    return new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshStandardMaterial({
       color,
       map,
       roughness,
@@ -591,6 +648,13 @@ export class HouseScene {
       emissive: new THREE.Color(0x000000),
       emissiveIntensity: 0,
     });
+    patchMaterialWithHeatmap(
+      mat,
+      this.heatmapUniforms,
+      this._getFloorHeatmapUniforms(floorIndex),
+      { albedoMix: 0.62, emissiveGain: 0.56 }
+    );
+    return mat;
   }
 
   _registerDevice(mesh, entityId, label, kind = "device", statusMat = null, popupKey = null) {
@@ -641,7 +705,7 @@ export class HouseScene {
       for (const space of floor.spaces) {
         const shape = polyToShape(space.polygon);
         const geo = new THREE.ShapeGeometry(shape);
-        const mat = this._getRoomMaterial(space);
+        const mat = this._getRoomMaterial(space, floor.index);
         const mesh = new THREE.Mesh(geo, mat);
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.y = space.isCloset ? 0.015 : 0.022;
@@ -661,7 +725,7 @@ export class HouseScene {
         }
 
         for (const furn of space.fixedFurniture || []) {
-          const fm = this._buildFixedFurniture(furn, floor.ceilingHeight, space.area_id);
+          const fm = this._buildFixedFurniture(furn, floor.ceilingHeight, space.area_id, floor.index);
           if (fm) group.add(fm);
         }
 
@@ -701,6 +765,49 @@ export class HouseScene {
 
       this.floorGroups.push(group);
       this.houseGroup.add(group);
+    }
+  }
+
+  _buildSensorPins() {
+    const sphereGeo = new THREE.SphereGeometry(0.32, 14, 14);
+    const ringGeo = new THREE.TorusGeometry(0.38, 0.055, 8, 22);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.92,
+    });
+
+    for (const sensor of this.tempSensors) {
+      if (!sensor.enabled) continue;
+      const fg = this.floorGroups[sensor.floorIndex];
+      if (!fg) continue;
+
+      const group = new THREE.Group();
+      group.position.set(sensor.pos[0], sensor.pos[1], sensor.pos[2]);
+      group.visible = false;
+
+      const sphereMat = new THREE.MeshStandardMaterial({
+        color: 0x28c76f,
+        emissive: new THREE.Color(0x28c76f),
+        emissiveIntensity: 0.85,
+        roughness: 0.25,
+        metalness: 0.1,
+      });
+      const sphere = new THREE.Mesh(sphereGeo, sphereMat);
+      sphere.userData = {
+        type: "device",
+        entity_id: sensor.entity_id,
+        label: `${sensor.label} (${String(sensor.type || "sensor").toUpperCase()})`,
+        popupKey: sensor.entity_id,
+      };
+      this.interactiveMeshes.push(sphere);
+
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = Math.PI / 2;
+
+      group.add(sphere, ring);
+      fg.add(group);
+      this.sensorPins.push({ sensor, group, sphereMat });
     }
   }
 
@@ -1052,12 +1159,13 @@ export class HouseScene {
       // Paint the interior face with the adjacent room's real paint color!
       const inProbeSign = extOnPosZ ? -1 : 1;
       const roomHex = this._findClosestRoomColor(midX + nx * inProbeSign * 1.1, midZ + nz * inProbeSign * 1.1, floor);
-      const intMat = this._getWallColorMat(roomHex);
+      const intMat = this._getWallColorMat(roomHex, floor.index);
       solidMat = makeSolidWallMaterials(intMat, extMat, true, extOnPosZ);
     } else {
-      const colPos = this._getWallColorMat(this._findClosestRoomColor(midX + nx * 0.9, midZ + nz * 0.9, floor));
-      const colNeg = this._getWallColorMat(this._findClosestRoomColor(midX - nx * 0.9, midZ - nz * 0.9, floor));
-      solidMat = [this.mats.drywallAlt, this.mats.drywallAlt, this.mats.drywallAlt, this.mats.drywallAlt, colPos, colNeg];
+      const colPos = this._getWallColorMat(this._findClosestRoomColor(midX + nx * 0.9, midZ + nz * 0.9, floor), floor.index);
+      const colNeg = this._getWallColorMat(this._findClosestRoomColor(midX - nx * 0.9, midZ - nz * 0.9, floor), floor.index);
+      const dwAlt = this._getFloorDrywallAltMat(floor.index);
+      solidMat = [dwAlt, dwAlt, dwAlt, dwAlt, colPos, colNeg];
     }
 
     if (floor.index === 3 && isExternal) {
@@ -1395,7 +1503,7 @@ export class HouseScene {
     return group;
   }
 
-  _buildFixedFurniture(furn, floorH, areaId) {
+  _buildFixedFurniture(furn, floorH, areaId, floorIndex = 0) {
     if (!furn.polygon || furn.polygon.length < 3) return null;
     const b = getBounds(furn.polygon);
     const cls = furn.class;
@@ -1714,7 +1822,7 @@ export class HouseScene {
     } else if (cls.includes("Fireplace")) {
       // Authentic Living Room Colonial fireplace (brick surround, recessed firebox, white mantel & mirror!)
       const fg = new THREE.Group();
-      const wallCol = this._getWallColorMat(this.overrides?.roomColors?.living_room || "#cfc9bf");
+      const wallCol = this._getWallColorMat(this.overrides?.roomColors?.living_room || "#cfc9bf", floorIndex);
       const totalH = floorH - 0.05;
 
       // Painted rear chimney chase behind brick face (Z: -2.43 .. +0.40)
@@ -1781,7 +1889,7 @@ export class HouseScene {
     } else if (cls.includes("Closet")) {
       // Cap attic closet boxes cleanly under sloped roofline!
       h = floorH <= 7.1 ? 4.4 : Math.min(floorH - 0.2, 6.8);
-      mat = this.mats.drywallAlt;
+      mat = this._getFloorDrywallAltMat(floorIndex);
     } else {
       return null;
     }
@@ -3563,6 +3671,15 @@ export class HouseScene {
       f3.position.y = 24.0;
     }
 
+    // Keep heatmap shader evaluating in true architectural house coordinates
+    for (let i = 0; i < this.floorGroups.length; i++) {
+      const trueFloorY = this.houseData.floors[i]?.floorY || 0;
+      const curY = this.floorGroups[i]?.position.y || 0;
+      if (this.floorHeatmapUniforms[i]) {
+        this.floorHeatmapUniforms[i].uFloorDeltaY.value = trueFloorY - curY;
+      }
+    }
+
     if (this._lastHass) {
       this._applyDynamicLighting(this._lastHass);
     }
@@ -3594,6 +3711,77 @@ export class HouseScene {
     this.heatmapMode = Boolean(enabled);
   }
 
+  setHeatmapScale(scale) {
+    this.heatmapScale = scale === "fixed" ? "fixed" : "adaptive";
+  }
+
+  setShowHeatmapPins(show) {
+    this.showHeatmapPins = Boolean(show);
+  }
+
+  getHeatmapInfo() {
+    return this.heatmapInfo;
+  }
+
+  _updateHeatmap(states, isExt) {
+    const readings = [];
+    for (const s of this.tempSensors) {
+      if (!s.enabled) continue;
+      const raw = states?.[s.entity_id]?.state;
+      const val = raw !== undefined && raw !== null && raw !== "" ? Number(raw) : NaN;
+      if (!Number.isFinite(val)) continue;
+      readings.push({ sensor: s, temp: val });
+    }
+
+    const { min, max, rawMin, rawMax } = computeAdaptiveRange(
+      readings.map((r) => r.temp),
+      this.heatmapScale
+    );
+
+    const count = Math.min(readings.length, MAX_HEATMAP_SENSORS);
+    this.heatmapUniforms.uSensorCount.value = count;
+    for (let i = 0; i < count; i++) {
+      const { sensor, temp } = readings[i];
+      const floorY = this.houseData.floors[sensor.floorIndex]?.floorY || 0;
+      this.heatmapUniforms.uSensorPos.value[i].set(
+        sensor.pos[0],
+        floorY + sensor.pos[1],
+        sensor.pos[2],
+        sensor.floorIndex
+      );
+      this.heatmapUniforms.uSensorTemp.value[i] = temp;
+    }
+    this.heatmapUniforms.uTempMin.value = min;
+    this.heatmapUniforms.uTempMax.value = max;
+    const active = Boolean(this.heatmapMode && !isExt && count > 0);
+    this.heatmapUniforms.uHeatmapStrength.value = active ? 1.0 : 0.0;
+
+    const tmpCol = this._tmpHeatColor || (this._tmpHeatColor = new THREE.Color());
+    for (const pin of this.sensorPins) {
+      const raw = states?.[pin.sensor.entity_id]?.state;
+      const val = raw !== undefined && raw !== null && raw !== "" ? Number(raw) : NaN;
+      const valid = Number.isFinite(val);
+      const vis = Boolean(active && this.showHeatmapPins && valid);
+      pin.group.visible = vis;
+      if (vis) {
+        evalThermalColor(val, min, max, tmpCol);
+        pin.sphereMat.color.copy(tmpCol);
+        pin.sphereMat.emissive.copy(tmpCol);
+        pin.sphereMat.emissiveIntensity = 0.85;
+      }
+    }
+
+    this.heatmapInfo = {
+      active,
+      min,
+      max,
+      rawMin,
+      rawMax,
+      sensorCount: count,
+      scale: this.heatmapScale,
+    };
+  }
+
   setLightingMode(mode) {
     this.lightingMode = mode || "auto";
   }
@@ -3603,9 +3791,12 @@ export class HouseScene {
     return this._applyDynamicLighting(hass);
   }
 
-  /** Entity IDs (lights + WLED helper entities + Roborock) whose changes should trigger a repaint. */
+  /** Entity IDs (lights + WLED helper entities + Roborock + temp sensors) whose changes should trigger a repaint. */
   getExtraTrackedEntityIds() {
     const ids = [...ROBOROCK_TRACKED_ENTITIES, "light.permanent_outdoor_lights"];
+    for (const s of this.tempSensors) {
+      if (s.enabled && s.entity_id) ids.push(s.entity_id);
+    }
     for (const run of this.wledRuns) {
       const base = run.entity_id.replace(/^light\./, "");
       ids.push(run.entity_id, `select.${base}_color_palette`, `number.${base}_speed`, `number.${base}_intensity`);
@@ -3752,19 +3943,16 @@ export class HouseScene {
       if (onCount > 0) blendColor.multiplyScalar(1 / onCount);
       roomGlowMap.set(areaId, { anyOn, maxBright, color: blendColor });
 
-      // Remove flat floor color-tint! Floors only get emissive in Temperature Heatmap mode.
-      const tempVal = rb.temperature ? Number(states[rb.temperature]?.state) : NaN;
+      // Floors use the 3D shader thermal gradient in Heatmap mode; keep standard emissive at 0.
       for (const mesh of entry.meshes) {
         const m = mesh.material;
-        if (this.heatmapMode && Number.isFinite(tempVal)) {
-          m.emissive.copy(tempToColor(tempVal));
-          m.emissiveIntensity = 0.55;
-        } else {
-          m.emissive.setHex(0x000000);
-          m.emissiveIntensity = 0;
-        }
+        m.emissive.setHex(0x000000);
+        m.emissiveIntensity = 0;
       }
     }
+
+    // 1b. Update 3D height-aware thermal gradient uniforms & sensor pins
+    this._updateHeatmap(states, isExt);
 
     // 2. Dynamic fixed-pool PointLight assignment + per-fixture emissive bulbs/shades & radial floor halos
     const candidates = [];

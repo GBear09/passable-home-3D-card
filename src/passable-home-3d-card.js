@@ -13,7 +13,7 @@ import houseData from "./house-data.json";
 import interiorOverrides from "./interior-overrides.json";
 import { HouseScene } from "./scene-builder.js";
 
-const CARD_VERSION = "1.7.0";
+const CARD_VERSION = "1.8.0";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -66,6 +66,9 @@ class PassableHome3DCard extends LitElement {
       _activeView: { state: true },
       _showLabels: { state: true },
       _heatmap: { state: true },
+      _heatmapScale: { state: true },
+      _showHeatmapPins: { state: true },
+      _heatmapInfo: { state: true },
       _lightingMode: { state: true },
       _selectedRoom: { state: true },
       _customPopup: { state: true },
@@ -86,6 +89,10 @@ class PassableHome3DCard extends LitElement {
       bottom_offset: 0,
       show_labels: true,
       show_heatmap: false,
+      heatmap_scale: "adaptive",
+      show_heatmap_pins: true,
+      include_msr2: false,
+      heatmap_sensors: null,
       lighting_mode: "auto",
       enable_shadows: true,
       popups: null,
@@ -93,6 +100,9 @@ class PassableHome3DCard extends LitElement {
     this._activeView = "exterior";
     this._showLabels = true;
     this._heatmap = false;
+    this._heatmapScale = "adaptive";
+    this._showHeatmapPins = true;
+    this._heatmapInfo = null;
     this._lightingMode = "auto";
     this._selectedRoom = null;
     this._customPopup = null;
@@ -124,6 +134,7 @@ class PassableHome3DCard extends LitElement {
     this._needsRender = false;
     this._isRenderingFrame = false;
     this._labelCache = new Map();
+    this._labelsPendingDom = false;
     this._lastLabelStateSig = "";
     this._projVec = new THREE.Vector3();
     this._lastW = 0;
@@ -187,6 +198,10 @@ class PassableHome3DCard extends LitElement {
       string_light_colors: config.string_light_colors || null,
       show_labels: config.show_labels !== false,
       show_heatmap: Boolean(config.show_heatmap),
+      heatmap_scale: config.heatmap_scale === "fixed" ? "fixed" : "adaptive",
+      show_heatmap_pins: config.show_heatmap_pins !== false,
+      include_msr2: Boolean(config.include_msr2),
+      heatmap_sensors: Array.isArray(config.heatmap_sensors) ? config.heatmap_sensors : null,
       lighting_mode: config.lighting_mode || "auto",
       enable_shadows: config.enable_shadows !== false,
       popups: config.popups || null,
@@ -194,11 +209,15 @@ class PassableHome3DCard extends LitElement {
     this._activeView = this._config.default_view;
     this._showLabels = this._config.show_labels;
     this._heatmap = this._config.show_heatmap;
+    this._heatmapScale = this._config.heatmap_scale;
+    this._showHeatmapPins = this._config.show_heatmap_pins;
     this._lightingMode = this._config.lighting_mode;
 
     if (this._house) {
       this._house.setLightingMode(this._lightingMode);
       this._house.setHeatmapMode(this._heatmap);
+      this._house.setHeatmapScale(this._heatmapScale);
+      this._house.setShowHeatmapPins(this._showHeatmapPins);
       this._switchView(this._activeView, false);
       this._syncHass(true);
     }
@@ -258,6 +277,9 @@ class PassableHome3DCard extends LitElement {
     this._lastH = 0;
     this._lastHassSig = "";
     this._lastShadowEnvKey = "";
+    this._labelsPendingDom = false;
+    this._labelCache.clear();
+    this._lastLabelStateSig = "";
     const container = this.renderRoot?.querySelector(".canvas-stage");
     if (container) container.innerHTML = "";
   }
@@ -270,6 +292,13 @@ class PassableHome3DCard extends LitElement {
     if (changed.has("hass")) {
       if (this._house) this._syncHass();
       if (this._popupCardEl) this._popupCardEl.hass = this.hass;
+    }
+    if (changed.has("_projectedLabels") || changed.has("_showLabels")) {
+      this._labelsPendingDom = false;
+      this._rebuildLabelCache();
+      if (this._showLabels && this._projectedLabels.length > 0) {
+        this._projectLabelPositions();
+      }
     }
     if (
       changed.has("_isMobile") ||
@@ -346,7 +375,7 @@ class PassableHome3DCard extends LitElement {
   _computeHassSignature(hass) {
     const states = hass?.states;
     if (!states || !this._trackedEntityIds) return "";
-    let sig = `${this._activeView}|${this._lightingMode}|${this._heatmap ? 1 : 0}`;
+    let sig = `${this._activeView}|${this._lightingMode}|${this._heatmap ? 1 : 0}|${this._heatmapScale}|${this._showHeatmapPins ? 1 : 0}`;
     for (let i = 0; i < this._trackedEntityIds.length; i++) {
       const id = this._trackedEntityIds[i];
       const s = states[id];
@@ -429,6 +458,10 @@ class PassableHome3DCard extends LitElement {
         quality: this._config.quality,
         animateLights: this._config.animate_lights,
         stringColors: this._config.string_light_colors,
+        heatmapScale: this._heatmapScale,
+        showHeatmapPins: this._showHeatmapPins,
+        includeMsr2: this._config.include_msr2,
+        heatmapSensors: this._config.heatmap_sensors,
         onAsyncUpdate: () => this._requestRender(),
       });
       scene.add(house.root);
@@ -458,6 +491,8 @@ class PassableHome3DCard extends LitElement {
       this._resizeObserver.observe(container);
 
       house.setHeatmapMode(this._heatmap);
+      house.setHeatmapScale(this._heatmapScale);
+      house.setShowHeatmapPins(this._showHeatmapPins);
       house.setLightingMode(this._lightingMode);
       this._switchView(this._activeView, false);
       this._syncHass(true);
@@ -489,6 +524,7 @@ class PassableHome3DCard extends LitElement {
     this._activeView = view;
     if (!this._house || !this._camera || !this._controls) return;
     this._house.setView(view);
+    this._syncHeatmapInfo();
     this._markShadowsDirty();
     const preset = this._house.getCameraPreset(view);
     const targetPos = new THREE.Vector3(...preset.pos);
@@ -519,6 +555,7 @@ class PassableHome3DCard extends LitElement {
     if (!force && sig && sig === this._lastHassSig) return;
     this._lastHassSig = sig;
     const env = this._house.updateFromHass(this.hass);
+    this._syncHeatmapInfo();
     if (this._scene && env) {
       this.toggleAttribute("data-night", Boolean(env.isNight));
       this.toggleAttribute("data-dusk", Boolean(env.isDusk));
@@ -603,14 +640,31 @@ class PassableHome3DCard extends LitElement {
     }
   }
 
+  _syncHeatmapInfo() {
+    if (!this._house?.getHeatmapInfo) return;
+    const info = this._house.getHeatmapInfo();
+    const prev = this._heatmapInfo;
+    if (
+      !prev ||
+      prev.active !== info.active ||
+      prev.min !== info.min ||
+      prev.max !== info.max ||
+      prev.sensorCount !== info.sensorCount ||
+      prev.scale !== info.scale
+    ) {
+      this._heatmapInfo = { ...info };
+    }
+  }
+
   _syncLabelList() {
     if (!this._showLabels || !this._house) {
       if (this._projectedLabels.length) {
         this._projectedLabels = [];
         this._lastLabelStateSig = "";
         this._labelCache.clear();
+        this._labelsPendingDom = false;
       }
-      return;
+      return false;
     }
     const entries = this._house.getRoomLabelsForView();
     const states = this.hass?.states || {};
@@ -642,8 +696,18 @@ class PassableHome3DCard extends LitElement {
       this._lastLabelStateSig = sig;
       this._projectedLabels = labels;
       this._labelCache.clear();
-      this.updateComplete.then(() => this._projectLabelPositions());
+      this._labelsPendingDom = true;
+      return true;
     }
+    return false;
+  }
+
+  _rebuildLabelCache() {
+    this._labelCache.clear();
+    this.renderRoot?.querySelectorAll(".room-pill[data-area-id]").forEach((el) => {
+      el.style.display = "none";
+      this._labelCache.set(el.dataset.areaId, el);
+    });
   }
 
   _updateProjectedLabels() {
@@ -651,24 +715,43 @@ class PassableHome3DCard extends LitElement {
       if (this._projectedLabels.length) this._syncLabelList();
       return;
     }
-    this._syncLabelList();
+    const pending = this._syncLabelList();
+    if (pending || this._labelsPendingDom) return;
     this._projectLabelPositions();
   }
 
   _projectLabelPositions() {
-    if (!this._showLabels || !this._house || !this._camera || !this._renderer) return;
+    if (this._labelsPendingDom || !this._showLabels || !this._house || !this._camera || !this._renderer) {
+      return;
+    }
     const entries = this._house.getRoomLabelsForView();
     if (!entries.length) return;
 
     const canvas = this._renderer.domElement;
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
-    if (this._labelCache.size < entries.length) {
-      this._labelCache.clear();
-      this.renderRoot.querySelectorAll(".room-pill[data-area-id]").forEach((el) => {
-        this._labelCache.set(el.dataset.areaId, el);
-      });
+    if (w < 10 || h < 10) return;
+
+    let cacheValid = this._labelCache.size === entries.length;
+    if (cacheValid) {
+      for (const entry of entries) {
+        const el = this._labelCache.get(entry.area_id);
+        if (!el || !el.isConnected || el.dataset.areaId !== entry.area_id) {
+          cacheValid = false;
+          break;
+        }
+      }
     }
+    if (!cacheValid) {
+      this._rebuildLabelCache();
+    }
+
+    this._camera.updateMatrixWorld();
+    const legendVisible =
+      this._heatmap &&
+      this._activeView !== "exterior" &&
+      this._activeView !== "back";
+    const bottomMargin = legendVisible ? 92 : 55;
 
     for (const entry of entries) {
       const el = this._labelCache.get(entry.area_id);
@@ -680,7 +763,7 @@ class PassableHome3DCard extends LitElement {
       }
       const sx = Math.round((this._projVec.x * 0.5 + 0.5) * w);
       const sy = Math.round((-this._projVec.y * 0.5 + 0.5) * h);
-      if (sx < 10 || sx > w - 10 || sy < 40 || sy > h - 55) {
+      if (sx < 10 || sx > w - 10 || sy < 40 || sy > h - bottomMargin) {
         el.style.display = "none";
         continue;
       }
@@ -1042,6 +1125,22 @@ class PassableHome3DCard extends LitElement {
     }
   }
 
+  _toggleHeatmapPins() {
+    this._showHeatmapPins = !this._showHeatmapPins;
+    if (this._house) {
+      this._house.setShowHeatmapPins(this._showHeatmapPins);
+      this._syncHass(true);
+    }
+  }
+
+  _toggleHeatmapScale() {
+    this._heatmapScale = this._heatmapScale === "adaptive" ? "fixed" : "adaptive";
+    if (this._house) {
+      this._house.setHeatmapScale(this._heatmapScale);
+      this._syncHass(true);
+    }
+  }
+
   _toggleLabels() {
     this._showLabels = !this._showLabels;
     this._requestRender();
@@ -1203,6 +1302,35 @@ class PassableHome3DCard extends LitElement {
                       </button>
                     `
                   )}
+                </div>
+              `
+            : ""}
+
+          <!-- Thermal Heatmap Legend Pill -->
+          ${this._heatmap && this._heatmapInfo?.active
+            ? html`
+                <div class="heatmap-legend-wrap">
+                  <div class="heatmap-legend">
+                    <span class="hm-temp">${this._heatmapInfo.min.toFixed(1)}°</span>
+                    <div class="hm-bar"></div>
+                    <span class="hm-temp">${this._heatmapInfo.max.toFixed(1)}°</span>
+                    <button
+                      class="hm-ctrl-btn ${this._heatmapScale === "adaptive" ? "active" : ""}"
+                      title="Toggle Adaptive / Fixed Scale"
+                      @click=${() => this._toggleHeatmapScale()}
+                    >
+                      ${this._heatmapScale === "adaptive" ? "Auto" : "Fixed"}
+                    </button>
+                    <button
+                      class="hm-icon-btn ${this._showHeatmapPins ? "active" : ""}"
+                      title="Toggle Sensor Pins"
+                      @click=${() => this._toggleHeatmapPins()}
+                    >
+                      <ha-icon
+                        icon="${this._showHeatmapPins ? "mdi:map-marker" : "mdi:map-marker-off"}"
+                      ></ha-icon>
+                    </button>
+                  </div>
                 </div>
               `
             : ""}
@@ -1722,6 +1850,94 @@ class PassableHome3DCard extends LitElement {
         font-variant-numeric: tabular-nums;
       }
 
+      .heatmap-legend-wrap {
+        position: absolute;
+        bottom: 64px;
+        left: 12px;
+        right: 12px;
+        display: flex;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 5;
+      }
+
+      .heatmap-legend {
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 10px 5px 12px;
+        border-radius: 999px;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, var(--card-background-color, #ffffff)) 94%,
+          transparent
+        );
+        color: var(--md-sys-color-on-surface, var(--primary-text-color, #1a1c1e));
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.18));
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .hm-temp {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .hm-bar {
+        width: 112px;
+        height: 8px;
+        border-radius: 999px;
+        background: linear-gradient(
+          90deg,
+          #1d63dc 0%,
+          #14b8c4 25%,
+          #28c76f 50%,
+          #f59e0b 75%,
+          #ef4444 100%
+        );
+      }
+
+      .hm-ctrl-btn {
+        border: none;
+        border-radius: 999px;
+        padding: 3px 8px;
+        font-size: 10px;
+        font-weight: 700;
+        cursor: pointer;
+        background: var(--md-sys-color-surface-container-high, rgba(128, 128, 128, 0.14));
+        color: var(--md-sys-color-on-surface, inherit);
+        transition: background 0.2s var(--md-sys-motion-expressive-spatial, ease),
+          color 0.2s var(--md-sys-motion-expressive-effects, ease);
+      }
+
+      .hm-ctrl-btn.active {
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+      }
+
+      .hm-icon-btn {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        background: var(--md-sys-color-surface-container-high, rgba(128, 128, 128, 0.14));
+        color: var(--md-sys-color-on-surface, inherit);
+        --mdc-icon-size: 14px;
+        transition: background 0.2s var(--md-sys-motion-expressive-spatial, ease),
+          color 0.2s var(--md-sys-motion-expressive-effects, ease);
+      }
+
+      .hm-icon-btn.active {
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+      }
+
       .hud-bottom {
         position: absolute;
         bottom: 12px;
@@ -1796,7 +2012,95 @@ class PassableHome3DCard extends LitElement {
       }
 
       @container (max-width: 480px) {
-        .hud-bottom {
+        .heatmap-legend-wrap {
+        position: absolute;
+        bottom: 64px;
+        left: 12px;
+        right: 12px;
+        display: flex;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 5;
+      }
+
+      .heatmap-legend {
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 10px 5px 12px;
+        border-radius: 999px;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, var(--card-background-color, #ffffff)) 94%,
+          transparent
+        );
+        color: var(--md-sys-color-on-surface, var(--primary-text-color, #1a1c1e));
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.18));
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .hm-temp {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .hm-bar {
+        width: 112px;
+        height: 8px;
+        border-radius: 999px;
+        background: linear-gradient(
+          90deg,
+          #1d63dc 0%,
+          #14b8c4 25%,
+          #28c76f 50%,
+          #f59e0b 75%,
+          #ef4444 100%
+        );
+      }
+
+      .hm-ctrl-btn {
+        border: none;
+        border-radius: 999px;
+        padding: 3px 8px;
+        font-size: 10px;
+        font-weight: 700;
+        cursor: pointer;
+        background: var(--md-sys-color-surface-container-high, rgba(128, 128, 128, 0.14));
+        color: var(--md-sys-color-on-surface, inherit);
+        transition: background 0.2s var(--md-sys-motion-expressive-spatial, ease),
+          color 0.2s var(--md-sys-motion-expressive-effects, ease);
+      }
+
+      .hm-ctrl-btn.active {
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+      }
+
+      .hm-icon-btn {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        background: var(--md-sys-color-surface-container-high, rgba(128, 128, 128, 0.14));
+        color: var(--md-sys-color-on-surface, inherit);
+        --mdc-icon-size: 14px;
+        transition: background 0.2s var(--md-sys-motion-expressive-spatial, ease),
+          color 0.2s var(--md-sys-motion-expressive-effects, ease);
+      }
+
+      .hm-icon-btn.active {
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+      }
+
+      .hud-bottom {
           bottom: 10px;
           left: 8px;
           right: 8px;
@@ -2151,6 +2455,8 @@ class PassableHome3DCard extends LitElement {
         .icon-circle-btn,
         .room-pill,
         .floor-pill,
+        .hm-ctrl-btn,
+        .hm-icon-btn,
         .mobile-sheet {
           transition: none !important;
           animation: none !important;
@@ -2255,6 +2561,24 @@ class PassableHome3DCardEditor extends LitElement {
             @change=${(e) => this._update("show_heatmap", e.target.checked)}
           />
           <span>Temperature Heatmap</span>
+        </label>
+        <label>
+          <span>Heatmap Scale</span>
+          <select
+            .value=${c.heatmap_scale || "adaptive"}
+            @change=${(e) => this._update("heatmap_scale", e.target.value)}
+          >
+            <option value="adaptive">Adaptive (Auto Min/Max)</option>
+            <option value="fixed">Fixed (58°F – 80°F)</option>
+          </select>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.show_heatmap_pins !== false}
+            @change=${(e) => this._update("show_heatmap_pins", e.target.checked)}
+          />
+          <span>Show Sensor Pins</span>
         </label>
         <label class="row">
           <input
