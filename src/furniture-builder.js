@@ -358,6 +358,252 @@ function addBed(parent, opts) {
 }
 
 /**
+ * Single source of truth for all TV and speaker anchors in the 3D home model.
+ * Used by both 3D audio-ring indicators and 2D projected floating media cards.
+ */
+export const HOUSE_MEDIA_ANCHORS = [
+  // Floor 0 — Basement
+  {
+    entity_id: "media_player.workshop_speaker",
+    ma_entity_id: "media_player.workshop_speaker_ma",
+    label: "Workshop",
+    area_id: "workshop",
+    floorIndex: 0,
+    localPos: [-13.45, 3.25, -0.32],
+    isTv: false,
+    canBeGrouped: false,
+  },
+  {
+    entity_id: "media_player.living_room_bravia_xr_55x90j",
+    label: "Basement TV",
+    area_id: "basement_exercise_area",
+    floorIndex: 0,
+    localPos: [13.2, 6.2, -2.05],
+    isTv: true,
+    canBeGrouped: false,
+    popupKey: "tv_basement",
+  },
+  // Floor 1 — 1st Floor
+  {
+    entity_id: "media_player.kitchen",
+    ma_entity_id: "media_player.kitchen_ma",
+    label: "Kitchen",
+    area_id: "kitchen",
+    floorIndex: 1,
+    localPos: [-13.65, 3.9, -11.15],
+    isTv: false,
+    canBeGrouped: true,
+  },
+  {
+    entity_id: "media_player.dining_room",
+    ma_entity_id: "media_player.dining_room_ma",
+    label: "Dining Room",
+    area_id: "dining_room",
+    floorIndex: 1,
+    localPos: [12.75, 3.85, -3.65],
+    isTv: false,
+    canBeGrouped: true,
+  },
+  {
+    entity_id: "media_player.living_room",
+    ma_entity_id: "media_player.living_room_ma",
+    label: "Living Room",
+    area_id: "living_room",
+    floorIndex: 1,
+    localPos: [11.55, 3.35, 11.15],
+    isTv: false,
+    canBeGrouped: true,
+  },
+  {
+    entity_id: "media_player.living_room_tv_2",
+    label: "Living Room TV",
+    area_id: "living_room",
+    floorIndex: 1,
+    localPos: [11.8, 6.5, 1.95],
+    isTv: true,
+    canBeGrouped: false,
+    popupKey: "tv_living_room",
+  },
+  {
+    entity_id: "media_player.playroom",
+    ma_entity_id: "media_player.playroom_ma",
+    label: "Playroom",
+    area_id: "playroom",
+    floorIndex: 1,
+    localPos: [14.98, 3.85, -0.85],
+    isTv: false,
+    canBeGrouped: true,
+  },
+  // Floor 2 — 2nd Floor
+  {
+    entity_id: "media_player.max_s_speaker",
+    ma_entity_id: "media_player.max_s_speaker_ma",
+    label: "Max's Room",
+    area_id: "max_s_room",
+    floorIndex: 2,
+    localPos: [-13.35, 3.55, -10.85],
+    isTv: false,
+    canBeGrouped: false,
+  },
+  {
+    entity_id: "media_player.maggie_s_speaker",
+    ma_entity_id: "media_player.maggie_s_speaker_ma",
+    label: "Maggie's Room",
+    area_id: "maggie_s_room",
+    floorIndex: 2,
+    localPos: [13.06, 3.05, -1.65],
+    isTv: false,
+    canBeGrouped: false,
+  },
+  {
+    entity_id: "media_player.office",
+    ma_entity_id: "media_player.office_ma",
+    label: "Office",
+    area_id: "office",
+    floorIndex: 2,
+    localPos: [-10.2, 2.85, 6.85],
+    isTv: false,
+    canBeGrouped: true,
+  },
+  {
+    entity_id: "media_player.office_tv_2",
+    label: "Office TV",
+    area_id: "office",
+    floorIndex: 2,
+    localPos: [-3.65, 5.1, 7.4],
+    isTv: true,
+    canBeGrouped: false,
+    popupKey: "tv_office",
+  },
+  {
+    entity_id: "media_player.master_bedroom_speaker",
+    ma_entity_id: "media_player.master_bedroom_speaker_ma",
+    label: "Master Bed",
+    area_id: "master_bedroom",
+    floorIndex: 2,
+    localPos: [0.22, 2.35, 11.05],
+    isTv: false,
+    canBeGrouped: false,
+  },
+  {
+    entity_id: "media_player.master_bedroom_tv",
+    fallback_entity_ids: ["media_player.lg_webos_tv_oled48b4pua_3"],
+    label: "Master TV",
+    area_id: "master_bedroom",
+    floorIndex: 2,
+    localPos: [12.1, 6.3, 10.4],
+    isTv: true,
+    canBeGrouped: false,
+    popupKey: "tv_master",
+  },
+  // Floor 3 — Attic
+  {
+    entity_id: "media_player.portable",
+    ma_entity_id: "media_player.portable_ma",
+    label: "Madeleine's Room",
+    area_id: "madeleine_s_room",
+    floorIndex: 3,
+    localPos: [11.24, 3.25, 3.92],
+    isTv: false,
+    canBeGrouped: true,
+  },
+  // Exterior / Site
+  {
+    entity_id: "media_player.backyard",
+    ma_entity_id: "media_player.backyard_ma",
+    label: "Backyard",
+    area_id: "backyard",
+    floorIndex: -1,
+    localPos: [14.0, 0.35, -17.3],
+    isTv: false,
+    canBeGrouped: true,
+  },
+];
+
+/**
+ * Physical 3D smart speaker (Nest Mini, Sonos One/Era/Move/Roam, Beam soundbar, or floor-stand surround).
+ * Registered as an interactive media_player device so tapping opens the compact media card popup.
+ */
+export function addSmartSpeaker(
+  parent,
+  kind,
+  x,
+  yBase,
+  z,
+  rotY,
+  palette,
+  registerDevice,
+  entityId,
+  label,
+  popupKey = null
+) {
+  const sg = new THREE.Group();
+  sg.position.set(x, yBase, z);
+  if (rotY) sg.rotation.y = rotY;
+
+  const ledMat = palette.speakerLed.clone();
+  let hitMesh = null;
+
+  if (kind === "nest_mini") {
+    hitMesh = addCyl(sg, 0.2, 0.22, 0.14, 0, 0.07, 0, palette.speakerChalk, 14);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), ledMat);
+    led.position.set(0, 0.145, 0);
+    sg.add(led);
+  } else if (kind === "sonos_beam") {
+    hitMesh = addRoundedBox(sg, 2.15, 0.22, 0.32, 0, 0.11, 0, palette.speakerDark, 0.08, 0, 1);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.03), ledMat);
+    led.position.set(0, 0.225, 0.04);
+    sg.add(led);
+  } else if (kind === "sonos_stand") {
+    addCyl(sg, 0.42, 0.45, 0.07, 0, 0.035, 0, palette.darkSteel, 14);
+    addCyl(sg, 0.048, 0.058, 2.55, 0, 1.32, 0, palette.darkSteel, 8);
+    hitMesh = addCyl(sg, 0.23, 0.23, 0.56, 0, 2.86, 0, palette.speakerDark, 14);
+    const cap = addCyl(sg, 0.225, 0.225, 0.04, 0, 3.15, 0, palette.speakerChalk, 14);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), ledMat);
+    led.position.set(0, 3.18, 0.1);
+    sg.add(cap, led);
+  } else if (kind === "sonos_outdoor") {
+    hitMesh = addRoundedBox(sg, 0.58, 0.38, 0.38, 0, 0, 0, palette.whiteWood, 0.06, 0, 1);
+    addBox(sg, 0.5, 0.3, 0.04, 0, 0, 0.19, palette.speakerDark);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), ledMat);
+    led.position.set(0, 0.19, 0.14);
+    sg.add(led);
+  } else {
+    // sonos_one / sonos_era / sonos_move / sonos_roam
+    const h = kind === "sonos_move" ? 0.66 : kind === "sonos_roam" ? 0.46 : 0.54;
+    const r = kind === "sonos_move" ? 0.25 : kind === "sonos_roam" ? 0.16 : 0.21;
+    const bodyMat = kind === "sonos_one" || kind === "sonos_roam" ? palette.speakerDark : palette.speakerChalk;
+    hitMesh = addCyl(sg, r, r * 1.04, h, 0, h / 2, 0, bodyMat, 14);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), ledMat);
+    led.position.set(0, h + 0.02, r * 0.45);
+    sg.add(led);
+  }
+
+  // Subtle ambient halo ring on the surface below that glows when playing
+  const ringR = kind === "sonos_beam" ? 0.42 : 0.3;
+  const ringGeo = new THREE.RingGeometry(ringR * 0.72, ringR, 18);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const ringY = kind === "sonos_stand" ? 0.06 : kind === "sonos_outdoor" ? -0.22 : 0.02;
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.position.set(0, ringY, 0);
+  sg.add(ring);
+
+  parent.add(sg);
+  if (registerDevice && entityId && hitMesh) {
+    registerDevice(hitMesh, entityId, label, "speaker", ledMat, popupKey || entityId);
+  }
+  return { group: sg, ledMat, ringMat };
+}
+
+/**
  * Wall-mounted TV oriented so local +Z (screen front) points in world
  * direction (sin(rotY), 0, cos(rotY)).
  */
@@ -535,6 +781,13 @@ export function createFurniturePalette(textures) {
     greyDresser: mkMat(0x6d6c69, 0.68),
     crateWhite: mkMat(0xe8e8e6, 0.45, 0.2),
     roborockWhite: mkMat(0xf2f2ef, 0.3, 0.15),
+    speakerDark: mkMat(0x2d333b, 0.62, 0.18),
+    speakerChalk: mkMat(0xe2e4e8, 0.72, 0.05),
+    speakerLed: mkMat(0x38bdf8, 0.25, 0.1, {
+      emissive: new THREE.Color(0x0ea5e9),
+      emissiveIntensity: 0.25,
+    }),
+    chalkboard: mkMat(0x28322c, 0.92, 0.02),
     bookColors: [
       mkMat(0x3b82f6, 0.75),
       mkMat(0xef4444, 0.75),
@@ -582,6 +835,11 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
     // TouchKio Wall Panel glowing screen on front wall near foyer doorway
     addRoundedBox(g, 1.5, 1.05, 0.1, -6.2, 4.6, 0.18, palette.darkSteel, 0.05, 0, 1);
     addBox(g, 1.36, 0.9, 0.08, -6.2, 4.6, 0.21, palette.panelGlow);
+    // Kitchen Sonos Move speaker on back-left granite counter corner
+    addSmartSpeaker(
+      g, "sonos_move", -13.65, 3.02, -11.15, 0.4,
+      palette, registerDevice, "media_player.kitchen", "Kitchen Speaker"
+    );
     return g;
   }
 
@@ -608,6 +866,11 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
     // Paneled dark wood buffet/credenza along right-front wall (clear of deck door!)
     addDrawerUnit(g, 4.1, 2.85, 1.65, 12.75, 1.44, -2.15, palette.darkWood, palette.darkWood, palette.brass, 3, -Math.PI / 2, true);
     addTableLamp(g, 12.75, 2.86, -0.8, palette.chrome, palette.chrome, 0.44, 0.64, 0.72, "light.buffet_lamp", registerLamp, palette);
+    // Dining Room Sonos Era 100 speaker on back end of buffet
+    addSmartSpeaker(
+      g, "sonos_era", 12.75, 2.87, -3.65, -Math.PI / 2,
+      palette, registerDevice, "media_player.dining_room", "Dining Room Speaker"
+    );
 
     // Open wire-mesh white dog crate in back-left corner with blanket inside
     const crate = new THREE.Group();
@@ -702,6 +965,19 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
       palette, registerDevice, "media_player.living_room_tv_2", "Living Room TV", "tv_living_room",
       palette.whiteWood
     );
+    // Living Room Sonos Beam soundbar on floating shelf + left/right surround speakers on floor stands
+    addSmartSpeaker(
+      g, "sonos_beam", 11.62, 3.74, 2.13, -Math.PI * 0.25,
+      palette, registerDevice, "media_player.living_room", "Living Room Soundbar"
+    );
+    addSmartSpeaker(
+      g, "sonos_stand", 1.95, 0, 11.15, Math.PI,
+      palette, registerDevice, "media_player.living_room", "Living Room Left Surround"
+    );
+    addSmartSpeaker(
+      g, "sonos_stand", 11.55, 0, 11.15, -Math.PI * 0.75,
+      palette, registerDevice, "media_player.living_room", "Living Room Right Surround"
+    );
 
     // Stationary Roborock Q Revo dock flush against the green-line partition wall (x = -4.55, z = 2.65)
     g.add(buildRoborockDock(palette, registerDevice));
@@ -737,6 +1013,37 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
       addCyl(pk, 0.05, 0.05, 0.06, -0.82 + i * 0.24, 1.34, 0.65, palette.coralBed, 6).rotation.x = Math.PI / 2;
     }
     g.add(pk);
+
+    // Built-in white storage cabinet along left wall (x = 14.2833, z: -1.32..3.12, clear of French doors at z: 3.51..8.44!)
+    const cab = new THREE.Group();
+    cab.position.set(14.99, 0, 0.9);
+    // Recessed dark toe-kick + main carcass + beveled overhanging top
+    addBox(cab, 1.32, 0.2, 4.38, -0.04, 0.1, 0, palette.darkSteel);
+    addRoundedBox(cab, 1.42, 2.52, 4.44, 0, 1.44, 0, palette.whiteWood, 0.04, 0, 1);
+    addRoundedBox(cab, 1.54, 0.14, 4.54, 0.05, 2.77, 0, palette.whiteWood, 0.04, 0, 2);
+    // Center vertical stile + 2 raised door panels & brushed pulls facing +X into playroom
+    addBox(cab, 0.06, 2.38, 0.12, 0.72, 1.44, 0, palette.whiteWood);
+    for (const dz of [-1.06, 1.06]) {
+      addBox(cab, 0.04, 2.12, 1.92, 0.71, 1.44, dz, palette.creamFabric);
+      addBox(cab, 0.05, 1.88, 1.68, 0.725, 1.44, dz, palette.whiteWood);
+      const knobZ = dz < 0 ? -0.22 : 0.22;
+      addCyl(cab, 0.04, 0.04, 0.08, 0.76, 1.68, knobZ, palette.chrome, 6).rotation.z = Math.PI / 2;
+    }
+    g.add(cab);
+
+    // Framed dark-slate chalkboard + upper white board-game shelf above the built-in cabinet
+    addRoundedBox(g, 0.08, 2.3, 3.9, 14.34, 4.2, 0.85, palette.darkWood, 0.02, 0, 1);
+    addBox(g, 0.09, 2.08, 3.68, 14.35, 4.2, 0.85, palette.chalkboard);
+    addRoundedBox(g, 0.78, 0.1, 3.95, 14.68, 5.5, 0.85, palette.whiteWood, 0.03, 0, 1);
+    addBox(g, 0.56, 0.42, 0.82, 14.68, 5.76, 0.0, palette.bookColors[0]);
+    addBox(g, 0.58, 0.28, 0.95, 14.68, 5.69, 1.05, palette.bookColors[1]);
+    addBox(g, 0.54, 0.36, 0.78, 14.68, 5.73, 1.98, palette.bookColors[2]);
+
+    // Playroom Sonos One speaker sitting on top of the built-in cabinet (back-left corner)
+    addSmartSpeaker(
+      g, "sonos_one", 14.98, 2.84, -0.85, Math.PI / 2,
+      palette, registerDevice, "media_player.playroom", "Playroom Speaker"
+    );
     return g;
   }
 
@@ -754,9 +1061,7 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
   // ── 2ND FLOOR ──────────────────────────────────────────────────────────────
   if (floor.index === 2 && id === "master_bedroom") {
     addRug(g, 8.8, 7.6, 7.6, 5.6, 0xbab4ab);
-    // Slate-indigo accent wall panel on BACK wall behind headboard
-    addBox(g, 11.2, 7.2, 0.14, 7.9, 3.65, 1.68, palette.slateBlue);
-    // Tufted gray king bed (headboard against back wall, facing +Z)
+    // Tufted gray king bed (headboard against the real blue accent wall at Z = 1.54, facing +Z)
     addBed(g, {
       x: 7.6, z: 5.2, w: 6.1, l: 6.4, bedH: 1.65,
       frameMat: palette.graySofaDark,
@@ -772,6 +1077,12 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
     addTableLamp(g, 11.6, 1.88, 2.5, palette.chrome, palette.chrome, 0.28, 0.4, 0.72, "light.lamp", registerLamp, palette);
     // 5-drawer dark gray dresser in front-left corner
     addDrawerUnit(g, 2.45, 3.65, 1.68, 1.45, 1.84, 10.6, palette.greyDresser, palette.greyDresser, palette.darkSteel, 5, Math.PI, true);
+    // Master Bedroom Nest Mini speaker on small corner shelf near front-left partition wall
+    addRoundedBox(g, 0.65, 0.08, 0.65, 0.22, 1.8, 11.05, palette.whiteWood, 0.03, 0, 1);
+    addSmartSpeaker(
+      g, "nest_mini", 0.22, 1.84, 11.05, Math.PI,
+      palette, registerDevice, "media_player.master_bedroom_speaker", "Master Bedroom Speaker"
+    );
     // Master Bedroom TV in front-right corner facing bed
     addTV(
       g, 2.8, 1.65, 12.1, 5.0, 10.4, -Math.PI * 0.75,
@@ -828,6 +1139,11 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
     }
     g.add(shelf);
     addTableLamp(g, 13.06, 2.54, -4.6, palette.pillowTeal, palette.chrome, 0.28, 0.38, 0.72, "light.bookshelf_lamp", registerLamp, palette);
+    // Maggie's Nest Mini speaker on top of her white cube bookshelf
+    addSmartSpeaker(
+      g, "nest_mini", 13.06, 2.54, -1.65, -Math.PI / 2,
+      palette, registerDevice, "media_player.maggie_s_speaker", "Maggie's Speaker"
+    );
 
     // Cute white kids' armchair (clear of slid bookshelf)
     addRoundedBox(g, 1.65, 0.72, 1.55, 10.6, 0.42, -5.8, palette.whiteWood, 0.16, -0.5, 2);
@@ -850,6 +1166,11 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
     // White 4-drawer dresser rotated CCW 90° and flush against left side exterior wall (X = -14.18)
     addDrawerUnit(g, 3.2, 3.05, 1.65, -13.31, 1.54, -9.6, palette.whiteWood, palette.whiteWood, palette.chrome, 4, Math.PI / 2, true);
     addBox(g, 0.1, 0.18, 3.26, -14.08, 3.16, -9.6, palette.whiteWood);
+    // Max's Nest Mini speaker on back-left corner of dresser
+    addSmartSpeaker(
+      g, "nest_mini", -13.35, 3.07, -10.85, Math.PI / 2,
+      palette, registerDevice, "media_player.max_s_speaker", "Max's Speaker"
+    );
     // Plush gray glider armchair in front-left corner facing diagonally toward the bed at (-6.8, -8.5)
     const glider = new THREE.Group();
     glider.position.set(-12.45, 0, -1.35);
@@ -925,6 +1246,11 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
       addBox(pipe, 0.65, 0.55, 0.28, 0, 2.34, -0.6 + i * 0.38, palette.bookColors[i]);
     }
     g.add(pipe);
+    // Office Sonos One speaker on 2nd walnut shelf of pipe bookshelf
+    addSmartSpeaker(
+      g, "sonos_one", -10.2, 2.05, 6.85, Math.PI / 2,
+      palette, registerDevice, "media_player.office", "Office Speaker"
+    );
     return g;
   }
 
@@ -953,8 +1279,14 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
     addRoundedBox(g, 5.4, 0.85, 3.0, 8.93, 0.44, -2.1, palette.coralBed, 0.12, 0, 1);
     addRoundedBox(g, 5.2, 0.3, 2.85, 8.93, 0.94, -2.1, palette.pillowCream, 0.12, 0, 1);
 
-    // Two 3-drawer white nightstands with dark walnut tops along front wall (Z = 7.14, facing -Z)
-    addDrawerUnit(g, 2.2, 2.45, 1.55, 10.85, 1.24, 6.32, palette.whiteWood, palette.walnut, palette.darkSteel, 3, Math.PI, true);
+    // Two 3-drawer white nightstands with dark walnut tops:
+    // Closest to bed: rotated 90° CCW (-PI/2, drawers facing -X) and moved next to bed flush against right-wall bench (front face x = 12.03)
+    addDrawerUnit(g, 2.2, 2.45, 1.55, 11.24, 1.24, 3.92, palette.whiteWood, palette.walnut, palette.darkSteel, 3, -Math.PI / 2, true);
+    addSmartSpeaker(
+      g, "sonos_roam", 11.24, 2.47, 3.92, -Math.PI / 2,
+      palette, registerDevice, "media_player.portable", "Madeleine's Speaker"
+    );
+    // Second nightstand along front wall (Z = 7.14, facing -Z)
     addDrawerUnit(g, 2.4, 2.55, 1.55, -1.5, 1.29, 6.32, palette.whiteWood, palette.walnut, palette.darkSteel, 3, Math.PI, true);
 
     // Angled white vanity desk aligned parallel to 45° slanted closet wall + mirror + lamp + stool
@@ -1074,8 +1406,15 @@ export function buildRoomFurniture(space, floor, palette, registerDevice = null,
     addDrawerUnit(tc, 3.45, 1.4, 1.38, 0, 3.38, -0.04, palette.redMetal, palette.redMetal, palette.chrome, 3, 0, false);
     g.add(tc);
 
-    // 4-leg open wooden workbench with lower shelf
-    addLeggedTable(g, 5.8, 2.6, 2.8, 0.22, -7.5, -9.2, palette.warmWood, palette.warmWood, 0, 0.22, true);
+    // 4-leg open wooden workbench pushed into front-left corner against door wall (z = 0.358) & left wall (x = -14.175)
+    addLeggedTable(g, 5.05, 2.35, 2.8, 0.22, -11.62, -0.84, palette.warmWood, palette.warmWood, 0, 0.2, true);
+    // Subtle pegboard mounted above the workbench on the door partition wall
+    addBox(g, 4.4, 2.1, 0.08, -11.62, 4.15, 0.28, palette.walnut);
+    // Workshop Nest Mini speaker on top of the workbench
+    addSmartSpeaker(
+      g, "nest_mini", -13.45, 2.81, -0.32, Math.PI,
+      palette, registerDevice, "media_player.workshop_speaker", "Workshop Speaker"
+    );
     return g;
   }
 

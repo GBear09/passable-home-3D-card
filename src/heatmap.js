@@ -233,6 +233,60 @@ export function createHeatmapUniforms() {
   };
 }
 
+const BAYER_DITHER_GLSL = `
+float passableBayer4(vec2 fragCoord) {
+  int bx = int(mod(fragCoord.x, 4.0));
+  int by = int(mod(fragCoord.y, 4.0));
+  int bi = by * 4 + bx;
+  if (bi == 0) return 0.0 / 16.0;
+  if (bi == 1) return 8.0 / 16.0;
+  if (bi == 2) return 2.0 / 16.0;
+  if (bi == 3) return 10.0 / 16.0;
+  if (bi == 4) return 12.0 / 16.0;
+  if (bi == 5) return 4.0 / 16.0;
+  if (bi == 6) return 14.0 / 16.0;
+  if (bi == 7) return 6.0 / 16.0;
+  if (bi == 8) return 3.0 / 16.0;
+  if (bi == 9) return 11.0 / 16.0;
+  if (bi == 10) return 1.0 / 16.0;
+  if (bi == 11) return 9.0 / 16.0;
+  if (bi == 12) return 15.0 / 16.0;
+  if (bi == 13) return 7.0 / 16.0;
+  if (bi == 14) return 13.0 / 16.0;
+  return 5.0 / 16.0;
+}
+`;
+
+export function patchMaterialWithFloorFade(material, floorUniforms) {
+  if (!material || material.userData?.floorFadePatched || material.userData?.heatmapPatched) {
+    return material;
+  }
+  if (!floorUniforms.uFloorFade) {
+    floorUniforms.uFloorFade = { value: 1.0 };
+  }
+  material.userData = { ...(material.userData || {}), floorFadePatched: true };
+  material.customProgramCacheKey = () => "passable-fade-v1";
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uFloorFade = floorUniforms.uFloorFade;
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+uniform float uFloorFade;
+${BAYER_DITHER_GLSL}`
+      )
+      .replace(
+        "#include <clipping_planes_fragment>",
+        `#include <clipping_planes_fragment>
+if (uFloorFade < 0.999) {
+  if (uFloorFade <= 0.005) discard;
+  if (uFloorFade <= passableBayer4(gl_FragCoord.xy) + 0.02) discard;
+}`
+      );
+  };
+  return material;
+}
+
 export function patchMaterialWithHeatmap(
   material,
   sharedUniforms,
@@ -240,11 +294,14 @@ export function patchMaterialWithHeatmap(
   surfaceConfig = {}
 ) {
   if (!material || material.userData?.heatmapPatched) return material;
+  if (!floorUniforms.uFloorFade) {
+    floorUniforms.uFloorFade = { value: 1.0 };
+  }
   const albedoMix = surfaceConfig.albedoMix ?? 0.58;
   const emissiveGain = surfaceConfig.emissiveGain ?? 0.5;
 
-  material.userData = { ...(material.userData || {}), heatmapPatched: true };
-  material.customProgramCacheKey = () => "passable-heatmap-v1";
+  material.userData = { ...(material.userData || {}), heatmapPatched: true, floorFadePatched: true };
+  material.customProgramCacheKey = () => "passable-heatmap-v2";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uHeatmapStrength = sharedUniforms.uHeatmapStrength;
     shader.uniforms.uSensorCount = sharedUniforms.uSensorCount;
@@ -254,6 +311,7 @@ export function patchMaterialWithHeatmap(
     shader.uniforms.uTempMax = sharedUniforms.uTempMax;
     shader.uniforms.uFloorDeltaY = floorUniforms.uFloorDeltaY;
     shader.uniforms.uFloorIndex = floorUniforms.uFloorIndex;
+    shader.uniforms.uFloorFade = floorUniforms.uFloorFade;
     shader.uniforms.uHeatmapAlbedoMix = { value: albedoMix };
     shader.uniforms.uHeatmapEmissiveGain = { value: emissiveGain };
 
@@ -282,9 +340,11 @@ uniform float uSensorTemp[${MAX_HEATMAP_SENSORS}];
 uniform float uTempMin;
 uniform float uTempMax;
 uniform float uFloorIndex;
+uniform float uFloorFade;
 uniform float uHeatmapAlbedoMix;
 uniform float uHeatmapEmissiveGain;
 varying vec3 vHeatmapHousePos;
+${BAYER_DITHER_GLSL}
 
 vec3 hmThermalRamp(float t) {
   float k = clamp(t, 0.0, 1.0);
@@ -315,6 +375,14 @@ float hmSampleTemp(vec3 p) {
     sumT += w * uSensorTemp[i];
   }
   return sumW > 0.0 ? (sumT / sumW) : 0.5 * (uTempMin + uTempMax);
+}`
+      )
+      .replace(
+        "#include <clipping_planes_fragment>",
+        `#include <clipping_planes_fragment>
+if (uFloorFade < 0.999) {
+  if (uFloorFade <= 0.005) discard;
+  if (uFloorFade <= passableBayer4(gl_FragCoord.xy) + 0.02) discard;
 }`
       )
       .replace(

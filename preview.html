@@ -88,6 +88,11 @@
       <button id="btn-shower">Toggle Outdoor Shower Lights</button>
       <button id="btn-night">Toggle Day/Night</button>
       <button id="btn-roborock">Roborock: Docked</button>
+      <button id="btn-season">Season: Auto</button>
+      <button id="btn-weather">Weather: Sunny</button>
+      <button id="btn-cars">Cars: EV9 Charging</button>
+      <button id="btn-motion">Driveway Alert: Off</button>
+      <button id="btn-music">Music: Playing</button>
     </div>
 
     <div class="card-wrap">
@@ -194,14 +199,42 @@
         "binary_sensor.upstairs_hallway_door_contact": { state: "on", attributes: { friendly_name: "Upstairs Hallway Door" } },
 
         // Interactive Smart Devices & TVs
-        "media_player.living_room_tv_2": { state: "playing", attributes: { friendly_name: "Living Room TV" } },
-        "media_player.master_bedroom_tv": { state: "off", attributes: { friendly_name: "Master Bedroom TV" } },
-        "media_player.office_tv_2": { state: "on", attributes: { friendly_name: "Office TV" } },
+        "media_player.living_room_tv_2": { state: "playing", attributes: { friendly_name: "Living Room TV", app_name: "Apple TV", media_title: "Severance" } },
+        "media_player.master_bedroom_tv": { state: "unavailable", attributes: { friendly_name: "Master Bedroom TV" } },
+        "media_player.lg_webos_tv_oled48b4pua_3": { state: "off", attributes: { friendly_name: "Master Bedroom LG OLED" } },
+        "media_player.office_tv_2": { state: "on", attributes: { friendly_name: "Office TV", app_name: "YouTube" } },
         "media_player.living_room_bravia_xr_55x90j": { state: "off", attributes: { friendly_name: "Basement Sony TV" } },
-        "vacuum.roborock_q_revo": { state: "docked", attributes: { friendly_name: "Roborock Q Revo" } },
+        // Speakers (Sonos Downstairs group + individual rooms)
+        "media_player.kitchen": { state: "playing", attributes: { friendly_name: "Kitchen Speaker", media_title: "Midnight City", media_artist: "M83", group_members: ["media_player.kitchen", "media_player.dining_room", "media_player.living_room"] } },
+        "media_player.dining_room": { state: "playing", attributes: { friendly_name: "Dining Room Speaker", media_title: "Midnight City", media_artist: "M83", group_members: ["media_player.kitchen", "media_player.dining_room", "media_player.living_room"] } },
+        "media_player.living_room": { state: "playing", attributes: { friendly_name: "Living Room Beam", media_title: "Midnight City", media_artist: "M83", group_members: ["media_player.kitchen", "media_player.dining_room", "media_player.living_room"] } },
+        "media_player.playroom": { state: "off", attributes: { friendly_name: "Playroom Speaker" } },
+        "media_player.workshop_speaker": { state: "off", attributes: { friendly_name: "Workshop Speaker" } },
+        "media_player.max_s_speaker": { state: "playing", attributes: { friendly_name: "Max's Speaker", media_title: "Starboy", media_artist: "The Weeknd" } },
+        "media_player.maggie_s_speaker": { state: "off", attributes: { friendly_name: "Maggie's Speaker" } },
+        "media_player.office": { state: "off", attributes: { friendly_name: "Office Speaker" } },
+        "media_player.master_bedroom_speaker": { state: "off", attributes: { friendly_name: "Master Bedroom Speaker" } },
+        "media_player.portable": { state: "off", attributes: { friendly_name: "Madeleine's Roam" } },
+        "media_player.backyard": { state: "off", attributes: { friendly_name: "Backyard Speaker" } },
+        // Vehicles, Solar, Weather & Frigate
+        "input_boolean.megan_car_home": { state: "on", attributes: { friendly_name: "Megan's Car Home" } },
+        "input_boolean.myles_car_home": { state: "on", attributes: { friendly_name: "Myles's Car Home" } },
+        "device_tracker.ev9_location": { state: "home", attributes: { friendly_name: "EV9 Location" } },
+        "binary_sensor.ev9_ev_battery_plug": { state: "on", attributes: { friendly_name: "EV9 Plugged In" } },
+        "binary_sensor.ev9_ev_battery_charge": { state: "on", attributes: { friendly_name: "EV9 Charging" } },
+        "sensor.ev9_ev_charging_power": { state: "9600", attributes: { friendly_name: "EV9 Charging Power", unit_of_measurement: "W" } },
+        "sensor.my_home_solar_power": { state: "4.43", attributes: { friendly_name: "Solar Power", unit_of_measurement: "kW" } },
+        "sensor.span_panel_pv_nameplate_capacity": { state: "8740", attributes: { friendly_name: "PV Capacity", unit_of_measurement: "W" } },
+        "weather.home": { state: "sunny", attributes: { temperature: 42 } },
+        "binary_sensor.driveway_car_occupancy": { state: "on" },
+        "binary_sensor.driveway_person_occupancy": { state: "off" },
+        "binary_sensor.front_porch_person_occupancy": { state: "off" },
+        "binary_sensor.backyard_person_occupancy": { state: "off" },
         "sensor.span_panel_current_power": { state: "1023.8", attributes: { friendly_name: "SPAN Smart Panel", unit_of_measurement: "W" } },
         "sensor.my_home_percentage_charged": { state: "98.5", attributes: { friendly_name: "Tesla Powerwall", unit_of_measurement: "%" } },
-        "binary_sensor.span_panel_drive_car_charger_charging": { state: "off", attributes: { friendly_name: "SPAN Drive EV Charger" } },
+        "binary_sensor.span_panel_drive_car_charger_ev_connected": { state: "on", attributes: { friendly_name: "SPAN Drive EV Connected" } },
+        "binary_sensor.span_panel_drive_car_charger_charging": { state: "on", attributes: { friendly_name: "SPAN Drive EV Charger" } },
+        "sensor.span_panel_kia_ev9_power": { state: "9600", attributes: { friendly_name: "SPAN EV9 Power", unit_of_measurement: "W" } },
         "binary_sensor.washer_active": { state: "off", attributes: { friendly_name: "LG Washer" } },
         "binary_sensor.dryer_active": { state: "on", attributes: { friendly_name: "LG Dryer" } },
         "water_heater.dt507030_fridge": { state: "Normal", attributes: { friendly_name: "Café Fridge" } },
@@ -242,6 +275,11 @@
                 }
               } else if (domain === "lock") {
                 states[id] = { ...states[id], state: service === "lock" ? "locked" : "unlocked" };
+              } else if (domain === "media_player" && service === "media_play_pause") {
+                states[id] = {
+                  ...states[id],
+                  state: states[id].state === "playing" ? "paused" : "playing",
+                };
               }
             }
             pushHass();
@@ -321,6 +359,76 @@
         states["sensor.roborock_q_revo_current_room"] = { ...states["sensor.roborock_q_revo_current_room"], state: m.room };
         e.target.textContent = m.label;
         logEl.textContent = `Roborock -> ${m.vac} (${m.map} / ${m.room})`;
+        pushHass();
+      };
+
+      const seasons = ["auto", "winter", "summer", "fall"];
+      let seasonIdx = 0;
+      document.getElementById("btn-season").onclick = (e) => {
+        seasonIdx = (seasonIdx + 1) % seasons.length;
+        const s = seasons[seasonIdx];
+        e.target.textContent = `Season: ${s[0].toUpperCase() + s.slice(1)}`;
+        if (card._house?.setSeason) {
+          card._house.setSeason(s);
+          card._requestRender?.();
+        }
+        logEl.textContent = `Season -> ${s}`;
+      };
+
+      const weathers = [
+        { label: "Weather: Sunny", state: "sunny" },
+        { label: "Weather: Rain", state: "rainy" },
+        { label: "Weather: Snow", state: "snowy" },
+      ];
+      let weatherIdx = 0;
+      document.getElementById("btn-weather").onclick = (e) => {
+        weatherIdx = (weatherIdx + 1) % weathers.length;
+        const w = weathers[weatherIdx];
+        states["weather.home"] = { ...states["weather.home"], state: w.state };
+        e.target.textContent = w.label;
+        pushHass();
+      };
+
+      const carModes = [
+        { label: "Cars: EV9 Charging", ev9: "home", plug: "on", chg: "on", tac: "on" },
+        { label: "Cars: Both Idle", ev9: "home", plug: "off", chg: "off", tac: "on" },
+        { label: "Cars: Tacoma Only", ev9: "not_home", plug: "off", chg: "off", tac: "on" },
+        { label: "Cars: None", ev9: "not_home", plug: "off", chg: "off", tac: "off" },
+      ];
+      let carIdx = 0;
+      document.getElementById("btn-cars").onclick = (e) => {
+        carIdx = (carIdx + 1) % carModes.length;
+        const cm = carModes[carIdx];
+        states["device_tracker.ev9_location"] = { ...states["device_tracker.ev9_location"], state: cm.ev9 };
+        states["input_boolean.megan_car_home"] = { ...states["input_boolean.megan_car_home"], state: cm.ev9 === "home" ? "on" : "off" };
+        states["binary_sensor.ev9_ev_battery_plug"] = { ...states["binary_sensor.ev9_ev_battery_plug"], state: cm.plug };
+        states["binary_sensor.ev9_ev_battery_charge"] = { ...states["binary_sensor.ev9_ev_battery_charge"], state: cm.chg };
+        states["binary_sensor.span_panel_drive_car_charger_ev_connected"] = { ...states["binary_sensor.span_panel_drive_car_charger_ev_connected"], state: cm.plug };
+        states["binary_sensor.span_panel_drive_car_charger_charging"] = { ...states["binary_sensor.span_panel_drive_car_charger_charging"], state: cm.chg };
+        states["input_boolean.myles_car_home"] = { ...states["input_boolean.myles_car_home"], state: cm.tac };
+        e.target.textContent = cm.label;
+        pushHass();
+      };
+
+      document.getElementById("btn-motion").onclick = (e) => {
+        const cur = states["binary_sensor.driveway_person_occupancy"].state === "on";
+        states["binary_sensor.driveway_person_occupancy"] = { state: cur ? "off" : "on" };
+        e.target.textContent = `Driveway Alert: ${cur ? "Off" : "ON"}`;
+        pushHass();
+      };
+
+      document.getElementById("btn-music").onclick = (e) => {
+        const cur = states["media_player.kitchen"].state === "playing";
+        const next = cur ? "idle" : "playing";
+        for (const id of [
+          "media_player.kitchen",
+          "media_player.dining_room",
+          "media_player.living_room",
+          "media_player.max_s_speaker",
+        ]) {
+          states[id] = { ...states[id], state: next };
+        }
+        e.target.textContent = `Music: ${cur ? "Idle" : "Playing"}`;
         pushHass();
       };
     </script>

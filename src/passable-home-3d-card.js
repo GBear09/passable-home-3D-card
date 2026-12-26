@@ -1,19 +1,21 @@
 /**
  * Passable Home 3D Card
- * Version: 1.9.0
+ * Version: 2.0.0
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
- * to real Home Assistant areas, lights, locks, windows, climate, and cameras.
+ * to real Home Assistant areas, lights, locks, windows, climate, media,
+ * vehicles, weather, solar, and cameras.
  */
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import houseData from "./house-data.json";
 import interiorOverrides from "./interior-overrides.json";
-import { HouseScene } from "./scene-builder.js";
+import { HouseScene, HOUSE_MEDIA_ANCHORS } from "./scene-builder.js";
+import { formatMinutes12h } from "./vehicles-and-env.js";
 
-const CARD_VERSION = "1.9.0";
+const CARD_VERSION = "2.0.0";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -74,6 +76,10 @@ class PassableHome3DCard extends LitElement {
       _customPopup: { state: true },
       _isMobile: { state: true },
       _projectedLabels: { state: true },
+      _floatingMedia: { state: true },
+      _showSunPanel: { state: true },
+      _previewMinutes: { state: true },
+      _sunInfo: { state: true },
       _webglError: { state: true },
     };
   }
@@ -95,6 +101,14 @@ class PassableHome3DCard extends LitElement {
       heatmap_sensors: null,
       lighting_mode: "auto",
       enable_shadows: true,
+      season: "auto",
+      show_compass: true,
+      show_sun_arc: true,
+      show_floating_media: true,
+      show_vehicles: true,
+      show_camera_fov: true,
+      show_weather: true,
+      kiosk_idle_seconds: 0,
       popups: null,
     };
     this._activeView = "exterior";
@@ -118,6 +132,11 @@ class PassableHome3DCard extends LitElement {
       this._isMobile = Boolean(e.matches);
     };
     this._projectedLabels = [];
+    this._floatingMedia = [];
+    this._showSunPanel = false;
+    this._previewMinutes = null;
+    this._sunInfo = null;
+    this._zoomedAreaId = null;
     this._webglError = null;
 
     this._renderer = null;
@@ -134,11 +153,22 @@ class PassableHome3DCard extends LitElement {
     this._needsRender = false;
     this._isRenderingFrame = false;
     this._labelCache = new Map();
+    this._mediaCache = new Map();
     this._labelsPendingDom = false;
+    this._mediaPendingDom = false;
     this._lastLabelStateSig = "";
+    this._lastMediaStateSig = "";
     this._projVec = new THREE.Vector3();
+    this._tmpFwd = new THREE.Vector3();
+    this._tmpRight = new THREE.Vector3();
+    this._compassDialEl = null;
     this._lastW = 0;
     this._lastH = 0;
+    this._lastFrameNow = 0;
+    this._lastInteractionAt = performance.now();
+    this._lastStateChangeAt = performance.now();
+    this._kioskTimer = null;
+    this._northSnapToggle = false;
     this._lastHassSig = "";
     this._trackedEntityIds = null;
     this._lastShadowEnvKey = "";
@@ -187,6 +217,13 @@ class PassableHome3DCard extends LitElement {
     const rawBottomOffset = Number(config.bottom_offset);
     const bottomOffset = Number.isFinite(rawBottomOffset) ? Math.max(0, rawBottomOffset) : 0;
 
+    const rawKiosk = Number(config.kiosk_idle_seconds);
+    const kioskIdleSeconds = Number.isFinite(rawKiosk)
+      ? Math.max(0, rawKiosk)
+      : quality === "low"
+      ? 90
+      : 0;
+
     this._config = {
       title: config.title || "",
       default_view: config.default_view || "exterior",
@@ -204,6 +241,14 @@ class PassableHome3DCard extends LitElement {
       heatmap_sensors: Array.isArray(config.heatmap_sensors) ? config.heatmap_sensors : null,
       lighting_mode: config.lighting_mode || "auto",
       enable_shadows: config.enable_shadows !== false,
+      season: config.season || "auto",
+      show_compass: config.show_compass !== false,
+      show_sun_arc: config.show_sun_arc !== false,
+      show_floating_media: config.show_floating_media !== false,
+      show_vehicles: config.show_vehicles !== false,
+      show_camera_fov: config.show_camera_fov !== false,
+      show_weather: config.show_weather !== false,
+      kiosk_idle_seconds: kioskIdleSeconds,
       popups: config.popups || null,
     };
     this._activeView = this._config.default_view;
@@ -218,6 +263,14 @@ class PassableHome3DCard extends LitElement {
       this._house.setHeatmapMode(this._heatmap);
       this._house.setHeatmapScale(this._heatmapScale);
       this._house.setShowHeatmapPins(this._showHeatmapPins);
+      this._house.setSeason(this._config.season);
+      this._house.setEnvToggles({
+        showCompass: this._config.show_compass,
+        showSunArc: this._config.show_sun_arc,
+        showVehicles: this._config.show_vehicles,
+        showCameraFov: this._config.show_camera_fov,
+        showWeather: this._config.show_weather,
+      });
       this._switchView(this._activeView, false);
       this._syncHass(true);
     }
@@ -278,8 +331,16 @@ class PassableHome3DCard extends LitElement {
     this._lastHassSig = "";
     this._lastShadowEnvKey = "";
     this._labelsPendingDom = false;
+    this._mediaPendingDom = false;
     this._labelCache.clear();
+    this._mediaCache.clear();
+    this._compassDialEl = null;
     this._lastLabelStateSig = "";
+    this._lastMediaStateSig = "";
+    if (this._kioskTimer) {
+      clearInterval(this._kioskTimer);
+      this._kioskTimer = null;
+    }
     const container = this.renderRoot?.querySelector(".canvas-stage");
     if (container) container.innerHTML = "";
   }
@@ -298,6 +359,13 @@ class PassableHome3DCard extends LitElement {
       this._rebuildLabelCache();
       if (this._showLabels && this._projectedLabels.length > 0) {
         this._projectLabelPositions();
+      }
+    }
+    if (changed.has("_floatingMedia") || changed.has("_activeView")) {
+      this._mediaPendingDom = false;
+      this._rebuildMediaCache();
+      if (this._config.show_floating_media && this._floatingMedia.length > 0) {
+        this._projectMediaPositions();
       }
     }
     if (
@@ -390,6 +458,13 @@ class PassableHome3DCard extends LitElement {
         if (a.hvac_action !== undefined) sig += `a${a.hvac_action}`;
         if (a.effect !== undefined) sig += `f${a.effect}`;
         if (a.entity_picture !== undefined) sig += `p${a.entity_picture}`;
+        if (a.media_title !== undefined) sig += `t${a.media_title}`;
+        if (a.media_artist !== undefined) sig += `ma${a.media_artist}`;
+        if (a.app_name !== undefined) sig += `ap${a.app_name}`;
+        if (a.source !== undefined) sig += `sc${a.source}`;
+        if (a.volume_level !== undefined) sig += `vl${Math.round(Number(a.volume_level) * 100)}`;
+        if (Array.isArray(a.group_members)) sig += `gm${a.group_members.join(",")}`;
+        if (a.unit_of_measurement !== undefined) sig += `u${a.unit_of_measurement}`;
         if (id === "sun.sun" && a.elevation !== undefined) sig += `e${a.elevation}`;
       }
     }
@@ -409,7 +484,7 @@ class PassableHome3DCard extends LitElement {
         (typeof this._config.height === "number" ? this._config.height : 540);
 
       const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 280);
+      const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 420);
 
       const renderer = new THREE.WebGLRenderer({
         antialias: !isLow,
@@ -446,8 +521,8 @@ class PassableHome3DCard extends LitElement {
       controls.enableDamping = true;
       controls.dampingFactor = isLow ? 0.14 : 0.08;
       controls.maxPolarAngle = Math.PI * 0.49;
-      controls.minDistance = 12;
-      controls.maxDistance = 115;
+      controls.minDistance = 10;
+      controls.maxDistance = 210;
       controls.addEventListener("change", () => {
         this._requestRender();
       });
@@ -462,6 +537,12 @@ class PassableHome3DCard extends LitElement {
         showHeatmapPins: this._showHeatmapPins,
         includeMsr2: this._config.include_msr2,
         heatmapSensors: this._config.heatmap_sensors,
+        season: this._config.season,
+        showCompass: this._config.show_compass,
+        showSunArc: this._config.show_sun_arc,
+        showVehicles: this._config.show_vehicles,
+        showCameraFov: this._config.show_camera_fov,
+        showWeather: this._config.show_weather,
         onAsyncUpdate: () => this._requestRender(),
       });
       scene.add(house.root);
@@ -477,7 +558,9 @@ class PassableHome3DCard extends LitElement {
       const dom = renderer.domElement;
       dom.addEventListener("pointerdown", (e) => {
         this._downPos = { x: e.clientX, y: e.clientY };
+        this._markInteraction();
       });
+      dom.addEventListener("wheel", () => this._markInteraction(), { passive: true });
       // Use the synthesized `click` (not pointerup) so touch taps don't leave a ghost click
       // that lands on the freshly-opened popup backdrop and instantly closes it.
       dom.addEventListener("click", (e) => {
@@ -486,6 +569,10 @@ class PassableHome3DCard extends LitElement {
           this._handleCanvasClick(e);
         }
       });
+
+      if (!this._kioskTimer) {
+        this._kioskTimer = setInterval(() => this._checkKioskIdle(), 5000);
+      }
 
       this._resizeObserver = new ResizeObserver(() => this._handleResize());
       this._resizeObserver.observe(container);
@@ -520,17 +607,51 @@ class PassableHome3DCard extends LitElement {
     this._requestRender();
   }
 
-  _switchView(view, animate = true) {
-    this._activeView = view;
-    if (!this._house || !this._camera || !this._controls) return;
-    this._house.setView(view);
-    this._syncHeatmapInfo();
-    this._markShadowsDirty();
-    const preset = this._house.getCameraPreset(view);
-    const targetPos = new THREE.Vector3(...preset.pos);
-    const targetLook = new THREE.Vector3(...preset.target);
+  _markInteraction() {
+    this._lastInteractionAt = performance.now();
+  }
 
-    if (!animate || _prefersReducedMotion()) {
+  _checkKioskIdle() {
+    const idleSec = Number(this._config.kiosk_idle_seconds || 0);
+    if (idleSec <= 0) return;
+    if (this._selectedRoom || this._customPopup) return;
+    const elapsedSec = (performance.now() - this._lastInteractionAt) / 1000;
+    if (elapsedSec >= idleSec) {
+      if (this._activeView !== this._config.default_view || this._zoomedAreaId) {
+        this._zoomedAreaId = null;
+        this._house?.setSelectedRoom?.(null);
+        this._switchView(this._config.default_view, true);
+      }
+      if (this._previewMinutes !== null) {
+        this._previewMinutes = null;
+        this._house?.setPreviewTimeMinutes?.(null);
+        this._syncSunInfo();
+      }
+      this._showSunPanel = false;
+    }
+  }
+
+  _syncSunInfo() {
+    if (!this._house?.getSunInfo) return;
+    const info = this._house.getSunInfo();
+    if (!info) return;
+    const prev = this._sunInfo;
+    if (
+      !prev ||
+      prev.sunriseMin !== info.sunriseMin ||
+      prev.sunsetMin !== info.sunsetMin ||
+      prev.currentMin !== info.currentMin ||
+      Math.abs((prev.elevation || 0) - (info.elevation || 0)) > 0.5
+    ) {
+      this._sunInfo = { ...info };
+    }
+  }
+
+  _animateCameraTo(posArr, targetArr, duration = 560) {
+    if (!this._camera || !this._controls) return;
+    const targetPos = new THREE.Vector3(...posArr);
+    const targetLook = new THREE.Vector3(...targetArr);
+    if (duration <= 0 || _prefersReducedMotion()) {
       this._camAnim = null;
       this._camera.position.copy(targetPos);
       this._controls.target.copy(targetLook);
@@ -539,7 +660,7 @@ class PassableHome3DCard extends LitElement {
     } else {
       this._camAnim = {
         startTime: performance.now(),
-        duration: 520,
+        duration,
         fromPos: this._camera.position.clone(),
         toPos: targetPos,
         fromLook: this._controls.target.clone(),
@@ -549,13 +670,46 @@ class PassableHome3DCard extends LitElement {
     }
   }
 
+  _switchView(view, animate = true) {
+    this._activeView = view;
+    this._markInteraction();
+    if (!this._house || !this._camera || !this._controls) return;
+    this._house.setView(view, animate && !_prefersReducedMotion());
+    this._syncHeatmapInfo();
+    this._syncSunInfo();
+    this._markShadowsDirty();
+    const preset = this._house.getCameraPreset(view, this._camera.aspect || 1.6);
+    this._animateCameraTo(preset.pos, preset.target, animate ? 520 : 0);
+  }
+
+  _onCompassClick() {
+    this._markInteraction();
+    this._northSnapToggle = !this._northSnapToggle;
+    if (this._northSnapToggle && this._camera && this._controls) {
+      const dist = this._camera.position.distanceTo(this._controls.target);
+      const heading = Number(houseData.compassHeading ?? 161);
+      // North direction in world XZ is (sin(h), cos(h)), so put camera at South (-sin(h), -cos(h)) looking North
+      const nX = Math.sin(THREE.MathUtils.degToRad(heading));
+      const nZ = Math.cos(THREE.MathUtils.degToRad(heading));
+      const horiz = dist * 0.72;
+      const vert = dist * 0.68;
+      const t = this._controls.target;
+      this._animateCameraTo([t.x - nX * horiz, t.y + vert, t.z - nZ * horiz], [t.x, t.y, t.z], 520);
+    } else {
+      this._switchView(this._activeView, true);
+    }
+  }
+
   _syncHass(force = false) {
     if (!this._house) return;
     const sig = this._computeHassSignature(this.hass);
     if (!force && sig && sig === this._lastHassSig) return;
     this._lastHassSig = sig;
+    this._lastStateChangeAt = performance.now();
     const env = this._house.updateFromHass(this.hass);
     this._syncHeatmapInfo();
+    this._syncSunInfo();
+    this._syncMediaList();
     if (this._scene && env) {
       this.toggleAttribute("data-night", Boolean(env.isNight));
       this.toggleAttribute("data-dusk", Boolean(env.isDusk));
@@ -598,6 +752,9 @@ class PassableHome3DCard extends LitElement {
     this._needsRender = false;
     let keepGoing = false;
 
+    const dtMs = this._lastFrameNow ? Math.min(80, Math.max(1, now - this._lastFrameNow)) : 16;
+    this._lastFrameNow = now;
+
     if (this._camAnim) {
       const t = Math.min(1, (now - this._camAnim.startTime) / this._camAnim.duration);
       const ease = 1 - Math.pow(1 - t, 3);
@@ -610,19 +767,26 @@ class PassableHome3DCard extends LitElement {
     const dampingChanged = this._controls.update();
     if (dampingChanged) keepGoing = true;
 
-    // WLED / Lumary string-light effects & live Roborock robot tracking tick at a capped frame rate
+    let floorsMoving = false;
     let skipDraw = false;
     if (this._house) {
-      const exteriorView = this._activeView === "exterior" || this._activeView === "back";
-      const wantWled = this._house.isAnimating && exteriorView;
+      floorsMoving = this._house.stepFloorTransitions(dtMs);
+      if (floorsMoving) keepGoing = true;
+
+      const isLow = this._config.quality === "low";
+      const idleSleep =
+        isLow &&
+        now - Math.max(this._lastInteractionAt || 0, this._lastStateChangeAt || 0) > 30000;
+      const wantExtAnim = !idleSleep && Boolean(this._house.hasContinuousExteriorAnim?.());
       const wantRobot = Boolean(this._house.isRobotAnimating);
-      if (wantWled || wantRobot) {
+      if (wantExtAnim || wantRobot) {
         keepGoing = true;
-        const interval = this._config.quality === "low" ? 125 : 50;
+        const interval = isLow ? 160 : 50;
         if (now - (this._lastAnimT || 0) >= interval) {
+          const dtSec = Math.min(0.16, (now - (this._lastAnimT || now - 50)) / 1000);
           this._lastAnimT = now;
-          this._house.tickAnimations(performance.now());
-        } else if (!this._needsRender && !dampingChanged && !this._camAnim) {
+          this._house.tickAnimations(performance.now(), dtSec);
+        } else if (!this._needsRender && !dampingChanged && !this._camAnim && !floorsMoving) {
           skipDraw = true;
         }
       }
@@ -631,6 +795,8 @@ class PassableHome3DCard extends LitElement {
     if (!skipDraw) {
       this._renderer.render(this._scene, this._camera);
       this._updateProjectedLabels();
+      this._updateProjectedMedia();
+      this._updateCompassDial();
     }
 
     this._isRenderingFrame = false;
@@ -638,6 +804,27 @@ class PassableHome3DCard extends LitElement {
     if ((keepGoing || this._needsRender) && this._rafId == null) {
       this._rafId = requestAnimationFrame((t) => this._renderFrame(t));
     }
+  }
+
+  _updateCompassDial() {
+    if (!this._config.show_compass || !this._camera || !this._controls) return;
+    if (!this._compassDialEl || !this._compassDialEl.isConnected) {
+      this._compassDialEl = this.renderRoot?.querySelector(".compass-dial") || null;
+    }
+    if (!this._compassDialEl) return;
+    const heading = Number(houseData.compassHeading ?? 161);
+    const hRad = THREE.MathUtils.degToRad(heading);
+    const nX = Math.sin(hRad);
+    const nZ = Math.cos(hRad);
+    this._tmpFwd.subVectors(this._controls.target, this._camera.position);
+    this._tmpFwd.y = 0;
+    if (this._tmpFwd.lengthSq() < 1e-6) return;
+    this._tmpFwd.normalize();
+    this._tmpRight.set(-this._tmpFwd.z, 0, this._tmpFwd.x);
+    const sx = nX * this._tmpRight.x + nZ * this._tmpRight.z;
+    const sy = nX * this._tmpFwd.x + nZ * this._tmpFwd.z;
+    const deg = THREE.MathUtils.radToDeg(Math.atan2(sx, sy));
+    this._compassDialEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;
   }
 
   _syncHeatmapInfo() {
@@ -772,6 +959,205 @@ class PassableHome3DCard extends LitElement {
     }
   }
 
+  _resolveMediaState(anchor, states) {
+    const candidates = [
+      anchor.entity_id,
+      anchor.ma_entity_id,
+      ...(Array.isArray(anchor.fallback_entity_ids) ? anchor.fallback_entity_ids : []),
+    ].filter(Boolean);
+    let bestId = anchor.entity_id;
+    let bestState = states[anchor.entity_id] || null;
+    for (const id of candidates) {
+      const s = states[id];
+      if (!s) continue;
+      if (s.state === "playing" || s.state === "paused" || s.state === "buffering" || s.state === "on") {
+        return { entityId: id, stateObj: s };
+      }
+      if (!bestState || bestState.state === "unavailable" || bestState.state === "unknown") {
+        bestId = id;
+        bestState = s;
+      }
+    }
+    return { entityId: bestId, stateObj: bestState };
+  }
+
+  _syncMediaList() {
+    if (!this._config.show_floating_media || !this._house) {
+      if (this._floatingMedia.length) {
+        this._floatingMedia = [];
+        this._lastMediaStateSig = "";
+        this._mediaCache.clear();
+        this._mediaPendingDom = false;
+      }
+      return false;
+    }
+    const anchors = this._house.getMediaAnchorsForView?.() || [];
+    const states = this.hass?.states || {};
+    const groupLeaders = new Map();
+
+    // First pass: resolve Sonos/MA group leaders to collapse followers
+    for (const a of anchors) {
+      const { entityId, stateObj } = this._resolveMediaState(a, states);
+      const gm = stateObj?.attributes?.group_members;
+      if (Array.isArray(gm) && gm.length > 1) {
+        const leader = gm[0];
+        if (!groupLeaders.has(leader)) groupLeaders.set(leader, gm);
+      } else if (stateObj?.attributes?.group_members?.length === 1) {
+        groupLeaders.set(entityId, stateObj.attributes.group_members);
+      }
+    }
+
+    const items = [];
+    for (const a of anchors) {
+      const { entityId, stateObj } = this._resolveMediaState(a, states);
+      const st = stateObj?.state || "off";
+      const attrs = stateObj?.attributes || {};
+      const isPlaying = st === "playing" || st === "buffering";
+      const isActive = isPlaying || st === "paused" || (Boolean(a.isTv || a.kind === "tv") && st === "on");
+      const gm = Array.isArray(attrs.group_members) ? attrs.group_members : [];
+      const isFollower = gm.length > 1 && gm[0] !== a.entity_id && gm[0] !== entityId;
+      const groupCount = gm.length > 1 && !isFollower ? gm.length - 1 : 0;
+
+      const title =
+        attrs.media_title ||
+        attrs.app_name ||
+        attrs.source ||
+        (isActive ? (a.isTv || a.kind === "tv" ? "On" : "Playing") : "");
+      const artist = attrs.media_artist || attrs.media_album_name || "";
+      const artwork = attrs.entity_picture || "";
+      items.push({
+        id: a.id || a.entity_id,
+        entityId,
+        label: a.label,
+        area_id: a.area_id,
+        kind: a.isTv || a.kind === "tv" ? "tv" : "speaker",
+        state: st,
+        isPlaying,
+        isActive,
+        isFollower,
+        groupCount,
+        title,
+        artist,
+        artwork,
+      });
+    }
+
+    const sig =
+      `${this._activeView}|` +
+      items
+        .map(
+          (i) =>
+            `${i.id}:${i.entityId},${i.state},${i.isFollower ? 1 : 0},${i.groupCount},${i.title},${i.artist},${i.artwork}`
+        )
+        .join("|");
+    if (sig !== this._lastMediaStateSig) {
+      this._lastMediaStateSig = sig;
+      this._floatingMedia = items;
+      this._mediaCache.clear();
+      this._mediaPendingDom = true;
+      return true;
+    }
+    return false;
+  }
+
+  _rebuildMediaCache() {
+    this._mediaCache.clear();
+    this.renderRoot?.querySelectorAll(".media-anchor[data-media-id]").forEach((el) => {
+      el.style.display = "none";
+      this._mediaCache.set(el.dataset.mediaId, el);
+    });
+  }
+
+  _updateProjectedMedia() {
+    if (!this._config.show_floating_media || !this._house || !this._camera || !this._renderer) {
+      if (this._floatingMedia.length) this._syncMediaList();
+      return;
+    }
+    const pending = this._syncMediaList();
+    if (pending || this._mediaPendingDom) return;
+    this._projectMediaPositions();
+  }
+
+  _projectMediaPositions() {
+    if (
+      this._mediaPendingDom ||
+      !this._config.show_floating_media ||
+      !this._house ||
+      !this._camera ||
+      !this._renderer
+    ) {
+      return;
+    }
+    const anchors = this._house.getMediaAnchorsForView?.() || [];
+    if (!anchors.length) return;
+    const canvas = this._renderer.domElement;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (w < 10 || h < 10) return;
+
+    let cacheValid = this._mediaCache.size === anchors.length;
+    if (cacheValid) {
+      for (const a of anchors) {
+        const key = a.id || a.entity_id;
+        const el = this._mediaCache.get(key);
+        if (!el || !el.isConnected || el.dataset.mediaId !== key) {
+          cacheValid = false;
+          break;
+        }
+      }
+    }
+    if (!cacheValid) {
+      this._rebuildMediaCache();
+    }
+
+    this._camera.updateMatrixWorld();
+    for (const a of anchors) {
+      const el = this._mediaCache.get(a.id || a.entity_id);
+      if (!el) continue;
+      this._projVec.copy(a.worldPos).project(this._camera);
+      if (this._projVec.z > 1 || this._projVec.z < -1) {
+        el.style.display = "none";
+        continue;
+      }
+      const sx = Math.round((this._projVec.x * 0.5 + 0.5) * w);
+      const sy = Math.round((-this._projVec.y * 0.5 + 0.5) * h);
+      if (sx < 14 || sx > w - 14 || sy < 44 || sy > h - 62) {
+        el.style.display = "none";
+        continue;
+      }
+      el.style.display = "inline-flex";
+      el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -100%)`;
+    }
+  }
+
+  _toggleMediaPlayPause(e, entityId) {
+    e.stopPropagation();
+    this._markInteraction();
+    if (!this.hass || !entityId) return;
+    this.hass.callService("media_player", "media_play_pause", { entity_id: entityId });
+  }
+
+  _openMediaPopup(item) {
+    this._markInteraction();
+    const customCfg = this._resolveCardPopup("device", item.entityId);
+    if (customCfg) {
+      this._openCustomPopup(item.label || item.entityId, customCfg);
+      return;
+    }
+    if (
+      (typeof customElements !== "undefined" && customElements.get("passable-media-player-card")) ||
+      (typeof window !== "undefined" && window.loadCardHelpers)
+    ) {
+      this._openCustomPopup(item.label || "Media Player", {
+        type: "custom:passable-media-player-card",
+        entity: item.entityId,
+        compact: true,
+      });
+      return;
+    }
+    _fireMoreInfo(this, item.entityId);
+  }
+
   _handleCanvasClick(e) {
     if (!this._house || !this._camera || !this._renderer) return;
     const rect = this._renderer.domElement.getBoundingClientRect();
@@ -868,12 +1254,45 @@ class PassableHome3DCard extends LitElement {
   }
 
   _openRoomTarget(areaId, roomName) {
+    this._markInteraction();
+    this._zoomedAreaId = areaId;
+    if (this._house) {
+      this._house.setSelectedRoom?.(areaId);
+      const targetFloor = this._house.getFloorViewForArea?.(areaId);
+      const isExt = this._activeView === "exterior" || this._activeView === "back";
+      if (targetFloor && isExt) {
+        this._activeView = targetFloor;
+        this._house.setView(targetFloor, !_prefersReducedMotion());
+      }
+      const preset = this._house.getRoomCameraPreset?.(
+        areaId,
+        this._activeView,
+        !this._isMobile,
+        this._camera?.aspect || 1.6
+      );
+      if (preset) {
+        this._animateCameraTo(preset.pos, preset.target, 620);
+      }
+    }
+
     const customCfg = this._resolveCardPopup("room", areaId, null, areaId);
     if (customCfg) {
       this._openCustomPopup(roomName, customCfg);
-    } else {
-      this._openRoomPopup(areaId, roomName);
+      return;
     }
+    const isOutdoor = areaId === "driveway" || areaId === "backyard" || areaId === "front_porch";
+    if (
+      !isOutdoor &&
+      ((typeof customElements !== "undefined" && customElements.get("passable-room-card")) ||
+        (typeof window !== "undefined" && window.loadCardHelpers))
+    ) {
+      this._openCustomPopup(roomName, {
+        type: "custom:passable-room-card",
+        area: areaId,
+      });
+      return;
+    }
+    this._openRoomPopup(areaId, roomName);
   }
 
   _openRoomPopup(areaId, roomName) {
@@ -1071,6 +1490,14 @@ class PassableHome3DCard extends LitElement {
     this._selectedRoom = null;
     this._customPopup = null;
     this._destroyPopupCard();
+    if (this._zoomedAreaId) {
+      this._zoomedAreaId = null;
+      this._house?.setSelectedRoom?.(null);
+      if (this._house && this._camera) {
+        const preset = this._house.getCameraPreset(this._activeView, this._camera.aspect || 1.6);
+        this._animateCameraTo(preset.pos, preset.target, 520);
+      }
+    }
   }
 
   _toggleLight(entityId) {
@@ -1144,6 +1571,38 @@ class PassableHome3DCard extends LitElement {
   _toggleLabels() {
     this._showLabels = !this._showLabels;
     this._requestRender();
+  }
+
+  _toggleSunPanel() {
+    this._markInteraction();
+    this._showSunPanel = !this._showSunPanel;
+    if (this._showSunPanel && (this._activeView !== "exterior" && this._activeView !== "back")) {
+      this._switchView("exterior", true);
+    }
+    this._syncSunInfo();
+  }
+
+  _onSunSliderInput(val) {
+    this._markInteraction();
+    const minutes = Math.max(0, Math.min(1439, Number(val)));
+    this._previewMinutes = minutes;
+    if (this._house) {
+      this._house.setPreviewTimeMinutes?.(minutes);
+      this._syncSunInfo();
+      this._markShadowsDirty();
+      this._syncHass(true);
+    }
+  }
+
+  _resetSunSlider() {
+    this._markInteraction();
+    this._previewMinutes = null;
+    if (this._house) {
+      this._house.setPreviewTimeMinutes?.(null);
+      this._syncSunInfo();
+      this._markShadowsDirty();
+      this._syncHass(true);
+    }
   }
 
   _computeSummary() {
@@ -1257,6 +1716,13 @@ class PassableHome3DCard extends LitElement {
                   <ha-icon icon="mdi:label-outline"></ha-icon>
                 </button>
                 <button
+                  class="icon-circle-btn ${this._showSunPanel ? "active" : ""}"
+                  title="Sun Path & Time Preview"
+                  @click=${() => this._toggleSunPanel()}
+                >
+                  <ha-icon icon="mdi:sun-clock"></ha-icon>
+                </button>
+                <button
                   class="icon-circle-btn"
                   title="Lighting: ${this._lightingMode}"
                   @click=${() => this._cycleLightingMode()}
@@ -1281,6 +1747,153 @@ class PassableHome3DCard extends LitElement {
               </div>
             </div>
           </div>
+
+          <!-- 2D Interactive Compass Rose -->
+          ${this._config.show_compass
+            ? html`
+                <button
+                  class="hud-compass"
+                  title="Click to align North / reset view"
+                  @click=${() => this._onCompassClick()}
+                >
+                  <span class="compass-dial">
+                    <span class="compass-n">N</span>
+                    <span class="compass-needle-n"></span>
+                    <span class="compass-needle-s"></span>
+                  </span>
+                </button>
+              `
+            : ""}
+
+          <!-- Projected floating media cards & speaker pins -->
+          ${this._config.show_floating_media && this._floatingMedia.length > 0
+            ? html`
+                <div class="floating-media-layer">
+                  ${this._floatingMedia.map((m) =>
+                    m.isActive && !m.isFollower
+                      ? html`
+                          <div
+                            class="media-anchor media-card ${m.isPlaying ? "is-playing" : ""}"
+                            data-media-id=${m.id}
+                            @click=${(e) => {
+                              e.stopPropagation();
+                              this._openMediaPopup(m);
+                            }}
+                          >
+                            ${m.artwork
+                              ? html`<img class="media-art" src=${m.artwork} alt="" />`
+                              : html`
+                                  <span class="media-art-fallback">
+                                    <ha-icon
+                                      icon="${m.kind === "tv" ? "mdi:television" : "mdi:speaker"}"
+                                    ></ha-icon>
+                                  </span>
+                                `}
+                            <div class="media-meta">
+                              <div class="media-title-row">
+                                <span class="media-title">${m.title || m.label}</span>
+                                ${m.groupCount > 0
+                                  ? html`<span class="media-group-badge">+${m.groupCount}</span>`
+                                  : ""}
+                              </div>
+                              <div class="media-sub">
+                                ${m.isPlaying
+                                  ? html`<span class="media-eq"><i></i><i></i><i></i></span>`
+                                  : ""}
+                                <span class="media-artist">${m.artist || m.label}</span>
+                              </div>
+                            </div>
+                            <button
+                              class="media-pp-btn"
+                              aria-label="${m.isPlaying ? "Pause" : "Play"}"
+                              @click=${(e) => this._toggleMediaPlayPause(e, m.entityId)}
+                            >
+                              <ha-icon
+                                icon="${m.isPlaying ? "mdi:pause" : "mdi:play"}"
+                              ></ha-icon>
+                            </button>
+                          </div>
+                        `
+                      : m.isFollower
+                      ? html`
+                          <button
+                            class="media-anchor media-pin is-follower"
+                            data-media-id=${m.id}
+                            title="${m.label} (Grouped)"
+                            @click=${(e) => {
+                              e.stopPropagation();
+                              this._openMediaPopup(m);
+                            }}
+                          >
+                            <ha-icon icon="mdi:link-variant"></ha-icon>
+                          </button>
+                        `
+                      : html`
+                          <button
+                            class="media-anchor media-pin"
+                            data-media-id=${m.id}
+                            title="${m.label}"
+                            @click=${(e) => {
+                              e.stopPropagation();
+                              this._openMediaPopup(m);
+                            }}
+                          >
+                            <ha-icon
+                              icon="${m.kind === "tv" ? "mdi:television" : "mdi:speaker"}"
+                            ></ha-icon>
+                          </button>
+                        `
+                  )}
+                </div>
+              `
+            : ""}
+
+          <!-- Sun Path Time-of-Day Scrubber -->
+          ${this._showSunPanel && this._sunInfo
+            ? html`
+                <div class="sun-panel-wrap">
+                  <div class="sun-panel">
+                    <span class="sun-edge">
+                      <ha-icon icon="mdi:weather-sunny"></ha-icon>
+                      ${formatMinutes12h(this._sunInfo.sunriseMin)}
+                    </span>
+                    <input
+                      class="sun-slider"
+                      type="range"
+                      min="0"
+                      max="1439"
+                      step="5"
+                      .value=${String(
+                        this._previewMinutes !== null
+                          ? this._previewMinutes
+                          : Math.round(this._sunInfo.currentMin || 720)
+                      )}
+                      @input=${(e) => this._onSunSliderInput(e.target.value)}
+                    />
+                    <span class="sun-now">
+                      ${formatMinutes12h(
+                        this._previewMinutes !== null
+                          ? this._previewMinutes
+                          : this._sunInfo.currentMin || 720
+                      )}
+                    </span>
+                    <span class="sun-edge">
+                      ${formatMinutes12h(this._sunInfo.sunsetMin)}
+                    </span>
+                    ${this._previewMinutes !== null
+                      ? html`
+                          <button
+                            class="sun-live-btn"
+                            @click=${() => this._resetSunSlider()}
+                          >
+                            Live
+                          </button>
+                        `
+                      : ""}
+                  </div>
+                </div>
+              `
+            : ""}
 
           <!-- Projected 2D room labels -->
           ${this._showLabels && this._projectedLabels.length > 0
@@ -1427,6 +2040,20 @@ class PassableHome3DCard extends LitElement {
     const contacts = rb.contacts || [];
     const temp = rb.temperature ? states[rb.temperature]?.state : null;
     const motion = rb.motion ? states[rb.motion]?.state === "on" : false;
+    const roomMedia = HOUSE_MEDIA_ANCHORS.filter((a) => a.area_id === area_id);
+    const isOutdoor = area_id === "driveway" || area_id === "backyard" || area_id === "front_porch";
+    const ev9Home =
+      states["device_tracker.ev9_location"]?.state === "home" ||
+      states["input_boolean.megan_car_home"]?.state === "on";
+    const ev9Plugged =
+      states["binary_sensor.ev9_ev_battery_plug"]?.state === "on" ||
+      states["binary_sensor.span_panel_drive_car_charger_ev_connected"]?.state === "on";
+    const ev9Charging =
+      states["binary_sensor.ev9_ev_battery_charge"]?.state === "on" ||
+      states["binary_sensor.span_panel_drive_car_charger_charging"]?.state === "on";
+    const ev9Watts = Number(states["sensor.ev9_ev_charging_power"]?.state || 0);
+    const tacomaHome = states["input_boolean.myles_car_home"]?.state === "on";
+    const solarKw = Number(states["sensor.my_home_solar_power"]?.state || 0);
 
     const inner = html`
       ${this._isMobile ? html`<div class="sheet-drag-handle"></div>` : ""}
@@ -1527,7 +2154,59 @@ class PassableHome3DCard extends LitElement {
                 })}
               </div>
             `
+          : isOutdoor
+          ? html`
+              <div class="section-label">Property Status</div>
+              <div class="chip-grid">
+                ${area_id === "driveway"
+                  ? html`
+                      <span class="entity-chip ${ev9Home ? "ok" : ""}">
+                        <ha-icon icon="mdi:car-electric"></ha-icon>
+                        EV9: ${ev9Home ? (ev9Charging ? `Charging (${Math.round(ev9Watts)}W)` : ev9Plugged ? "Plugged In" : "Home") : "Away"}
+                      </span>
+                      <span class="entity-chip ${tacomaHome ? "ok" : ""}">
+                        <ha-icon icon="mdi:car-pickup"></ha-icon>
+                        Tacoma: ${tacomaHome ? "Home" : "Away"}
+                      </span>
+                    `
+                  : ""}
+                ${area_id === "backyard" && Number.isFinite(solarKw)
+                  ? html`
+                      <span class="entity-chip ok">
+                        <ha-icon icon="mdi:solar-power-variant"></ha-icon>
+                        Solar: ${solarKw.toFixed(2)} kW
+                      </span>
+                    `
+                  : ""}
+              </div>
+            `
           : html`<div class="empty-note">No mapped lights in this room yet.</div>`}
+
+        ${roomMedia.length > 0
+          ? html`
+              <div class="section-label">Media</div>
+              <div class="chip-grid">
+                ${roomMedia.map((a) => {
+                  const { entityId, stateObj } = this._resolveMediaState(a, states);
+                  const st = stateObj?.state || "off";
+                  const active = st === "playing" || st === "paused" || st === "on";
+                  const title =
+                    stateObj?.attributes?.media_title ||
+                    stateObj?.attributes?.app_name ||
+                    st;
+                  return html`
+                    <button
+                      class="entity-chip ${active ? "ok" : ""}"
+                      @click=${() => this._openMediaPopup({ entityId, label: a.label })}
+                    >
+                      <ha-icon icon="${a.isTv ? "mdi:television" : "mdi:speaker"}"></ha-icon>
+                      <span>${a.label}: ${title}</span>
+                    </button>
+                  `;
+                })}
+              </div>
+            `
+          : ""}
 
         ${locks.length > 0 || contacts.length > 0 || windows.length > 0
           ? html`
@@ -1692,7 +2371,7 @@ class PassableHome3DCard extends LitElement {
         top: 12px;
         left: 12px;
         right: 12px;
-        z-index: 5;
+        z-index: 7;
         pointer-events: none;
       }
 
@@ -1798,6 +2477,313 @@ class PassableHome3DCard extends LitElement {
         transform: scale(0.92);
       }
 
+      .hud-compass {
+        position: absolute;
+        top: 64px;
+        left: 12px;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.24));
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, #ffffff) 92%,
+          transparent
+        );
+        color: var(--md-sys-color-on-surface, #1a1c1e);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        z-index: 7;
+        transition: transform 0.15s var(--md-sys-motion-expressive-spatial, ease);
+      }
+
+      .hud-compass:active {
+        transform: scale(0.92);
+      }
+
+      .compass-dial {
+        position: relative;
+        width: 34px;
+        height: 34px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        will-change: transform;
+      }
+
+      .compass-n {
+        position: absolute;
+        top: -1px;
+        font-size: 9px;
+        font-weight: 800;
+        color: #dc2626;
+        line-height: 1;
+      }
+
+      .compass-needle-n {
+        position: absolute;
+        top: 9px;
+        width: 0;
+        height: 0;
+        border-left: 3.5px solid transparent;
+        border-right: 3.5px solid transparent;
+        border-bottom: 9px solid #dc2626;
+      }
+
+      .compass-needle-s {
+        position: absolute;
+        bottom: 7px;
+        width: 0;
+        height: 0;
+        border-left: 3.5px solid transparent;
+        border-right: 3.5px solid transparent;
+        border-top: 9px solid currentColor;
+        opacity: 0.42;
+      }
+
+      .floating-media-layer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 5;
+      }
+
+      .media-anchor {
+        position: absolute;
+        left: 0;
+        top: 0;
+        display: none;
+        pointer-events: auto;
+        will-change: transform;
+      }
+
+      .media-card {
+        align-items: center;
+        gap: 7px;
+        max-width: 196px;
+        padding: 5px 7px 5px 5px;
+        border-radius: 14px;
+        border: 1px solid rgba(128, 128, 128, 0.24);
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container-high, #ffffff) 95%,
+          transparent
+        );
+        color: var(--md-sys-color-on-surface, #1a1c1e);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+        cursor: pointer;
+      }
+
+      .media-card.is-playing {
+        border-color: color-mix(in srgb, var(--md-sys-color-primary, #0284c7) 65%, transparent);
+      }
+
+      .media-art,
+      .media-art-fallback {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        flex-shrink: 0;
+        object-fit: cover;
+      }
+
+      .media-art-fallback {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--md-sys-color-secondary-container, rgba(2, 132, 199, 0.16));
+        color: var(--md-sys-color-on-secondary-container, #0284c7);
+        --mdc-icon-size: 16px;
+      }
+
+      .media-meta {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        max-width: 112px;
+      }
+
+      .media-title-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .media-title {
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .media-group-badge {
+        font-size: 9px;
+        font-weight: 800;
+        padding: 1px 4px;
+        border-radius: 999px;
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+        flex-shrink: 0;
+      }
+
+      .media-sub {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 10px;
+        opacity: 0.74;
+        min-width: 0;
+      }
+
+      .media-artist {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .media-eq {
+        display: inline-flex;
+        align-items: flex-end;
+        gap: 1.5px;
+        height: 9px;
+        flex-shrink: 0;
+      }
+
+      .media-eq i {
+        display: block;
+        width: 2px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--md-sys-color-primary, #0284c7);
+        animation: home3d-eq 0.9s ease-in-out infinite;
+      }
+
+      .media-eq i:nth-child(2) {
+        animation-delay: 0.2s;
+      }
+
+      .media-eq i:nth-child(3) {
+        animation-delay: 0.4s;
+      }
+
+      @keyframes home3d-eq {
+        0%, 100% { height: 3px; }
+        50% { height: 9px; }
+      }
+
+      .media-pp-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        cursor: pointer;
+        background: var(--md-sys-color-secondary-container, rgba(2, 132, 199, 0.16));
+        color: var(--md-sys-color-on-secondary-container, #0284c7);
+        --mdc-icon-size: 14px;
+        padding: 0;
+      }
+
+      .media-pin {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: 1px solid rgba(128, 128, 128, 0.28);
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        cursor: pointer;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, #ffffff) 90%,
+          transparent
+        );
+        color: var(--md-sys-color-on-surface-variant, #475569);
+        --mdc-icon-size: 13px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+      }
+
+      .media-pin.is-follower {
+        width: 20px;
+        height: 20px;
+        color: var(--md-sys-color-primary, #0284c7);
+        border-color: color-mix(in srgb, var(--md-sys-color-primary, #0284c7) 48%, transparent);
+        --mdc-icon-size: 11px;
+      }
+
+      .sun-panel-wrap {
+        position: absolute;
+        bottom: 64px;
+        left: 12px;
+        right: 12px;
+        display: flex;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 7;
+      }
+
+      .sun-panel {
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, #ffffff) 94%,
+          transparent
+        );
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.2));
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+        font-size: 11px;
+        font-weight: 700;
+        max-width: min(480px, 94%);
+      }
+
+      .sun-edge {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        white-space: nowrap;
+        opacity: 0.76;
+        --mdc-icon-size: 14px;
+      }
+
+      .sun-now {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        min-width: 58px;
+        text-align: center;
+        color: var(--md-sys-color-primary, #0284c7);
+      }
+
+      .sun-slider {
+        width: 140px;
+        accent-color: var(--md-sys-color-primary, #0284c7);
+        cursor: pointer;
+      }
+
+      .sun-live-btn {
+        border: none;
+        border-radius: 999px;
+        padding: 3px 9px;
+        font-size: 10px;
+        font-weight: 700;
+        cursor: pointer;
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+      }
+
       .label-layer {
         position: absolute;
         inset: 0;
@@ -1858,7 +2844,7 @@ class PassableHome3DCard extends LitElement {
         display: flex;
         justify-content: center;
         pointer-events: none;
-        z-index: 5;
+        z-index: 7;
       }
 
       .heatmap-legend {
@@ -1946,7 +2932,7 @@ class PassableHome3DCard extends LitElement {
         display: flex;
         justify-content: center;
         pointer-events: none;
-        z-index: 5;
+        z-index: 7;
       }
 
       .floor-bar {
@@ -2020,7 +3006,7 @@ class PassableHome3DCard extends LitElement {
         display: flex;
         justify-content: center;
         pointer-events: none;
-        z-index: 5;
+        z-index: 7;
       }
 
       .heatmap-legend {
@@ -2453,10 +3439,12 @@ class PassableHome3DCard extends LitElement {
       @media (prefers-reduced-motion: reduce) {
         .viewport,
         .icon-circle-btn,
+        .hud-compass,
         .room-pill,
         .floor-pill,
         .hm-ctrl-btn,
         .hm-icon-btn,
+        .media-eq i,
         .mobile-sheet {
           transition: none !important;
           animation: none !important;
@@ -2587,6 +3575,69 @@ class PassableHome3DCardEditor extends LitElement {
             @change=${(e) => this._update("enable_shadows", e.target.checked)}
           />
           <span>Enable Shadows</span>
+        </label>
+        <label>
+          <span>Tree Season</span>
+          <select
+            .value=${c.season || "auto"}
+            @change=${(e) => this._update("season", e.target.value)}
+          >
+            <option value="auto">Auto (New England)</option>
+            <option value="winter">Winter (Bare)</option>
+            <option value="spring">Spring</option>
+            <option value="summer">Summer</option>
+            <option value="fall">Fall Foliage</option>
+          </select>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.show_compass !== false}
+            @change=${(e) => this._update("show_compass", e.target.checked)}
+          />
+          <span>Show Compass & Sun Arc</span>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.show_floating_media !== false}
+            @change=${(e) => this._update("show_floating_media", e.target.checked)}
+          />
+          <span>Show Floating Media Boxes</span>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.show_vehicles !== false}
+            @change=${(e) => this._update("show_vehicles", e.target.checked)}
+          />
+          <span>Show Driveway Vehicles</span>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.show_camera_fov !== false}
+            @change=${(e) => this._update("show_camera_fov", e.target.checked)}
+          />
+          <span>Show Camera FOV Cones</span>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.show_weather !== false}
+            @change=${(e) => this._update("show_weather", e.target.checked)}
+          />
+          <span>Show Weather Effects</span>
+        </label>
+        <label>
+          <span>Kiosk Idle Return (seconds, 0 = off)</span>
+          <input
+            type="number"
+            min="0"
+            max="600"
+            .value=${String(c.kiosk_idle_seconds ?? 0)}
+            @change=${(e) => this._update("kiosk_idle_seconds", Number(e.target.value))}
+          />
         </label>
       </div>
     `;

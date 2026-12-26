@@ -44134,6 +44134,224 @@ function addBed(parent, opts) {
   parent.add(g);
   return g;
 }
+var HOUSE_MEDIA_ANCHORS = [
+  // Floor 0 — Basement
+  {
+    entity_id: "media_player.workshop_speaker",
+    ma_entity_id: "media_player.workshop_speaker_ma",
+    label: "Workshop",
+    area_id: "workshop",
+    floorIndex: 0,
+    localPos: [-13.45, 3.25, -0.32],
+    isTv: false,
+    canBeGrouped: false
+  },
+  {
+    entity_id: "media_player.living_room_bravia_xr_55x90j",
+    label: "Basement TV",
+    area_id: "basement_exercise_area",
+    floorIndex: 0,
+    localPos: [13.2, 6.2, -2.05],
+    isTv: true,
+    canBeGrouped: false,
+    popupKey: "tv_basement"
+  },
+  // Floor 1 — 1st Floor
+  {
+    entity_id: "media_player.kitchen",
+    ma_entity_id: "media_player.kitchen_ma",
+    label: "Kitchen",
+    area_id: "kitchen",
+    floorIndex: 1,
+    localPos: [-13.65, 3.9, -11.15],
+    isTv: false,
+    canBeGrouped: true
+  },
+  {
+    entity_id: "media_player.dining_room",
+    ma_entity_id: "media_player.dining_room_ma",
+    label: "Dining Room",
+    area_id: "dining_room",
+    floorIndex: 1,
+    localPos: [12.75, 3.85, -3.65],
+    isTv: false,
+    canBeGrouped: true
+  },
+  {
+    entity_id: "media_player.living_room",
+    ma_entity_id: "media_player.living_room_ma",
+    label: "Living Room",
+    area_id: "living_room",
+    floorIndex: 1,
+    localPos: [11.55, 3.35, 11.15],
+    isTv: false,
+    canBeGrouped: true
+  },
+  {
+    entity_id: "media_player.living_room_tv_2",
+    label: "Living Room TV",
+    area_id: "living_room",
+    floorIndex: 1,
+    localPos: [11.8, 6.5, 1.95],
+    isTv: true,
+    canBeGrouped: false,
+    popupKey: "tv_living_room"
+  },
+  {
+    entity_id: "media_player.playroom",
+    ma_entity_id: "media_player.playroom_ma",
+    label: "Playroom",
+    area_id: "playroom",
+    floorIndex: 1,
+    localPos: [14.98, 3.85, -0.85],
+    isTv: false,
+    canBeGrouped: true
+  },
+  // Floor 2 — 2nd Floor
+  {
+    entity_id: "media_player.max_s_speaker",
+    ma_entity_id: "media_player.max_s_speaker_ma",
+    label: "Max's Room",
+    area_id: "max_s_room",
+    floorIndex: 2,
+    localPos: [-13.35, 3.55, -10.85],
+    isTv: false,
+    canBeGrouped: false
+  },
+  {
+    entity_id: "media_player.maggie_s_speaker",
+    ma_entity_id: "media_player.maggie_s_speaker_ma",
+    label: "Maggie's Room",
+    area_id: "maggie_s_room",
+    floorIndex: 2,
+    localPos: [13.06, 3.05, -1.65],
+    isTv: false,
+    canBeGrouped: false
+  },
+  {
+    entity_id: "media_player.office",
+    ma_entity_id: "media_player.office_ma",
+    label: "Office",
+    area_id: "office",
+    floorIndex: 2,
+    localPos: [-10.2, 2.85, 6.85],
+    isTv: false,
+    canBeGrouped: true
+  },
+  {
+    entity_id: "media_player.office_tv_2",
+    label: "Office TV",
+    area_id: "office",
+    floorIndex: 2,
+    localPos: [-3.65, 5.1, 7.4],
+    isTv: true,
+    canBeGrouped: false,
+    popupKey: "tv_office"
+  },
+  {
+    entity_id: "media_player.master_bedroom_speaker",
+    ma_entity_id: "media_player.master_bedroom_speaker_ma",
+    label: "Master Bed",
+    area_id: "master_bedroom",
+    floorIndex: 2,
+    localPos: [0.22, 2.35, 11.05],
+    isTv: false,
+    canBeGrouped: false
+  },
+  {
+    entity_id: "media_player.master_bedroom_tv",
+    fallback_entity_ids: ["media_player.lg_webos_tv_oled48b4pua_3"],
+    label: "Master TV",
+    area_id: "master_bedroom",
+    floorIndex: 2,
+    localPos: [12.1, 6.3, 10.4],
+    isTv: true,
+    canBeGrouped: false,
+    popupKey: "tv_master"
+  },
+  // Floor 3 — Attic
+  {
+    entity_id: "media_player.portable",
+    ma_entity_id: "media_player.portable_ma",
+    label: "Madeleine's Room",
+    area_id: "madeleine_s_room",
+    floorIndex: 3,
+    localPos: [11.24, 3.25, 3.92],
+    isTv: false,
+    canBeGrouped: true
+  },
+  // Exterior / Site
+  {
+    entity_id: "media_player.backyard",
+    ma_entity_id: "media_player.backyard_ma",
+    label: "Backyard",
+    area_id: "backyard",
+    floorIndex: -1,
+    localPos: [14, 0.35, -17.3],
+    isTv: false,
+    canBeGrouped: true
+  }
+];
+function addSmartSpeaker(parent, kind, x, yBase, z, rotY, palette, registerDevice, entityId, label, popupKey = null) {
+  const sg = new Group();
+  sg.position.set(x, yBase, z);
+  if (rotY) sg.rotation.y = rotY;
+  const ledMat = palette.speakerLed.clone();
+  let hitMesh = null;
+  if (kind === "nest_mini") {
+    hitMesh = addCyl(sg, 0.2, 0.22, 0.14, 0, 0.07, 0, palette.speakerChalk, 14);
+    const led = new Mesh(new SphereGeometry(0.032, 6, 6), ledMat);
+    led.position.set(0, 0.145, 0);
+    sg.add(led);
+  } else if (kind === "sonos_beam") {
+    hitMesh = addRoundedBox(sg, 2.15, 0.22, 0.32, 0, 0.11, 0, palette.speakerDark, 0.08, 0, 1);
+    const led = new Mesh(new BoxGeometry(0.16, 0.03, 0.03), ledMat);
+    led.position.set(0, 0.225, 0.04);
+    sg.add(led);
+  } else if (kind === "sonos_stand") {
+    addCyl(sg, 0.42, 0.45, 0.07, 0, 0.035, 0, palette.darkSteel, 14);
+    addCyl(sg, 0.048, 0.058, 2.55, 0, 1.32, 0, palette.darkSteel, 8);
+    hitMesh = addCyl(sg, 0.23, 0.23, 0.56, 0, 2.86, 0, palette.speakerDark, 14);
+    const cap = addCyl(sg, 0.225, 0.225, 0.04, 0, 3.15, 0, palette.speakerChalk, 14);
+    const led = new Mesh(new SphereGeometry(0.032, 6, 6), ledMat);
+    led.position.set(0, 3.18, 0.1);
+    sg.add(cap, led);
+  } else if (kind === "sonos_outdoor") {
+    hitMesh = addRoundedBox(sg, 0.58, 0.38, 0.38, 0, 0, 0, palette.whiteWood, 0.06, 0, 1);
+    addBox(sg, 0.5, 0.3, 0.04, 0, 0, 0.19, palette.speakerDark);
+    const led = new Mesh(new SphereGeometry(0.035, 6, 6), ledMat);
+    led.position.set(0, 0.19, 0.14);
+    sg.add(led);
+  } else {
+    const h = kind === "sonos_move" ? 0.66 : kind === "sonos_roam" ? 0.46 : 0.54;
+    const r = kind === "sonos_move" ? 0.25 : kind === "sonos_roam" ? 0.16 : 0.21;
+    const bodyMat = kind === "sonos_one" || kind === "sonos_roam" ? palette.speakerDark : palette.speakerChalk;
+    hitMesh = addCyl(sg, r, r * 1.04, h, 0, h / 2, 0, bodyMat, 14);
+    const led = new Mesh(new SphereGeometry(0.032, 6, 6), ledMat);
+    led.position.set(0, h + 0.02, r * 0.45);
+    sg.add(led);
+  }
+  const ringR = kind === "sonos_beam" ? 0.42 : 0.3;
+  const ringGeo = new RingGeometry(ringR * 0.72, ringR, 18);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new MeshBasicMaterial({
+    color: 3718648,
+    transparent: true,
+    opacity: 0,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    side: DoubleSide
+  });
+  const ringY = kind === "sonos_stand" ? 0.06 : kind === "sonos_outdoor" ? -0.22 : 0.02;
+  const ring = new Mesh(ringGeo, ringMat);
+  ring.position.set(0, ringY, 0);
+  sg.add(ring);
+  parent.add(sg);
+  if (registerDevice && entityId && hitMesh) {
+    registerDevice(hitMesh, entityId, label, "speaker", ledMat, popupKey || entityId);
+  }
+  return { group: sg, ledMat, ringMat };
+}
 function addTV(parent, w, h, x, y, z, rotY, palette, registerDevice, entityId, label, popupKey = null, shelfMat = null) {
   const tg = new Group();
   tg.position.set(x, y, z);
@@ -44268,6 +44486,13 @@ function createFurniturePalette(textures) {
     greyDresser: mkMat(7171177, 0.68),
     crateWhite: mkMat(15263974, 0.45, 0.2),
     roborockWhite: mkMat(15921903, 0.3, 0.15),
+    speakerDark: mkMat(2962235, 0.62, 0.18),
+    speakerChalk: mkMat(14869736, 0.72, 0.05),
+    speakerLed: mkMat(3718648, 0.25, 0.1, {
+      emissive: new Color(959977),
+      emissiveIntensity: 0.25
+    }),
+    chalkboard: mkMat(2634284, 0.92, 0.02),
     bookColors: [
       mkMat(3900150, 0.75),
       mkMat(15680580, 0.75),
@@ -44305,6 +44530,18 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
     }
     addRoundedBox(g, 1.5, 1.05, 0.1, -6.2, 4.6, 0.18, palette.darkSteel, 0.05, 0, 1);
     addBox(g, 1.36, 0.9, 0.08, -6.2, 4.6, 0.21, palette.panelGlow);
+    addSmartSpeaker(
+      g,
+      "sonos_move",
+      -13.65,
+      3.02,
+      -11.15,
+      0.4,
+      palette,
+      registerDevice,
+      "media_player.kitchen",
+      "Kitchen Speaker"
+    );
     return g;
   }
   if (floor.index === 1 && id === "dining_room") {
@@ -44325,6 +44562,18 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
     }
     addDrawerUnit(g, 4.1, 2.85, 1.65, 12.75, 1.44, -2.15, palette.darkWood, palette.darkWood, palette.brass, 3, -Math.PI / 2, true);
     addTableLamp(g, 12.75, 2.86, -0.8, palette.chrome, palette.chrome, 0.44, 0.64, 0.72, "light.buffet_lamp", registerLamp, palette);
+    addSmartSpeaker(
+      g,
+      "sonos_era",
+      12.75,
+      2.87,
+      -3.65,
+      -Math.PI / 2,
+      palette,
+      registerDevice,
+      "media_player.dining_room",
+      "Dining Room Speaker"
+    );
     const crate = new Group();
     crate.position.set(3.9, 0, -10.55);
     const cw = 3.4, ch = 2.2, cd = 2.15;
@@ -44407,6 +44656,42 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
       "tv_living_room",
       palette.whiteWood
     );
+    addSmartSpeaker(
+      g,
+      "sonos_beam",
+      11.62,
+      3.74,
+      2.13,
+      -Math.PI * 0.25,
+      palette,
+      registerDevice,
+      "media_player.living_room",
+      "Living Room Soundbar"
+    );
+    addSmartSpeaker(
+      g,
+      "sonos_stand",
+      1.95,
+      0,
+      11.15,
+      Math.PI,
+      palette,
+      registerDevice,
+      "media_player.living_room",
+      "Living Room Left Surround"
+    );
+    addSmartSpeaker(
+      g,
+      "sonos_stand",
+      11.55,
+      0,
+      11.15,
+      -Math.PI * 0.75,
+      palette,
+      registerDevice,
+      "media_player.living_room",
+      "Living Room Right Surround"
+    );
     g.add(buildRoborockDock(palette, registerDevice));
     return g;
   }
@@ -44433,6 +44718,37 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
       addCyl(pk, 0.05, 0.05, 0.06, -0.82 + i * 0.24, 1.34, 0.65, palette.coralBed, 6).rotation.x = Math.PI / 2;
     }
     g.add(pk);
+    const cab = new Group();
+    cab.position.set(14.99, 0, 0.9);
+    addBox(cab, 1.32, 0.2, 4.38, -0.04, 0.1, 0, palette.darkSteel);
+    addRoundedBox(cab, 1.42, 2.52, 4.44, 0, 1.44, 0, palette.whiteWood, 0.04, 0, 1);
+    addRoundedBox(cab, 1.54, 0.14, 4.54, 0.05, 2.77, 0, palette.whiteWood, 0.04, 0, 2);
+    addBox(cab, 0.06, 2.38, 0.12, 0.72, 1.44, 0, palette.whiteWood);
+    for (const dz of [-1.06, 1.06]) {
+      addBox(cab, 0.04, 2.12, 1.92, 0.71, 1.44, dz, palette.creamFabric);
+      addBox(cab, 0.05, 1.88, 1.68, 0.725, 1.44, dz, palette.whiteWood);
+      const knobZ = dz < 0 ? -0.22 : 0.22;
+      addCyl(cab, 0.04, 0.04, 0.08, 0.76, 1.68, knobZ, palette.chrome, 6).rotation.z = Math.PI / 2;
+    }
+    g.add(cab);
+    addRoundedBox(g, 0.08, 2.3, 3.9, 14.34, 4.2, 0.85, palette.darkWood, 0.02, 0, 1);
+    addBox(g, 0.09, 2.08, 3.68, 14.35, 4.2, 0.85, palette.chalkboard);
+    addRoundedBox(g, 0.78, 0.1, 3.95, 14.68, 5.5, 0.85, palette.whiteWood, 0.03, 0, 1);
+    addBox(g, 0.56, 0.42, 0.82, 14.68, 5.76, 0, palette.bookColors[0]);
+    addBox(g, 0.58, 0.28, 0.95, 14.68, 5.69, 1.05, palette.bookColors[1]);
+    addBox(g, 0.54, 0.36, 0.78, 14.68, 5.73, 1.98, palette.bookColors[2]);
+    addSmartSpeaker(
+      g,
+      "sonos_one",
+      14.98,
+      2.84,
+      -0.85,
+      Math.PI / 2,
+      palette,
+      registerDevice,
+      "media_player.playroom",
+      "Playroom Speaker"
+    );
     return g;
   }
   if (floor.index === 1 && id === "mudroom") {
@@ -44445,7 +44761,6 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
   }
   if (floor.index === 2 && id === "master_bedroom") {
     addRug(g, 8.8, 7.6, 7.6, 5.6, 12235947);
-    addBox(g, 11.2, 7.2, 0.14, 7.9, 3.65, 1.68, palette.slateBlue);
     addBed(g, {
       x: 7.6,
       z: 5.2,
@@ -44463,6 +44778,19 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
     addDrawerUnit(g, 1.5, 1.85, 1.45, 11.6, 0.94, 2.5, palette.greyDresser, palette.greyDresser, palette.chrome, 2, 0, true);
     addTableLamp(g, 11.6, 1.88, 2.5, palette.chrome, palette.chrome, 0.28, 0.4, 0.72, "light.lamp", registerLamp, palette);
     addDrawerUnit(g, 2.45, 3.65, 1.68, 1.45, 1.84, 10.6, palette.greyDresser, palette.greyDresser, palette.darkSteel, 5, Math.PI, true);
+    addRoundedBox(g, 0.65, 0.08, 0.65, 0.22, 1.8, 11.05, palette.whiteWood, 0.03, 0, 1);
+    addSmartSpeaker(
+      g,
+      "nest_mini",
+      0.22,
+      1.84,
+      11.05,
+      Math.PI,
+      palette,
+      registerDevice,
+      "media_player.master_bedroom_speaker",
+      "Master Bedroom Speaker"
+    );
     addTV(
       g,
       2.8,
@@ -44526,6 +44854,18 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
     }
     g.add(shelf);
     addTableLamp(g, 13.06, 2.54, -4.6, palette.pillowTeal, palette.chrome, 0.28, 0.38, 0.72, "light.bookshelf_lamp", registerLamp, palette);
+    addSmartSpeaker(
+      g,
+      "nest_mini",
+      13.06,
+      2.54,
+      -1.65,
+      -Math.PI / 2,
+      palette,
+      registerDevice,
+      "media_player.maggie_s_speaker",
+      "Maggie's Speaker"
+    );
     addRoundedBox(g, 1.65, 0.72, 1.55, 10.6, 0.42, -5.8, palette.whiteWood, 0.16, -0.5, 2);
     addRoundedBox(g, 1.65, 1.15, 0.42, 10.95, 1.02, -5.35, palette.whiteWood, 0.16, -0.5, 2);
     return g;
@@ -44547,6 +44887,18 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
     });
     addDrawerUnit(g, 3.2, 3.05, 1.65, -13.31, 1.54, -9.6, palette.whiteWood, palette.whiteWood, palette.chrome, 4, Math.PI / 2, true);
     addBox(g, 0.1, 0.18, 3.26, -14.08, 3.16, -9.6, palette.whiteWood);
+    addSmartSpeaker(
+      g,
+      "nest_mini",
+      -13.35,
+      3.07,
+      -10.85,
+      Math.PI / 2,
+      palette,
+      registerDevice,
+      "media_player.max_s_speaker",
+      "Max's Speaker"
+    );
     const glider = new Group();
     glider.position.set(-12.45, 0, -1.35);
     glider.rotation.y = Math.atan2(-6.8 - -12.45, -8.5 - -1.35);
@@ -44619,6 +44971,18 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
       addBox(pipe, 0.65, 0.55, 0.28, 0, 2.34, -0.6 + i * 0.38, palette.bookColors[i]);
     }
     g.add(pipe);
+    addSmartSpeaker(
+      g,
+      "sonos_one",
+      -10.2,
+      2.05,
+      6.85,
+      Math.PI / 2,
+      palette,
+      registerDevice,
+      "media_player.office",
+      "Office Speaker"
+    );
     return g;
   }
   if (floor.index === 3 && id === "madeleine_s_room") {
@@ -44642,7 +45006,19 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
     });
     addRoundedBox(g, 5.4, 0.85, 3, 8.93, 0.44, -2.1, palette.coralBed, 0.12, 0, 1);
     addRoundedBox(g, 5.2, 0.3, 2.85, 8.93, 0.94, -2.1, palette.pillowCream, 0.12, 0, 1);
-    addDrawerUnit(g, 2.2, 2.45, 1.55, 10.85, 1.24, 6.32, palette.whiteWood, palette.walnut, palette.darkSteel, 3, Math.PI, true);
+    addDrawerUnit(g, 2.2, 2.45, 1.55, 11.24, 1.24, 3.92, palette.whiteWood, palette.walnut, palette.darkSteel, 3, -Math.PI / 2, true);
+    addSmartSpeaker(
+      g,
+      "sonos_roam",
+      11.24,
+      2.47,
+      3.92,
+      -Math.PI / 2,
+      palette,
+      registerDevice,
+      "media_player.portable",
+      "Madeleine's Speaker"
+    );
     addDrawerUnit(g, 2.4, 2.55, 1.55, -1.5, 1.29, 6.32, palette.whiteWood, palette.walnut, palette.darkSteel, 3, Math.PI, true);
     const van = new Group();
     van.position.set(3.1, 0, -1.32);
@@ -44744,7 +45120,20 @@ function buildRoomFurniture(space, floor, palette, registerDevice = null, regist
     addDrawerUnit(tc, 3.6, 2.45, 1.6, 0, 1.45, 0, palette.redMetal, palette.darkSteel, palette.chrome, 4, 0, false);
     addDrawerUnit(tc, 3.45, 1.4, 1.38, 0, 3.38, -0.04, palette.redMetal, palette.redMetal, palette.chrome, 3, 0, false);
     g.add(tc);
-    addLeggedTable(g, 5.8, 2.6, 2.8, 0.22, -7.5, -9.2, palette.warmWood, palette.warmWood, 0, 0.22, true);
+    addLeggedTable(g, 5.05, 2.35, 2.8, 0.22, -11.62, -0.84, palette.warmWood, palette.warmWood, 0, 0.2, true);
+    addBox(g, 4.4, 2.1, 0.08, -11.62, 4.15, 0.28, palette.walnut);
+    addSmartSpeaker(
+      g,
+      "nest_mini",
+      -13.45,
+      2.81,
+      -0.32,
+      Math.PI,
+      palette,
+      registerDevice,
+      "media_player.workshop_speaker",
+      "Workshop Speaker"
+    );
     return g;
   }
   if (floor.index === 0 && id === "basement_storage") {
@@ -45175,12 +45564,65 @@ function createHeatmapUniforms() {
     uTempMax: { value: 72 }
   };
 }
+var BAYER_DITHER_GLSL = `
+float passableBayer4(vec2 fragCoord) {
+  int bx = int(mod(fragCoord.x, 4.0));
+  int by = int(mod(fragCoord.y, 4.0));
+  int bi = by * 4 + bx;
+  if (bi == 0) return 0.0 / 16.0;
+  if (bi == 1) return 8.0 / 16.0;
+  if (bi == 2) return 2.0 / 16.0;
+  if (bi == 3) return 10.0 / 16.0;
+  if (bi == 4) return 12.0 / 16.0;
+  if (bi == 5) return 4.0 / 16.0;
+  if (bi == 6) return 14.0 / 16.0;
+  if (bi == 7) return 6.0 / 16.0;
+  if (bi == 8) return 3.0 / 16.0;
+  if (bi == 9) return 11.0 / 16.0;
+  if (bi == 10) return 1.0 / 16.0;
+  if (bi == 11) return 9.0 / 16.0;
+  if (bi == 12) return 15.0 / 16.0;
+  if (bi == 13) return 7.0 / 16.0;
+  if (bi == 14) return 13.0 / 16.0;
+  return 5.0 / 16.0;
+}
+`;
+function patchMaterialWithFloorFade(material, floorUniforms) {
+  if (!material || material.userData?.floorFadePatched || material.userData?.heatmapPatched) {
+    return material;
+  }
+  if (!floorUniforms.uFloorFade) {
+    floorUniforms.uFloorFade = { value: 1 };
+  }
+  material.userData = { ...material.userData || {}, floorFadePatched: true };
+  material.customProgramCacheKey = () => "passable-fade-v1";
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uFloorFade = floorUniforms.uFloorFade;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <common>",
+      `#include <common>
+uniform float uFloorFade;
+${BAYER_DITHER_GLSL}`
+    ).replace(
+      "#include <clipping_planes_fragment>",
+      `#include <clipping_planes_fragment>
+if (uFloorFade < 0.999) {
+  if (uFloorFade <= 0.005) discard;
+  if (uFloorFade <= passableBayer4(gl_FragCoord.xy) + 0.02) discard;
+}`
+    );
+  };
+  return material;
+}
 function patchMaterialWithHeatmap(material, sharedUniforms, floorUniforms, surfaceConfig = {}) {
   if (!material || material.userData?.heatmapPatched) return material;
+  if (!floorUniforms.uFloorFade) {
+    floorUniforms.uFloorFade = { value: 1 };
+  }
   const albedoMix = surfaceConfig.albedoMix ?? 0.58;
   const emissiveGain = surfaceConfig.emissiveGain ?? 0.5;
-  material.userData = { ...material.userData || {}, heatmapPatched: true };
-  material.customProgramCacheKey = () => "passable-heatmap-v1";
+  material.userData = { ...material.userData || {}, heatmapPatched: true, floorFadePatched: true };
+  material.customProgramCacheKey = () => "passable-heatmap-v2";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uHeatmapStrength = sharedUniforms.uHeatmapStrength;
     shader.uniforms.uSensorCount = sharedUniforms.uSensorCount;
@@ -45190,6 +45632,7 @@ function patchMaterialWithHeatmap(material, sharedUniforms, floorUniforms, surfa
     shader.uniforms.uTempMax = sharedUniforms.uTempMax;
     shader.uniforms.uFloorDeltaY = floorUniforms.uFloorDeltaY;
     shader.uniforms.uFloorIndex = floorUniforms.uFloorIndex;
+    shader.uniforms.uFloorFade = floorUniforms.uFloorFade;
     shader.uniforms.uHeatmapAlbedoMix = { value: albedoMix };
     shader.uniforms.uHeatmapEmissiveGain = { value: emissiveGain };
     shader.vertexShader = shader.vertexShader.replace(
@@ -45213,9 +45656,11 @@ uniform float uSensorTemp[${MAX_HEATMAP_SENSORS}];
 uniform float uTempMin;
 uniform float uTempMax;
 uniform float uFloorIndex;
+uniform float uFloorFade;
 uniform float uHeatmapAlbedoMix;
 uniform float uHeatmapEmissiveGain;
 varying vec3 vHeatmapHousePos;
+${BAYER_DITHER_GLSL}
 
 vec3 hmThermalRamp(float t) {
   float k = clamp(t, 0.0, 1.0);
@@ -45248,6 +45693,13 @@ float hmSampleTemp(vec3 p) {
   return sumW > 0.0 ? (sumT / sumW) : 0.5 * (uTempMin + uTempMax);
 }`
     ).replace(
+      "#include <clipping_planes_fragment>",
+      `#include <clipping_planes_fragment>
+if (uFloorFade < 0.999) {
+  if (uFloorFade <= 0.005) discard;
+  if (uFloorFade <= passableBayer4(gl_FragCoord.xy) + 0.02) discard;
+}`
+    ).replace(
       "#include <map_fragment>",
       `#include <map_fragment>
 vec3 hmCachedColor = vec3(0.0);
@@ -45266,6 +45718,817 @@ if (hmActive) {
     );
   };
   return material;
+}
+
+// src/vehicles-and-env.js
+var DRIVEWAY_STALLS = Object.freeze({
+  inner_charger: { x: -19, y: -1.08, z: 12.8, rotY: Math.PI },
+  // nose-in facing mudroom steps
+  outer_shed: { x: -26.8, y: -1.08, z: -1.5, rotY: 0 },
+  // backed-in facing street near shed
+  front_street: { x: -26.8, y: -1.08, z: 16.2, rotY: 0 }
+  // optional tandem front spot
+});
+var SPAN_CHARGER_PORT = new Vector3(-20.96, 2.85, 0.65);
+function resolveSeason(mode = "auto", now2 = /* @__PURE__ */ new Date()) {
+  if (mode && mode !== "auto") return mode;
+  const m = now2.getMonth();
+  if (m === 11 || m <= 2) return "winter";
+  if (m === 3 || m === 4) return "spring";
+  if (m >= 5 && m <= 8) return "summer";
+  return "fall";
+}
+function getDayOfYear(date = /* @__PURE__ */ new Date()) {
+  const start = new Date(date.getFullYear(), 0, 0);
+  const diff = date - start;
+  return Math.max(1, Math.min(365, Math.floor(diff / 864e5)));
+}
+function computeSunPosition(minutesLocal, dayOfYear = 360, latDeg = 42.8517) {
+  const lat = MathUtils.degToRad(latDeg);
+  const decl = MathUtils.degToRad(
+    23.44 * Math.sin(2 * Math.PI * (dayOfYear - 81) / 365)
+  );
+  const hourAngle = MathUtils.degToRad((minutesLocal - 720) / 60 * 15);
+  const sinEl = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(hourAngle);
+  const elRad = Math.asin(Math.max(-1, Math.min(1, sinEl)));
+  const elDeg = MathUtils.radToDeg(elRad);
+  const cosEl = Math.max(1e-4, Math.cos(elRad));
+  const cosAz = (Math.sin(decl) - Math.sin(lat) * sinEl) / (Math.cos(lat) * cosEl);
+  let azDeg = MathUtils.radToDeg(Math.acos(Math.max(-1, Math.min(1, cosAz))));
+  if (Math.sin(hourAngle) > 0) azDeg = 360 - azDeg;
+  const cosHaSet = Math.max(-1, Math.min(1, -Math.tan(lat) * Math.tan(decl)));
+  const halfDayMin = MathUtils.radToDeg(Math.acos(cosHaSet)) / 15 * 60;
+  const sunriseMin = Math.round(720 - halfDayMin);
+  const sunsetMin = Math.round(720 + halfDayMin);
+  return {
+    elevation: elDeg,
+    azimuth: azDeg,
+    sunriseMin,
+    sunsetMin
+  };
+}
+function formatMinutes12h(totalMin) {
+  const m = (Math.round(totalMin) % 1440 + 1440) % 1440;
+  const h24 = Math.floor(m / 60);
+  const min = m % 60;
+  const ampm = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 || 12;
+  return `${h12}:${String(min).padStart(2, "0")} ${ampm}`;
+}
+function addWheel(parent, x, y, z, r, w, tireMat, rimMat) {
+  const wg = new Group();
+  wg.position.set(x, y, z);
+  const tire = new Mesh(new CylinderGeometry(r, r, w, 16), tireMat);
+  tire.rotation.z = Math.PI / 2;
+  wg.add(tire);
+  const rim = new Mesh(new CylinderGeometry(r * 0.62, r * 0.62, w + 0.04, 10), rimMat);
+  rim.rotation.z = Math.PI / 2;
+  wg.add(rim);
+  parent.add(wg);
+}
+function buildKiaEV9(registerDevice) {
+  const g = new Group();
+  g.name = "vehicle_kia_ev9";
+  const bodyMat = new MeshStandardMaterial({
+    color: 1382429,
+    roughness: 0.24,
+    metalness: 0.68
+  });
+  const trimMat = new MeshStandardMaterial({
+    color: 2764600,
+    roughness: 0.55,
+    metalness: 0.35
+  });
+  const glassMat = new MeshStandardMaterial({
+    color: 1582388,
+    roughness: 0.08,
+    metalness: 0.65,
+    transparent: true,
+    opacity: 0.88
+  });
+  const tireMat = new MeshStandardMaterial({ color: 1447706, roughness: 0.92 });
+  const rimMat = new MeshStandardMaterial({ color: 10134447, roughness: 0.3, metalness: 0.8 });
+  const drlMat = new MeshStandardMaterial({
+    color: 15792639,
+    emissive: new Color(14742270),
+    emissiveIntensity: 0.6
+  });
+  const tailMat = new MeshStandardMaterial({
+    color: 10033947,
+    emissive: new Color(15680580),
+    emissiveIntensity: 0.35
+  });
+  const cabinGlowMat = new MeshStandardMaterial({
+    color: 1714232,
+    emissive: new Color(0),
+    emissiveIntensity: 0,
+    roughness: 0.3
+  });
+  const portLedMat = new MeshStandardMaterial({
+    color: 3718648,
+    emissive: new Color(3718648),
+    emissiveIntensity: 0.15
+  });
+  const lower = new Mesh(new BoxGeometry(6.3, 2.35, 16), bodyMat);
+  lower.position.set(0, 2.35, 0);
+  lower.castShadow = true;
+  lower.receiveShadow = true;
+  g.add(lower);
+  const bumperF = new Mesh(new BoxGeometry(6.42, 0.85, 0.9), trimMat);
+  bumperF.position.set(0, 1.5, 7.8);
+  const bumperR = new Mesh(new BoxGeometry(6.42, 0.88, 0.8), trimMat);
+  bumperR.position.set(0, 1.52, -7.8);
+  g.add(bumperF, bumperR);
+  const cabin = new Mesh(new BoxGeometry(5.65, 2.05, 10.6), cabinGlowMat);
+  cabin.position.set(0, 4.42, -1.2);
+  cabin.castShadow = true;
+  g.add(cabin);
+  const winBand = new Mesh(new BoxGeometry(5.76, 1.38, 10.2), glassMat);
+  winBand.position.set(0, 4.35, -1.2);
+  g.add(winBand);
+  const roofCap = new Mesh(new BoxGeometry(5.55, 0.2, 10.5), bodyMat);
+  roofCap.position.set(0, 5.48, -1.2);
+  const panoF = new Mesh(new BoxGeometry(4.1, 0.08, 3), glassMat);
+  panoF.position.set(0, 5.6, 1.3);
+  const panoR = new Mesh(new BoxGeometry(4.1, 0.08, 3.4), glassMat);
+  panoR.position.set(0, 5.6, -2.6);
+  const railL = new Mesh(new BoxGeometry(0.18, 0.16, 9.2), trimMat);
+  railL.position.set(-2.38, 5.62, -1.3);
+  const railR = new Mesh(new BoxGeometry(0.18, 0.16, 9.2), trimMat);
+  railR.position.set(2.38, 5.62, -1.3);
+  g.add(roofCap, panoF, panoR, railL, railR);
+  for (const sx of [-2.55, 2.55]) {
+    const hl = new Mesh(new BoxGeometry(0.45, 1.15, 0.18), drlMat);
+    hl.position.set(sx, 2.65, 8.02);
+    const tl = new Mesh(new BoxGeometry(0.32, 1.35, 0.16), tailMat);
+    tl.position.set(sx, 3.1, -8.02);
+    g.add(hl, tl);
+  }
+  const frontBar = new Mesh(new BoxGeometry(5.2, 0.12, 0.14), drlMat);
+  frontBar.position.set(0, 3.22, 8.01);
+  g.add(frontBar);
+  const portLed = new Mesh(new BoxGeometry(0.12, 0.42, 0.52), portLedMat);
+  portLed.position.set(-3.16, 2.7, -5.2);
+  g.add(portLed);
+  for (const sx of [-2.95, 2.95]) {
+    for (const sz of [-5, 5.1]) {
+      addWheel(g, sx, 1.25, sz, 1.25, 0.85, tireMat, rimMat);
+    }
+  }
+  if (registerDevice) {
+    registerDevice(lower, "sensor.ev9_ev_battery_level", "Kia EV9", "vehicle", null, "ev_charger");
+    registerDevice(cabin, "sensor.ev9_ev_battery_level", "Kia EV9", "vehicle", null, "ev_charger");
+    registerDevice(winBand, "sensor.ev9_ev_battery_level", "Kia EV9", "vehicle", null, "ev_charger");
+  }
+  return {
+    group: g,
+    cabinGlowMat,
+    portLedMat,
+    drlMat,
+    chargePortLocal: new Vector3(-3.2, 2.7, -5.2)
+  };
+}
+function buildToyotaTacoma(registerDevice) {
+  const g = new Group();
+  g.name = "vehicle_toyota_tacoma";
+  const bodyMat = new MeshStandardMaterial({
+    color: 5856869,
+    roughness: 0.34,
+    metalness: 0.56
+  });
+  const trimMat = new MeshStandardMaterial({
+    color: 2500910,
+    roughness: 0.72,
+    metalness: 0.18
+  });
+  const tonneauMat = new MeshStandardMaterial({
+    color: 2830133,
+    roughness: 0.8,
+    metalness: 0.12
+  });
+  const glassMat = new MeshStandardMaterial({
+    color: 1713716,
+    roughness: 0.1,
+    metalness: 0.62,
+    transparent: true,
+    opacity: 0.88
+  });
+  const tireMat = new MeshStandardMaterial({ color: 1447706, roughness: 0.94 });
+  const rimMat = new MeshStandardMaterial({ color: 9147293, roughness: 0.38, metalness: 0.72 });
+  const hlMat = new MeshStandardMaterial({
+    color: 16317180,
+    emissive: new Color(16776171),
+    emissiveIntensity: 0.3
+  });
+  const tlMat = new MeshStandardMaterial({
+    color: 10033947,
+    emissive: new Color(15680580),
+    emissiveIntensity: 0.25
+  });
+  const body = new Mesh(new BoxGeometry(6.1, 2.25, 17.2), bodyMat);
+  body.position.set(0, 2.48, 0);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+  const cab = new Mesh(new BoxGeometry(5.55, 2.05, 6.8), bodyMat);
+  cab.position.set(0, 4.55, 0.9);
+  cab.castShadow = true;
+  g.add(cab);
+  const winBand = new Mesh(new BoxGeometry(5.68, 1.38, 6.4), glassMat);
+  winBand.position.set(0, 4.48, 0.9);
+  g.add(winBand);
+  const bedCover = new Mesh(new BoxGeometry(5.78, 0.22, 6.1), tonneauMat);
+  bedCover.position.set(0, 3.68, -5.45);
+  const bedSeam1 = new Mesh(new BoxGeometry(5.8, 0.08, 0.1), trimMat);
+  bedSeam1.position.set(0, 3.8, -3.5);
+  const bedSeam2 = new Mesh(new BoxGeometry(5.8, 0.08, 0.1), trimMat);
+  bedSeam2.position.set(0, 3.8, -5.5);
+  g.add(bedCover, bedSeam1, bedSeam2);
+  const grille = new Mesh(new BoxGeometry(3.8, 1.05, 0.2), trimMat);
+  grille.position.set(0, 2.75, 8.62);
+  const bumperF = new Mesh(new BoxGeometry(6.25, 0.72, 0.75), trimMat);
+  bumperF.position.set(0, 1.55, 8.55);
+  const bumperR = new Mesh(new BoxGeometry(6.25, 0.68, 0.65), trimMat);
+  bumperR.position.set(0, 1.55, -8.55);
+  g.add(grille, bumperF, bumperR);
+  for (const sx of [-2.42, 2.42]) {
+    const hl = new Mesh(new BoxGeometry(0.95, 0.42, 0.16), hlMat);
+    hl.position.set(sx, 2.95, 8.64);
+    const tl = new Mesh(new BoxGeometry(0.42, 1, 0.16), tlMat);
+    tl.position.set(sx, 2.8, -8.62);
+    g.add(hl, tl);
+  }
+  for (const sx of [-2.9, 2.9]) {
+    for (const sz of [-5.2, 5.4]) {
+      addWheel(g, sx, 1.32, sz, 1.32, 0.9, tireMat, rimMat);
+      const flare = new Mesh(new BoxGeometry(0.45, 0.55, 3.1), trimMat);
+      flare.position.set(sx + (sx > 0 ? 0.1 : -0.1), 2.72, sz);
+      g.add(flare);
+    }
+  }
+  if (registerDevice) {
+    registerDevice(body, "camera.driveway", "Toyota Tacoma (Driveway)", "camera", null, "camera.driveway");
+    registerDevice(cab, "camera.driveway", "Toyota Tacoma (Driveway)", "camera", null, "camera.driveway");
+  }
+  return { group: g };
+}
+function buildEVChargingCable(parent) {
+  const cableGroup = new Group();
+  cableGroup.visible = false;
+  const cableMat = new MeshStandardMaterial({
+    color: 1976635,
+    roughness: 0.72,
+    metalness: 0.12
+  });
+  const pulseMat = new MeshBasicMaterial({
+    color: 2282478,
+    transparent: true,
+    opacity: 0.95
+  });
+  const pulseNodes = [];
+  const pulseGeo = new SphereGeometry(0.24, 8, 8);
+  for (let i = 0; i < 6; i++) {
+    const m = new Mesh(pulseGeo, pulseMat);
+    m.visible = false;
+    cableGroup.add(m);
+    pulseNodes.push(m);
+  }
+  let tubeMesh = null;
+  let curve = null;
+  let lastTargetKey = "";
+  const rebuild = (endWorldPos) => {
+    const key = `${endWorldPos.x.toFixed(2)},${endWorldPos.y.toFixed(2)},${endWorldPos.z.toFixed(2)}`;
+    if (key === lastTargetKey && tubeMesh) return;
+    lastTargetKey = key;
+    if (tubeMesh) {
+      cableGroup.remove(tubeMesh);
+      tubeMesh.geometry.dispose();
+    }
+    const p0 = SPAN_CHARGER_PORT.clone();
+    const p1 = p0.clone().lerp(endWorldPos, 0.28);
+    p1.y = -0.82;
+    const p2 = p0.clone().lerp(endWorldPos, 0.72);
+    p2.y = -0.86;
+    const p3 = endWorldPos.clone();
+    curve = new CatmullRomCurve3([p0, p1, p2, p3]);
+    tubeMesh = new Mesh(new TubeGeometry(curve, 24, 0.11, 6, false), cableMat);
+    cableGroup.add(tubeMesh);
+  };
+  parent.add(cableGroup);
+  return {
+    group: cableGroup,
+    update(visible, charging, endWorldPos, timeSec) {
+      cableGroup.visible = Boolean(visible);
+      if (!visible) return;
+      rebuild(endWorldPos);
+      if (!curve) return;
+      for (let i = 0; i < pulseNodes.length; i++) {
+        const node = pulseNodes[i];
+        if (!charging) {
+          node.visible = false;
+          continue;
+        }
+        node.visible = true;
+        const u = (timeSec * 0.45 + i / pulseNodes.length) % 1;
+        curve.getPointAt(u, node.position);
+      }
+    }
+  };
+}
+function makeCardinalSprite(text, colorHex = "#334155", bgHex = "rgba(255,255,255,0.92)") {
+  const cv = document.createElement("canvas");
+  cv.width = 64;
+  cv.height = 64;
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = bgHex;
+  ctx.beginPath();
+  ctx.arc(32, 32, 27, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = colorHex;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = colorHex;
+  ctx.font = "bold 30px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 32, 33);
+  const tex = new CanvasTexture(cv);
+  if ("SRGBColorSpace" in three_module_exports) tex.colorSpace = SRGBColorSpace;
+  const mat = new SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const sp = new Sprite(mat);
+  sp.scale.set(6.4, 6.4, 1);
+  return sp;
+}
+function makeTimePillSprite(text) {
+  const cv = document.createElement("canvas");
+  cv.width = 160;
+  cv.height = 48;
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+  ctx.beginPath();
+  ctx.roundRect(4, 4, 152, 40, 20);
+  ctx.fill();
+  ctx.fillStyle = "#fde68a";
+  ctx.font = "600 22px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 80, 25);
+  const tex = new CanvasTexture(cv);
+  if ("SRGBColorSpace" in three_module_exports) tex.colorSpace = SRGBColorSpace;
+  const mat = new SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const sp = new Sprite(mat);
+  sp.scale.set(11.5, 3.4, 1);
+  return sp;
+}
+function buildCompassAndSunArc(parent, compassHeading = 161, latDeg = 42.8517) {
+  const center = new Vector3(2, -1.06, -6);
+  const R = 58;
+  const group = new Group();
+  group.name = "compass_and_sun_arc";
+  const bearingToXZ = (bearingDeg, radius = R) => {
+    const delta = MathUtils.degToRad(bearingDeg - compassHeading);
+    return [
+      center.x - radius * Math.sin(delta),
+      center.z + radius * Math.cos(delta)
+    ];
+  };
+  const ringGeo = new RingGeometry(R - 0.38, R + 0.38, 72);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new MeshBasicMaterial({
+    color: 6583435,
+    transparent: true,
+    opacity: 0.48,
+    side: DoubleSide,
+    depthWrite: false
+  });
+  const ringMesh = new Mesh(ringGeo, ringMat);
+  ringMesh.position.set(center.x, center.y, center.z);
+  group.add(ringMesh);
+  const tickPts = [];
+  for (let i = 0; i < 16; i++) {
+    const b = i * 22.5;
+    const isCard = i % 4 === 0;
+    const [x0, z0] = bearingToXZ(b, isCard ? R - 3.6 : R - 1.8);
+    const [x1, z1] = bearingToXZ(b, R + 0.6);
+    tickPts.push(new Vector3(x0, center.y + 0.05, z0));
+    tickPts.push(new Vector3(x1, center.y + 0.05, z1));
+  }
+  const tickGeo = new BufferGeometry().setFromPoints(tickPts);
+  group.add(
+    new LineSegments(
+      tickGeo,
+      new LineBasicMaterial({ color: 4674921, transparent: true, opacity: 0.55 })
+    )
+  );
+  const [nx, nz] = bearingToXZ(0, R - 5.2);
+  const nSp = makeCardinalSprite("N", "#ef4444", "rgba(255,255,255,0.96)");
+  const [nxL, nzL] = bearingToXZ(0, R + 4.4);
+  nSp.position.set(nxL, center.y + 1.8, nzL);
+  const eSp = makeCardinalSprite("E", "#334155");
+  const [exL, ezL] = bearingToXZ(90, R + 4.4);
+  eSp.position.set(exL, center.y + 1.8, ezL);
+  const sSp = makeCardinalSprite("S", "#334155");
+  const [sxL, szL] = bearingToXZ(180, R + 4.4);
+  sSp.position.set(sxL, center.y + 1.8, szL);
+  const wSp = makeCardinalSprite("W", "#334155");
+  const [wxL, wzL] = bearingToXZ(270, R + 4.4);
+  wSp.position.set(wxL, center.y + 1.8, wzL);
+  group.add(nSp, eSp, sSp, wSp);
+  const nDot = new Mesh(
+    new SphereGeometry(0.95, 10, 10),
+    new MeshBasicMaterial({ color: 15680580 })
+  );
+  nDot.position.set(nx, center.y + 0.35, nz);
+  group.add(nDot);
+  const arcGroup = new Group();
+  group.add(arcGroup);
+  const sunOrb = new Mesh(
+    new SphereGeometry(2.3, 14, 14),
+    new MeshBasicMaterial({ color: 16638023 })
+  );
+  const sunGlowCv = document.createElement("canvas");
+  sunGlowCv.width = 64;
+  sunGlowCv.height = 64;
+  const gctx = sunGlowCv.getContext("2d");
+  const grad = gctx.createRadialGradient(32, 32, 4, 32, 32, 32);
+  grad.addColorStop(0, "rgba(253,224,71,0.95)");
+  grad.addColorStop(0.5, "rgba(251,191,36,0.35)");
+  grad.addColorStop(1, "rgba(251,191,36,0)");
+  gctx.fillStyle = grad;
+  gctx.fillRect(0, 0, 64, 64);
+  const sunGlow = new Sprite(
+    new SpriteMaterial({
+      map: new CanvasTexture(sunGlowCv),
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  sunGlow.scale.set(11, 11, 1);
+  sunOrb.add(sunGlow);
+  sunOrb.visible = false;
+  group.add(sunOrb);
+  let builtDay = -1;
+  let arcVisible = true;
+  const toArcPoint = (azDeg, elDeg) => {
+    const elRad = MathUtils.degToRad(Math.max(0, elDeg));
+    const horiz = R * Math.cos(elRad);
+    const [ax, az] = bearingToXZ(azDeg, horiz);
+    const ay = center.y + 0.6 + R * Math.sin(elRad);
+    return new Vector3(ax, ay, az);
+  };
+  const rebuildArc = (dayOfYear) => {
+    builtDay = dayOfYear;
+    while (arcGroup.children.length) {
+      const ch = arcGroup.children.pop();
+      ch.geometry?.dispose?.();
+      if (ch.material?.map) ch.material.map.dispose();
+      ch.material?.dispose?.();
+    }
+    const sampleInfo = computeSunPosition(720, dayOfYear, latDeg);
+    const pts = [];
+    for (let m = sampleInfo.sunriseMin; m <= sampleInfo.sunsetMin; m += 15) {
+      const sp = computeSunPosition(m, dayOfYear, latDeg);
+      if (sp.elevation >= 0) pts.push(toArcPoint(sp.azimuth, sp.elevation));
+    }
+    if (pts.length > 2) {
+      const lineGeo = new BufferGeometry().setFromPoints(pts);
+      arcGroup.add(
+        new Line(
+          lineGeo,
+          new LineBasicMaterial({
+            color: 16096779,
+            transparent: true,
+            opacity: 0.72
+          })
+        )
+      );
+      const beadGeo = new SphereGeometry(0.58, 8, 8);
+      const beadMat = new MeshBasicMaterial({ color: 16498468 });
+      for (let h = Math.ceil(sampleInfo.sunriseMin / 60); h <= Math.floor(sampleInfo.sunsetMin / 60); h++) {
+        const sp = computeSunPosition(h * 60, dayOfYear, latDeg);
+        if (sp.elevation > 1) {
+          const bead = new Mesh(beadGeo, beadMat);
+          bead.position.copy(toArcPoint(sp.azimuth, sp.elevation));
+          arcGroup.add(bead);
+        }
+      }
+      const riseSp = computeSunPosition(sampleInfo.sunriseMin, dayOfYear, latDeg);
+      const riseLbl = makeTimePillSprite(`\u2191 ${formatMinutes12h(sampleInfo.sunriseMin)}`);
+      const rp = toArcPoint(riseSp.azimuth, 0);
+      riseLbl.position.set(rp.x, rp.y + 4.2, rp.z);
+      const setSp = computeSunPosition(sampleInfo.sunsetMin, dayOfYear, latDeg);
+      const setLbl = makeTimePillSprite(`\u2193 ${formatMinutes12h(sampleInfo.sunsetMin)}`);
+      const sp2 = toArcPoint(setSp.azimuth, 0);
+      setLbl.position.set(sp2.x, sp2.y + 4.2, sp2.z);
+      arcGroup.add(riseLbl, setLbl);
+    }
+  };
+  parent.add(group);
+  return {
+    group,
+    arcGroup,
+    sunOrb,
+    update(azDeg, elDeg, dayOfYear, showArc = true, showRing = true) {
+      arcVisible = showArc;
+      group.visible = Boolean(showRing);
+      arcGroup.visible = Boolean(showRing && arcVisible);
+      if (dayOfYear !== builtDay) rebuildArc(dayOfYear);
+      if (showRing && showArc && elDeg > -1) {
+        sunOrb.visible = true;
+        sunOrb.position.copy(toArcPoint(azDeg, Math.max(0, elDeg)));
+      } else {
+        sunOrb.visible = false;
+      }
+    }
+  };
+}
+function buildCameraFovCones(parent, quality = "auto") {
+  const defs = [
+    {
+      entity_id: "camera.front_porch",
+      origin: [-7.8, 7.05, 16.55],
+      target: [-7.8, -1, 27.5],
+      fovX: 11,
+      fovY: 6.2,
+      motionEntities: []
+    },
+    {
+      entity_id: "camera.driveway",
+      origin: [-15, 8.3, 12.1],
+      target: [-23.8, -1, 4.5],
+      fovX: 16.5,
+      fovY: 8.5,
+      motionEntities: [
+        "binary_sensor.driveway_person_occupancy",
+        "binary_sensor.driveway_car_occupancy",
+        "binary_sensor.driveway_dog_occupancy",
+        "binary_sensor.driveway_motion",
+        "binary_sensor.driveway_camera_floodlight_person",
+        "binary_sensor.driveway_camera_floodlight_vehicle"
+      ]
+    },
+    {
+      entity_id: "camera.backyard",
+      origin: [22.7, 8.2, -3.5],
+      target: [24, -8.5, -26.5],
+      fovX: 20,
+      fovY: 11,
+      motionEntities: [
+        "binary_sensor.backyard_person_occupancy",
+        "binary_sensor.backyard_dog_occupancy",
+        "binary_sensor.backyard_motion",
+        "binary_sensor.backyard_camera_floodlight_person"
+      ]
+    }
+  ];
+  const cones = [];
+  for (const def of defs) {
+    const o = new Vector3(...def.origin);
+    const t = new Vector3(...def.target);
+    const dir = t.clone().sub(o);
+    const len = dir.length();
+    dir.normalize();
+    const right = new Vector3().crossVectors(dir, new Vector3(0, 1, 0)).normalize();
+    const up = new Vector3().crossVectors(right, dir).normalize();
+    const hx = def.fovX * 0.5;
+    const hy = def.fovY * 0.5;
+    const c1 = t.clone().addScaledVector(right, -hx).addScaledVector(up, -hy);
+    const c2 = t.clone().addScaledVector(right, hx).addScaledVector(up, -hy);
+    const c3 = t.clone().addScaledVector(right, hx).addScaledVector(up, hy);
+    const c4 = t.clone().addScaledVector(right, -hx).addScaledVector(up, hy);
+    const verts = new Float32Array([
+      o.x,
+      o.y,
+      o.z,
+      c1.x,
+      c1.y,
+      c1.z,
+      c2.x,
+      c2.y,
+      c2.z,
+      o.x,
+      o.y,
+      o.z,
+      c2.x,
+      c2.y,
+      c2.z,
+      c3.x,
+      c3.y,
+      c3.z,
+      o.x,
+      o.y,
+      o.z,
+      c3.x,
+      c3.y,
+      c3.z,
+      c4.x,
+      c4.y,
+      c4.z,
+      o.x,
+      o.y,
+      o.z,
+      c4.x,
+      c4.y,
+      c4.z,
+      c1.x,
+      c1.y,
+      c1.z
+    ]);
+    const coneGeo = new BufferGeometry();
+    coneGeo.setAttribute("position", new BufferAttribute(verts, 3));
+    coneGeo.computeVertexNormals();
+    const fillMat = new MeshBasicMaterial({
+      color: 959977,
+      transparent: true,
+      opacity: 0.06,
+      side: DoubleSide,
+      depthWrite: false
+    });
+    const coneMesh = new Mesh(coneGeo, fillMat);
+    const edgeGeo = new BufferGeometry().setFromPoints([
+      o,
+      c1,
+      o,
+      c2,
+      o,
+      c3,
+      o,
+      c4,
+      c1,
+      c2,
+      c2,
+      c3,
+      c3,
+      c4,
+      c4,
+      c1
+    ]);
+    const edgeMat = new LineBasicMaterial({
+      color: 3718648,
+      transparent: true,
+      opacity: 0.34
+    });
+    const edgeMesh = new LineSegments(edgeGeo, edgeMat);
+    const fg = new Group();
+    fg.add(coneMesh, edgeMesh);
+    fg.visible = quality !== "low";
+    parent.add(fg);
+    void len;
+    cones.push({ def, group: fg, fillMat, edgeMat, alert: false });
+  }
+  return {
+    cones,
+    getTrackedEntities() {
+      const ids = [];
+      for (const c of cones) ids.push(...c.def.motionEntities);
+      return ids;
+    },
+    update(states, showFov = true, isLow = false, nowSec = 0) {
+      let anyAlert = false;
+      for (const c of cones) {
+        const alert = c.def.motionEntities.some((eid) => states?.[eid]?.state === "on");
+        c.alert = alert;
+        if (alert) anyAlert = true;
+        c.group.visible = Boolean(showFov && (!isLow || alert));
+        if (!c.group.visible) continue;
+        if (alert) {
+          const pulse = 0.5 + 0.5 * Math.sin(nowSec * 5.2);
+          c.fillMat.color.setHex(15680580);
+          c.fillMat.opacity = 0.16 + pulse * 0.14;
+          c.edgeMat.color.setHex(16281969);
+          c.edgeMat.opacity = 0.65 + pulse * 0.3;
+        } else {
+          c.fillMat.color.setHex(959977);
+          c.fillMat.opacity = 0.055;
+          c.edgeMat.color.setHex(3718648);
+          c.edgeMat.opacity = 0.3;
+        }
+      }
+      return anyAlert;
+    }
+  };
+}
+function buildSolarStreak(solarGroup, width = 23, depth = 13.5) {
+  const cv = document.createElement("canvas");
+  cv.width = 256;
+  cv.height = 64;
+  const ctx = cv.getContext("2d");
+  const grad = ctx.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0, "rgba(254, 240, 138, 0.0)");
+  grad.addColorStop(0.35, "rgba(56, 189, 248, 0.0)");
+  grad.addColorStop(0.5, "rgba(254, 249, 195, 0.92)");
+  grad.addColorStop(0.65, "rgba(56, 189, 248, 0.0)");
+  grad.addColorStop(1, "rgba(254, 240, 138, 0.0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 64);
+  const tex = new CanvasTexture(cv);
+  tex.wrapS = RepeatWrapping;
+  tex.wrapT = ClampToEdgeWrapping;
+  const mat = new MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    opacity: 0,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    side: DoubleSide
+  });
+  const plane = new Mesh(new PlaneGeometry(width, depth), mat);
+  plane.rotation.x = -Math.PI / 2;
+  plane.position.set(0, 0.2, 0.2);
+  plane.visible = false;
+  solarGroup.add(plane);
+  return {
+    mesh: plane,
+    tex,
+    mat,
+    update(ratio, isDay, nowSec) {
+      const active = Boolean(isDay && ratio > 0.02);
+      plane.visible = active;
+      if (!active) return false;
+      const r = Math.max(0, Math.min(1, ratio));
+      mat.opacity = 0.14 + r * 0.42;
+      tex.offset.x = nowSec * (0.28 + r * 0.85) % 1;
+      return true;
+    }
+  };
+}
+function buildWeatherSystem(parent, quality = "auto") {
+  const count = quality === "low" ? 0 : 320;
+  let points = null;
+  let positions = null;
+  let speeds = null;
+  let mat = null;
+  if (count > 0) {
+    positions = new Float32Array(count * 3);
+    speeds = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = -55 + Math.random() * 120;
+      positions[i * 3 + 1] = -10 + Math.random() * 48;
+      positions[i * 3 + 2] = -60 + Math.random() * 105;
+      speeds[i] = 0.8 + Math.random() * 0.5;
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new BufferAttribute(positions, 3));
+    mat = new PointsMaterial({
+      color: 12248829,
+      size: 0.75,
+      transparent: true,
+      opacity: 0.7,
+      depthWrite: false
+    });
+    points = new Points(geo, mat);
+    points.visible = false;
+    points.frustumCulled = false;
+    parent.add(points);
+  }
+  let currentKind = "clear";
+  return {
+    classify(stateStr) {
+      const s = String(stateStr || "").toLowerCase();
+      if (s.includes("snow")) return "snow";
+      if (s.includes("rain") || s.includes("pour") || s.includes("hail")) return "rain";
+      if (s.includes("cloud") || s.includes("fog") || s.includes("overcast")) return "cloudy";
+      return "clear";
+    },
+    setWeather(kind, showParticles = true) {
+      currentKind = kind;
+      if (!points || !mat) return;
+      const active = showParticles && (kind === "rain" || kind === "snow");
+      points.visible = active;
+      if (kind === "rain") {
+        mat.color.setHex(9684477);
+        mat.size = 0.72;
+        mat.opacity = 0.65;
+      } else if (kind === "snow") {
+        mat.color.setHex(16317180);
+        mat.size = 1.15;
+        mat.opacity = 0.88;
+      }
+    },
+    isAnimating() {
+      return Boolean(points && points.visible);
+    },
+    tick(dtSec, nowSec) {
+      if (!points || !points.visible || !positions) return false;
+      const fall = currentKind === "rain" ? 42 : 7.5;
+      for (let i = 0; i < count; i++) {
+        let x = positions[i * 3];
+        let y = positions[i * 3 + 1] - fall * speeds[i] * dtSec;
+        if (currentKind === "snow") {
+          x += Math.sin(nowSec * 1.4 + i) * 1.6 * dtSec;
+        }
+        if (y < -12) {
+          y = 38;
+          x = -55 + Math.random() * 120;
+        }
+        positions[i * 3] = x;
+        positions[i * 3 + 1] = y;
+      }
+      points.geometry.attributes.position.needsUpdate = true;
+      return true;
+    }
+  };
 }
 
 // src/scene-builder.js
@@ -45293,6 +46556,21 @@ function pointInPolygon2D(px2, pz2, poly) {
   }
   return inside;
 }
+function distToPolygonEdges2D(px2, pz2, poly) {
+  if (!poly || poly.length < 2) return Infinity;
+  let best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const ax = poly[j][0], az = poly[j][1];
+    const bx = poly[i][0], bz = poly[i][1];
+    const abx = bx - ax, abz = bz - az;
+    const lenSq = abx * abx + abz * abz;
+    const t = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((px2 - ax) * abx + (pz2 - az) * abz) / lenSq)) : 0;
+    const d = Math.hypot(px2 - (ax + abx * t), pz2 - (az + abz * t));
+    if (d < best) best = d;
+  }
+  return best;
+}
+var FLOOR_TAU = 140;
 function getBounds2(poly) {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const [x, z] of poly) {
@@ -45640,8 +46918,36 @@ var HouseScene = class {
     this.heatmapUniforms = createHeatmapUniforms();
     this.floorHeatmapUniforms = this.houseData.floors.map((f) => ({
       uFloorDeltaY: { value: 0 },
-      uFloorIndex: { value: f.index }
+      uFloorIndex: { value: f.index },
+      uFloorFade: { value: 1 }
     }));
+    this.extFadeUniforms = { uFloorFade: { value: 1 } };
+    this.siteFadeUniforms = { uFloorFade: { value: 1 } };
+    this._groupTransitions = [];
+    this.seasonMode = options.season || "auto";
+    this.showCompass = options.showCompass !== false;
+    this.showSunArc = options.showSunArc !== false;
+    this.showVehicles = options.showVehicles !== false;
+    this.showCameraFov = options.showCameraFov !== false;
+    this.showWeather = options.showWeather !== false;
+    this._previewMinutes = null;
+    this._selectedAreaId = null;
+    this._forest = null;
+    this._vehicles = null;
+    this._evCable = null;
+    this._compass = null;
+    this._fovCones = null;
+    this._solarStreak = null;
+    this._weather = null;
+    this._groundMat = null;
+    this.speakerIndicators = [];
+    this._solarRatio = 0;
+    this._evCharging = false;
+    this._evConnected = false;
+    this._evTargetWorld = new Vector3(-15.8, 1.6, 18);
+    this._cameraAlertActive = false;
+    this._weatherKind = "clear";
+    this._lastSunInfo = { elevation: 35, azimuth: 190, sunriseMin: 432, sunsetMin: 976, isNight: false, isDusk: false };
     this.heatmapScale = options.heatmapScale || "adaptive";
     this.showHeatmapPins = options.showHeatmapPins !== false;
     this.heatmapInfo = {
@@ -45666,6 +46972,7 @@ var HouseScene = class {
     this._buildExteriorArchitecture();
     this._buildSiteAndBackyard();
     this._buildCameraPins();
+    this._initFadeBindings();
   }
   _initMaterials() {
     this.mats = {
@@ -45813,10 +47120,87 @@ var HouseScene = class {
     if (!this.floorHeatmapUniforms[floorIndex]) {
       this.floorHeatmapUniforms[floorIndex] = {
         uFloorDeltaY: { value: 0 },
-        uFloorIndex: { value: floorIndex }
+        uFloorIndex: { value: floorIndex },
+        uFloorFade: { value: 1 }
       };
     }
     return this.floorHeatmapUniforms[floorIndex];
+  }
+  /**
+   * Clone shared materials per top-level animated group so each floor/exterior/site
+   * owns an independent uFloorFade uniform without compiling extra shader programs.
+   */
+  _bindGroupFadeMaterials(group, fadeUniforms) {
+    if (!group || !fadeUniforms?.uFloorFade) return;
+    const matMap = /* @__PURE__ */ new Map();
+    const wrap = (mat) => {
+      if (!mat) return mat;
+      if (mat.isSpriteMaterial || mat.isLineBasicMaterial || mat.isPointsMaterial) return mat;
+      if (mat.blending === AdditiveBlending) return mat;
+      if (mat.userData?.fadeGroupRef === fadeUniforms.uFloorFade) return mat;
+      if (mat.userData?.heatmapPatched) return mat;
+      if (!matMap.has(mat)) {
+        const cloned = mat.clone();
+        cloned.userData = {
+          ...mat.userData || {},
+          fadeGroupRef: fadeUniforms.uFloorFade,
+          floorFadePatched: false,
+          heatmapPatched: false
+        };
+        patchMaterialWithFloorFade(cloned, fadeUniforms);
+        matMap.set(mat, cloned);
+      }
+      return matMap.get(mat);
+    };
+    group.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      if (obj.userData?.skipFloorFade) return;
+      if (Array.isArray(obj.material)) {
+        obj.material = obj.material.map(wrap);
+      } else {
+        obj.material = wrap(obj.material);
+      }
+    });
+  }
+  _initFadeBindings() {
+    this._groupTransitions = [];
+    for (let i = 0; i < this.floorGroups.length; i++) {
+      const fg = this.floorGroups[i];
+      const u = this._getFloorHeatmapUniforms(i);
+      this._bindGroupFadeMaterials(fg, u);
+      this._groupTransitions.push({
+        key: `floor_${i}`,
+        group: fg,
+        uniforms: u,
+        y: fg.position.y,
+        ty: fg.position.y,
+        fade: 1,
+        tfade: 1,
+        trueFloorY: this.houseData.floors[i]?.floorY || 0
+      });
+    }
+    this._bindGroupFadeMaterials(this.exteriorGroup, this.extFadeUniforms);
+    this._groupTransitions.push({
+      key: "exterior",
+      group: this.exteriorGroup,
+      uniforms: this.extFadeUniforms,
+      y: 0,
+      ty: 0,
+      fade: 1,
+      tfade: 1,
+      trueFloorY: 0
+    });
+    this._bindGroupFadeMaterials(this.siteGroup, this.siteFadeUniforms);
+    this._groupTransitions.push({
+      key: "site",
+      group: this.siteGroup,
+      uniforms: this.siteFadeUniforms,
+      y: 0,
+      ty: 0,
+      fade: 1,
+      tfade: 1,
+      trueFloorY: 0
+    });
   }
   _getFloorDrywallAltMat(floorIndex = 0) {
     if (!this._floorDrywallMats.has(floorIndex)) {
@@ -45851,20 +47235,93 @@ var HouseScene = class {
   }
   _findClosestRoomColor(px2, pz2, floor) {
     const colors = this.overrides?.roomColors || {};
+    for (const sp of floor.spaces || []) {
+      if (pointInPolygon2D(px2, pz2, sp.polygon)) {
+        return sp.isCloset ? "#e6e2da" : colors[sp.area_id] || null;
+      }
+    }
     let best = null;
     let bestD = Infinity;
     for (const sp of floor.spaces || []) {
       if (sp.isCloset) continue;
-      if (pointInPolygon2D(px2, pz2, sp.polygon)) {
-        return colors[sp.area_id] || null;
-      }
-      const d = Math.hypot(px2 - sp.centroid[0], pz2 - sp.centroid[1]);
+      const d = distToPolygonEdges2D(px2, pz2, sp.polygon);
       if (d < bestD) {
         bestD = d;
         best = sp.area_id;
       }
     }
     return best ? colors[best] || null : null;
+  }
+  _probeRoomSideColor(px2, pz2, nx, nz, sideSign, floor) {
+    if (floor.index === 2 && Math.abs(nz) > 0.7 && Math.abs(pz2 - 1.375) < 0.55 && px2 >= 2.15 && px2 <= 14 && nz * sideSign > 0.5) {
+      return this.overrides?.accentWalls?.master_bedroom || "#4f5878";
+    }
+    const colors = this.overrides?.roomColors || {};
+    for (const dist of [0.65, 1.25]) {
+      const qx2 = px2 + nx * sideSign * dist;
+      const qz2 = pz2 + nz * sideSign * dist;
+      for (const sp of floor.spaces || []) {
+        if (pointInPolygon2D(qx2, qz2, sp.polygon)) {
+          return sp.isCloset ? "#e6e2da" : colors[sp.area_id] || null;
+        }
+      }
+    }
+    const qx = px2 + nx * sideSign * 0.9;
+    const qz = pz2 + nz * sideSign * 0.9;
+    return this._findClosestRoomColor(qx, qz, floor);
+  }
+  _computeWallColorSpans(startX, startZ, wallAngle, length, floor, isExternal, extOnPosZ, extMat) {
+    const nx = -Math.sin(wallAngle);
+    const nz = Math.cos(wallAngle);
+    const ux = Math.cos(wallAngle);
+    const uz = Math.sin(wallAngle);
+    const step = 0.25;
+    const samples = [];
+    for (let d = 0; d <= length; d += step) {
+      const dd = Math.min(length, d);
+      const px2 = startX + ux * (dd + Math.min(step * 0.5, length - dd));
+      const pz2 = startZ + uz * (dd + Math.min(step * 0.5, length - dd));
+      let cPos, cNeg;
+      if (isExternal) {
+        const inSign = extOnPosZ ? -1 : 1;
+        const inHex = this._probeRoomSideColor(px2, pz2, nx, nz, inSign, floor);
+        cPos = extOnPosZ ? "__EXT__" : inHex || "#f0ebe3";
+        cNeg = extOnPosZ ? inHex || "#f0ebe3" : "__EXT__";
+      } else {
+        cPos = this._probeRoomSideColor(px2, pz2, nx, nz, 1, floor) || "#f0ebe3";
+        cNeg = this._probeRoomSideColor(px2, pz2, nx, nz, -1, floor) || "#f0ebe3";
+      }
+      samples.push({ d: dd, key: `${cPos}|${cNeg}`, cPos, cNeg });
+    }
+    const spans = [];
+    const dwAlt = this._getFloorDrywallAltMat(floor.index);
+    const makeMat = (cPos, cNeg) => {
+      if (isExternal) {
+        const inHex = extOnPosZ ? cNeg : cPos;
+        const intMat = this._getWallColorMat(inHex, floor.index);
+        return makeSolidWallMaterials(intMat, extMat, true, extOnPosZ);
+      }
+      const mPos = this._getWallColorMat(cPos, floor.index);
+      const mNeg = this._getWallColorMat(cNeg, floor.index);
+      return [dwAlt, dwAlt, dwAlt, dwAlt, mPos, mNeg];
+    };
+    for (const s of samples) {
+      const last = spans[spans.length - 1];
+      if (!last || last.key !== s.key) {
+        if (last) last.d1 = s.d;
+        spans.push({
+          d0: s.d,
+          d1: length,
+          key: s.key,
+          mat: makeMat(s.cPos, s.cNeg)
+        });
+      }
+    }
+    if (!spans.length) {
+      return [{ d0: 0, d1: length, mat: makeMat("#f0ebe3", "#f0ebe3") }];
+    }
+    spans[spans.length - 1].d1 = length;
+    return spans;
   }
   _buildLightsAndSky() {
     this.hemiLight = new HemisphereLight(14478335, 5792594, 0.98);
@@ -45938,7 +47395,11 @@ var HouseScene = class {
     };
     this.interactiveMeshes.push(mesh);
     if (statusMat) {
-      this.deviceIndicators.push({ entity_id: entityId, kind, mat: statusMat });
+      if (kind === "speaker") {
+        this.speakerIndicators.push({ entity_id: entityId, mat: statusMat });
+      } else {
+        this.deviceIndicators.push({ entity_id: entityId, kind, mat: statusMat });
+      }
     }
   }
   _registerLightTarget(mesh, entityId, label, popupKey = null, embedEntities = null) {
@@ -46365,7 +47826,6 @@ var HouseScene = class {
     const nx = -Math.sin(wall.angle);
     const nz = Math.cos(wall.angle);
     let extOnPosZ = true;
-    let solidMat;
     if (isExternal) {
       const insidePos = this._isInsideAnySpace(midX + nx * 0.9, midZ + nz * 0.9, floor);
       const insideNeg = this._isInsideAnySpace(midX - nx * 0.9, midZ - nz * 0.9, floor);
@@ -46376,29 +47836,35 @@ var HouseScene = class {
         const fcz = (floor.bounds.minZ + floor.bounds.maxZ) / 2;
         extOnPosZ = nx * (midX - fcx) + nz * (midZ - fcz) >= 0;
       }
-      const inProbeSign = extOnPosZ ? -1 : 1;
-      const roomHex = this._findClosestRoomColor(midX + nx * inProbeSign * 1.1, midZ + nz * inProbeSign * 1.1, floor);
-      const intMat = this._getWallColorMat(roomHex, floor.index);
-      solidMat = makeSolidWallMaterials(intMat, extMat, true, extOnPosZ);
-    } else {
-      const colPos = this._getWallColorMat(this._findClosestRoomColor(midX + nx * 0.9, midZ + nz * 0.9, floor), floor.index);
-      const colNeg = this._getWallColorMat(this._findClosestRoomColor(midX - nx * 0.9, midZ - nz * 0.9, floor), floor.index);
-      const dwAlt = this._getFloorDrywallAltMat(floor.index);
-      solidMat = [dwAlt, dwAlt, dwAlt, dwAlt, colPos, colNeg];
     }
+    const colorSpans = this._computeWallColorSpans(
+      startX,
+      startZ,
+      wall.angle,
+      length,
+      floor,
+      isExternal,
+      extOnPosZ,
+      extMat
+    );
     if (floor.index === 3 && isExternal) {
       this.atticExtWalls.push(group);
     }
     const isFloor2SideGable = floor.index === 2 && isExternal && Math.abs(Math.sin(wall.angle)) > 0.7;
     const addSolidSegment = (x0, x1, y0, y1) => {
-      const segLen = x1 - x0;
       const segH = y1 - y0;
-      if (segLen <= 0.06 || segH <= 0.06) return;
-      const m = buildWallBox(segLen, segH, thickness, solidMat, isExternal, isExternal);
-      m.position.set(x0 + segLen / 2, y0 + segH / 2, 0);
-      group.add(m);
-      if (isFloor2SideGable) {
-        this.floor2SideWallSolids.push(m);
+      if (x1 - x0 <= 0.06 || segH <= 0.06) return;
+      for (const span of colorSpans) {
+        const a = Math.max(x0, span.d0);
+        const b = Math.min(x1, span.d1);
+        const segLen = b - a;
+        if (segLen <= 0.04) continue;
+        const m = buildWallBox(segLen, segH, thickness, span.mat, isExternal, isExternal);
+        m.position.set(a + segLen / 2, y0 + segH / 2, 0);
+        group.add(m);
+        if (isFloor2SideGable) {
+          this.floor2SideWallSolids.push(m);
+        }
       }
     };
     const openings = (wall.openings || []).map((op) => ({
@@ -47365,6 +48831,7 @@ var HouseScene = class {
     const midSlopeY = (peakY + dormerTopY) / 2;
     solarGroup.position.set(mainCX, midSlopeY + 0.22, midSlopeZ + 0.08);
     solarGroup.rotation.x = frontPitch;
+    this._solarStreak = buildSolarStreak(solarGroup, 26, 14.5);
     g.add(solarGroup);
     const chimney = makeTiledBox(2.5, 7.6, 2, this.mats.brick, 3.2, true);
     chimney.position.set(-1.3, peakY + 0.4, -1);
@@ -48207,7 +49674,10 @@ var HouseScene = class {
             y -= dropFactor * 2.3;
           }
           if (z < -37) {
-            y -= (-37 - z) * 0.1;
+            y -= (-37 - z) * 0.14;
+          }
+          if (z < -44) {
+            y -= (-44 - z) * 0.16;
           }
         }
       }
@@ -48230,9 +49700,9 @@ var HouseScene = class {
       }
       return y;
     };
-    const groundGeo = new PlaneGeometry(148, 132, 64, 56);
+    const groundGeo = new PlaneGeometry(168, 156, 72, 64);
     groundGeo.rotateX(-Math.PI / 2);
-    groundGeo.translate(8, 0, -10);
+    groundGeo.translate(8, 0, -18);
     const pos = groundGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -48252,6 +49722,7 @@ var HouseScene = class {
       roughness: 0.96,
       metalness: 0
     });
+    this._groundMat = groundMat;
     const ground = new Mesh(groundGeo, groundMat);
     ground.receiveShadow = true;
     g.add(ground);
@@ -48268,6 +49739,20 @@ var HouseScene = class {
     driveway.position.set(-23.2, -1.18, 6.2);
     driveway.receiveShadow = true;
     g.add(driveway);
+    const leftFence = new Mesh(new BoxGeometry(0.28, 4.5, 28.3), this.mats.trim);
+    leftFence.position.set(-31.1, 1.05, 2.35);
+    leftFence.castShadow = !isLow;
+    leftFence.receiveShadow = true;
+    g.add(leftFence);
+    const binMat = new MeshStandardMaterial({ color: 3093808, roughness: 0.82 });
+    const binLidMat = new MeshStandardMaterial({ color: 2106657, roughness: 0.72 });
+    for (const bx of [-16.2, -18.3]) {
+      const bin = new Mesh(new BoxGeometry(1.65, 3, 1.65), binMat);
+      bin.position.set(bx, 0.35, -11.5);
+      const lid = new Mesh(new BoxGeometry(1.72, 0.2, 1.72), binLidMat);
+      lid.position.set(bx, 1.92, -11.5);
+      g.add(bin, lid);
+    }
     const shedX = -26.8;
     const shedW = 8;
     const shedFrontZ = -12.07;
@@ -48330,11 +49815,11 @@ var HouseScene = class {
       post.castShadow = !isLow;
       g.add(post);
     }
-    const sidewalk = new Mesh(new BoxGeometry(148, 0.24, 4.2), this.mats.concrete);
+    const sidewalk = new Mesh(new BoxGeometry(168, 0.24, 4.2), this.mats.concrete);
     sidewalk.position.set(8, -1.15, 26.5);
     sidewalk.receiveShadow = true;
     g.add(sidewalk);
-    const curb = new Mesh(new BoxGeometry(148, 0.42, 0.45), this.mats.concrete);
+    const curb = new Mesh(new BoxGeometry(168, 0.42, 0.45), this.mats.concrete);
     curb.position.set(8, -1.2, 28.8);
     curb.receiveShadow = true;
     g.add(curb);
@@ -48344,7 +49829,7 @@ var HouseScene = class {
       roughness: 0.94,
       metalness: 0.02
     });
-    const street = new Mesh(new BoxGeometry(148, 0.24, 27.2), asphaltMat);
+    const street = new Mesh(new BoxGeometry(168, 0.24, 27.2), asphaltMat);
     street.position.set(8, -1.36, 42.6);
     street.receiveShadow = true;
     g.add(street);
@@ -48663,85 +50148,213 @@ var HouseScene = class {
       block.receiveShadow = true;
       g.add(block);
     }
-    const barkMat = new MeshStandardMaterial({ color: 5391675, roughness: 0.95 });
-    const buildTree = (x, z, scale = 1, canopyHex = 3366964, isWalnut = false) => {
-      const tg = new Group();
-      const baseY = getTerrainY(x, z);
-      const trunkH = (isWalnut ? 13 : 10.5) * scale;
-      const tMesh = new Mesh(
-        new CylinderGeometry(0.55 * scale, 0.85 * scale, trunkH, 8),
-        barkMat
-      );
-      tMesh.position.y = trunkH / 2 - 0.35;
-      tMesh.castShadow = !isLow;
-      tg.add(tMesh);
-      const cMat = new MeshStandardMaterial({ color: canopyHex, roughness: 0.92 });
-      const topY = trunkH - 0.5;
-      const mainR = (isWalnut ? 5.2 : 4.5) * scale;
-      const c1 = new Mesh(new DodecahedronGeometry(mainR, 1), cMat);
-      c1.position.set(0, topY + mainR * 0.45, 0);
-      c1.castShadow = !isLow;
-      const c2 = new Mesh(new DodecahedronGeometry(mainR * 0.72, 1), cMat);
-      c2.position.set(mainR * 0.58, topY + mainR * 0.12, -mainR * 0.2);
-      const c3 = new Mesh(new DodecahedronGeometry(mainR * 0.68, 1), cMat);
-      c3.position.set(-mainR * 0.52, topY + mainR * 0.18, mainR * 0.28);
-      tg.add(c1, c2, c3);
-      if (isWalnut) {
-        const c4 = new Mesh(new DodecahedronGeometry(mainR * 0.6, 1), cMat);
-        c4.position.set(0, topY + mainR * 0.95, 0);
-        tg.add(c4);
-      }
-      tg.position.set(x, baseY, z);
-      g.add(tg);
+    addSmartSpeaker(
+      g,
+      "sonos_outdoor",
+      14,
+      -0.62,
+      -17.32,
+      Math.PI,
+      this.furnPalette,
+      (m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk),
+      "media_player.backyard",
+      "Backyard Speaker"
+    );
+    this._forest = this._buildSeasonalForest(g, getTerrainY, isLow);
+    this.setSeason(this.seasonMode);
+    const ev9 = buildKiaEV9((m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk));
+    ev9.group.position.set(DRIVEWAY_STALLS.inner_charger.x, DRIVEWAY_STALLS.inner_charger.y, DRIVEWAY_STALLS.inner_charger.z);
+    ev9.group.rotation.y = DRIVEWAY_STALLS.inner_charger.rotY;
+    ev9.group.visible = false;
+    g.add(ev9.group);
+    const tacoma = buildToyotaTacoma((m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk));
+    tacoma.group.position.set(DRIVEWAY_STALLS.outer_shed.x, DRIVEWAY_STALLS.outer_shed.y, DRIVEWAY_STALLS.outer_shed.z);
+    tacoma.group.rotation.y = DRIVEWAY_STALLS.outer_shed.rotY;
+    tacoma.group.visible = false;
+    g.add(tacoma.group);
+    this._vehicles = { ev9, tacoma };
+    this._evCable = buildEVChargingCable(g);
+    const outHitMat = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    const addOutdoorHit = (areaId, roomName, w, d, x, y, z) => {
+      const m = new Mesh(new PlaneGeometry(w, d), outHitMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.userData = { type: "room", area_id: areaId, roomName, isOutdoor: true, skipFloorFade: true };
+      g.add(m);
+      this.interactiveMeshes.push(m);
     };
-    const rmGroup = new Group();
+    addOutdoorHit("driveway", "Driveway", 15.5, 34, -23.2, -1.04, 6.2);
+    addOutdoorHit("backyard", "Backyard", 56, 36, 18, -8, -30.5);
+    addOutdoorHit("front_porch", "Front Porch", 10, 12, -7.8, 0.25, 18.5);
+    this._compass = buildCompassAndSunArc(
+      g,
+      this.houseData.meta?.compassHeading || 161,
+      42.8517
+    );
+    this._fovCones = buildCameraFovCones(g, this.options.quality);
+    this._weather = buildWeatherSystem(g, this.options.quality);
+  }
+  _buildSeasonalForest(parent, getTerrainY, isLow) {
+    const barkMat = new MeshStandardMaterial({ color: 5391675, roughness: 0.96 });
+    const canopyMat = new MeshStandardMaterial({ color: 16777215, roughness: 0.92 });
     const rmX = 21.5;
     const rmZ = 22.8;
     const rmBaseY = getTerrainY(rmX, rmZ);
     const rmPlanter = new Mesh(new BoxGeometry(4.8, 0.42, 3), this.mats.stoneWall);
-    rmPlanter.position.set(0, 0.16, 0);
+    rmPlanter.position.set(rmX, rmBaseY + 0.16, rmZ);
     rmPlanter.receiveShadow = true;
-    rmGroup.add(rmPlanter);
-    const rmTrunk = new Mesh(new CylinderGeometry(0.95, 1.38, 16.5, 10), barkMat);
-    rmTrunk.position.set(0, 7.9, 0);
-    rmTrunk.castShadow = !isLow;
-    rmGroup.add(rmTrunk);
-    const rmLimbGeo = new CylinderGeometry(0.38, 0.62, 6.8, 7);
-    const rmLimbs = [
-      { pos: [-2.4, 15.8, 0.2], rotZ: 0.62, rotX: 0.08 },
-      { pos: [2.6, 15.6, 0.1], rotZ: -0.66, rotX: -0.05 },
-      { pos: [0.2, 16.4, -1.9], rotZ: -0.08, rotX: -0.58 }
+    parent.add(rmPlanter);
+    const treeDefs = [
+      // Front Crimson King Red Maple
+      [21.5, 22.8, 33.5, 11, "crimson"],
+      // Left-rear stand (behind shed & mudroom, visible in front2.jpg & left_side2.jpg)
+      [-17.5, -35.5, 43, 21, "maple"],
+      [-28.5, -39, 38, 22, "maple"],
+      [-24, -50.5, 44, 23, "maple"],
+      [-15.5, -45.5, 40, 24, "maple"],
+      [-11, -56, 42, 25, "maple"],
+      [-21, -64, 45, 26, "maple"],
+      [-32, -58, 39, 27, "maple"],
+      // Center-rear stand (tall maple cluster peeking over solar ridge in front2.jpg & back.jpg)
+      [1.5, -44.5, 44, 31, "maple"],
+      [4.2, -48.5, 46.5, 32, "maple"],
+      [11.8, -47.5, 47, 33, "maple"],
+      [14.2, -50.5, 41.5, 34, "maple"],
+      [-4.5, -49.5, 40.5, 35, "maple"],
+      [-1, -60, 43, 36, "maple"],
+      [7.5, -58.5, 45, 37, "maple"],
+      [15.5, -61.5, 42, 38, "maple"],
+      [-7.5, -69, 44, 39, "maple"],
+      [3, -72, 46, 40, "maple"],
+      [13, -74, 43, 41, "maple"],
+      [21, -68, 42, 42, "maple"],
+      // Right-rear & firepit hillside stand (outside black fence, visible in back_right.jpg & right_side1/3.jpg)
+      [50.2, -26.5, 38, 51, "maple"],
+      [33.5, -48.5, 47, 52, "walnut"],
+      [21.5, -51, 42, 53, "maple"],
+      [28, -56.5, 44.5, 54, "maple"],
+      [39.5, -46.5, 41, 55, "maple"],
+      [46.5, -44, 40, 56, "maple"],
+      [53.5, -38, 42, 57, "maple"],
+      [26, -67, 44, 58, "maple"],
+      [36, -64, 46, 59, "walnut"],
+      [45, -58, 42, 60, "maple"],
+      [54, -52, 40, 61, "maple"],
+      [41, -75, 45, 62, "maple"],
+      [51, -68, 43, 63, "maple"],
+      [57.5, -18, 37, 64, "maple"]
     ];
-    for (const lb of rmLimbs) {
-      const lm = new Mesh(rmLimbGeo, barkMat);
-      lm.position.set(lb.pos[0], lb.pos[1], lb.pos[2]);
-      lm.rotation.set(lb.rotX, 0, lb.rotZ);
-      rmGroup.add(lm);
+    const branchMatrices = [];
+    const canopyTransforms = [];
+    const upAxis = new Vector3(0, 1, 0);
+    const dummy = new Object3D();
+    const pushSeg = (pA, pB, rBottom) => {
+      const dir = pB.clone().sub(pA);
+      const len = dir.length();
+      if (len < 0.1) return;
+      const mid = pA.clone().add(pB).multiplyScalar(0.5);
+      dummy.position.copy(mid);
+      dummy.quaternion.setFromUnitVectors(upAxis, dir.normalize());
+      dummy.scale.set(rBottom, len, rBottom);
+      dummy.updateMatrix();
+      branchMatrices.push(dummy.matrix.clone());
+    };
+    const hash3 = (s) => {
+      const v = Math.sin(s * 12.9898) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    for (const [tx, tz, h, seed, kind] of treeDefs) {
+      const baseY = getTerrainY(tx, tz) - 0.6;
+      const isCrimson = kind === "crimson";
+      const isWalnut = kind === "walnut";
+      const trunkR = isCrimson ? 1.85 : isWalnut ? 1.65 : 1.15 + hash3(seed) * 0.45;
+      const forkH = h * (isCrimson ? 0.48 : 0.42 + hash3(seed + 1) * 0.1);
+      const leanX = (hash3(seed + 2) - 0.5) * 1.4;
+      const leanZ = (hash3(seed + 3) - 0.5) * 1.4;
+      const p0 = new Vector3(tx, baseY, tz);
+      const pFork = new Vector3(tx + leanX, baseY + forkH, tz + leanZ);
+      pushSeg(p0, pFork, trunkR);
+      const nLimbs = isCrimson ? 4 : isWalnut ? 5 : 4;
+      for (let i = 0; i < nLimbs; i++) {
+        const ang = i / nLimbs * Math.PI * 2 + hash3(seed + i * 7) * 0.7;
+        const spread = (isCrimson ? 7.8 : isWalnut ? 8.5 : 5.2) * (0.75 + hash3(seed + i * 13) * 0.45);
+        const limbTopY = baseY + forkH + (h - forkH) * (0.62 + hash3(seed + i * 17) * 0.35);
+        const pLimb = new Vector3(
+          pFork.x + Math.cos(ang) * spread,
+          limbTopY,
+          pFork.z + Math.sin(ang) * spread
+        );
+        pushSeg(pFork, pLimb, trunkR * 0.54);
+        for (let k = 0; k < 2; k++) {
+          const subAng = ang + (k === 0 ? -0.58 : 0.58) + (hash3(seed + i * 29 + k) - 0.5) * 0.3;
+          const subLen = 3.2 + hash3(seed + i * 31 + k) * 2.8;
+          const pSub = new Vector3(
+            pLimb.x + Math.cos(subAng) * subLen,
+            pLimb.y + 3.2 + hash3(seed + i * 37 + k) * 2.8,
+            pLimb.z + Math.sin(subAng) * subLen
+          );
+          pushSeg(pLimb, pSub, trunkR * 0.25);
+        }
+        const lobeR = (isCrimson ? 5.6 : isWalnut ? 5.8 : 4.6) * (0.82 + hash3(seed + i * 41) * 0.38);
+        dummy.position.set(pLimb.x, pLimb.y + lobeR * 0.22, pLimb.z);
+        dummy.rotation.set(hash3(seed + i) * 1.2, hash3(seed + i * 3) * 2, 0);
+        dummy.scale.set(lobeR, lobeR * 0.85, lobeR);
+        dummy.updateMatrix();
+        canopyTransforms.push({ matrix: dummy.matrix.clone(), seed: seed + i * 19, kind });
+      }
+      const crownR = isCrimson ? 7.2 : isWalnut ? 6.6 : 5.5;
+      dummy.position.set(pFork.x, baseY + h * 0.88, pFork.z);
+      dummy.rotation.set(0, seed, 0);
+      dummy.scale.set(crownR, crownR * 0.82, crownR);
+      dummy.updateMatrix();
+      canopyTransforms.push({ matrix: dummy.matrix.clone(), seed: seed + 99, kind });
     }
-    const rmCanopyMat = new MeshStandardMaterial({ color: 4399913, roughness: 0.92 });
-    const rmLobes = [
-      { r: 7.4, pos: [0.4, 22.8, 0], cast: true },
-      { r: 6.2, pos: [-0.6, 26.8, -0.5], cast: true },
-      { r: 6.2, pos: [-5.8, 21.2, 0.4], cast: true },
-      { r: 5.2, pos: [-4.8, 25, -0.6], cast: false },
-      { r: 6.6, pos: [6, 21.4, 0.2], cast: true },
-      { r: 5.4, pos: [4.8, 25.4, -0.5], cast: false },
-      { r: 5.4, pos: [0.2, 20.5, 4.4], cast: false },
-      { r: 5.2, pos: [0.5, 20.8, -4.4], cast: false }
-    ];
-    for (const l of rmLobes) {
-      const mesh = new Mesh(new DodecahedronGeometry(l.r, 1), rmCanopyMat);
-      mesh.position.set(l.pos[0], l.pos[1], l.pos[2]);
-      mesh.castShadow = !isLow && l.cast;
-      rmGroup.add(mesh);
-    }
-    rmGroup.position.set(rmX, rmBaseY, rmZ);
-    g.add(rmGroup);
-    buildTree(-15.5, -41.5, 1.05, 3103794, false);
-    buildTree(1.5, -43, 1, 3630646, false);
-    buildTree(12.5, -46, 1.05, 2971952, false);
-    buildTree(51, -26.5, 1.05, 3432756, false);
-    buildTree(33.5, -48.5, 1.28, 4875052, true);
+    const branchInst = new InstancedMesh(
+      new CylinderGeometry(0.32, 0.52, 1, 7),
+      barkMat,
+      branchMatrices.length
+    );
+    branchMatrices.forEach((m, i) => branchInst.setMatrixAt(i, m));
+    branchInst.instanceMatrix.needsUpdate = true;
+    branchInst.castShadow = !isLow;
+    branchInst.receiveShadow = true;
+    parent.add(branchInst);
+    const canopyInst = new InstancedMesh(
+      new DodecahedronGeometry(1, 1),
+      canopyMat,
+      canopyTransforms.length
+    );
+    canopyTransforms.forEach((c, i) => canopyInst.setMatrixAt(i, c.matrix));
+    canopyInst.instanceMatrix.needsUpdate = true;
+    canopyInst.castShadow = !isLow;
+    canopyInst.receiveShadow = true;
+    parent.add(canopyInst);
+    const springColors = [5013568, 6065733, 4156984, 7117388];
+    const summerColors = [2972208, 3631415, 4157496, 4876334];
+    const fallColors = [12072744, 14245668, 14716454, 10366251, 12874530];
+    const tmpCol = new Color();
+    return {
+      branchInst,
+      canopyInst,
+      applySeason(season) {
+        if (season === "winter") {
+          canopyInst.visible = false;
+          return;
+        }
+        canopyInst.visible = true;
+        const palette = season === "spring" ? springColors : season === "fall" ? fallColors : summerColors;
+        canopyTransforms.forEach((c, i) => {
+          if (c.kind === "crimson") {
+            tmpCol.setHex(season === "fall" ? 8135462 : 4399913);
+          } else {
+            const idx = Math.abs(Math.floor(c.seed)) % palette.length;
+            tmpCol.setHex(palette[idx]);
+          }
+          canopyInst.setColorAt(i, tmpCol);
+        });
+        if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+      }
+    };
   }
   _buildCameraPins() {
     const realCams = [
@@ -48764,12 +50377,8 @@ var HouseScene = class {
       this.cameraPins.push({ ...c, mesh: pin });
     }
   }
-  setView(view) {
+  setView(view, animate = false) {
     this.currentView = view;
-    const f0 = this.floorGroups[0];
-    const f1 = this.floorGroups[1];
-    const f2 = this.floorGroups[2];
-    const f3 = this.floorGroups[3];
     const isExt = view === "exterior" || view === "back";
     const showCutawayWalls = !isExt;
     for (const wg of this.atticExtWalls) {
@@ -48781,66 +50390,60 @@ var HouseScene = class {
     for (const solid of this.floor2SideWallSolids) {
       solid.visible = showCutawayWalls;
     }
-    if (isExt) {
-      f0.visible = true;
-      f1.visible = true;
-      f2.visible = true;
-      f3.visible = false;
-      this.exteriorGroup.visible = true;
-      this.siteGroup.visible = true;
-      f0.position.y = this.houseData.floors[0].floorY;
-      f1.position.y = this.houseData.floors[1].floorY;
-      f2.position.y = this.houseData.floors[2].floorY;
-      f3.position.y = this.houseData.floors[3].floorY;
-    } else if (view === "basement") {
-      f0.visible = true;
-      f1.visible = false;
-      f2.visible = false;
-      f3.visible = false;
-      this.exteriorGroup.visible = false;
-      this.siteGroup.visible = false;
-      f0.position.y = 0;
-    } else if (view === "downstairs") {
-      f0.visible = false;
-      f1.visible = true;
-      f2.visible = false;
-      f3.visible = false;
-      this.exteriorGroup.visible = false;
-      this.siteGroup.visible = false;
-      f1.position.y = 0;
-    } else if (view === "upstairs") {
-      f0.visible = false;
-      f1.visible = false;
-      f2.visible = true;
-      f3.visible = false;
-      this.exteriorGroup.visible = false;
-      this.siteGroup.visible = false;
-      f2.position.y = 0;
-    } else if (view === "attic") {
-      f0.visible = false;
-      f1.visible = false;
-      f2.visible = false;
-      f3.visible = true;
-      this.exteriorGroup.visible = false;
-      this.siteGroup.visible = false;
-      f3.position.y = 0;
-    } else if (view === "dollhouse") {
-      f0.visible = true;
-      f1.visible = true;
-      f2.visible = true;
-      f3.visible = true;
-      this.exteriorGroup.visible = false;
-      this.siteGroup.visible = false;
-      f0.position.y = -15.5;
-      f1.position.y = -3;
-      f2.position.y = 10.5;
-      f3.position.y = 24;
-    }
-    for (let i = 0; i < this.floorGroups.length; i++) {
-      const trueFloorY = this.houseData.floors[i]?.floorY || 0;
-      const curY = this.floorGroups[i]?.position.y || 0;
-      if (this.floorHeatmapUniforms[i]) {
-        this.floorHeatmapUniforms[i].uFloorDeltaY.value = trueFloorY - curY;
+    const selIdx = view === "basement" ? 0 : view === "downstairs" ? 1 : view === "upstairs" ? 2 : view === "attic" ? 3 : -1;
+    for (const tr of this._groupTransitions) {
+      if (isExt) {
+        if (tr.key === "floor_3") {
+          tr.ty = tr.trueFloorY + 6;
+          tr.tfade = 0;
+        } else {
+          tr.ty = tr.trueFloorY;
+          tr.tfade = 1;
+        }
+      } else if (view === "dollhouse") {
+        if (tr.key === "exterior") {
+          tr.ty = 26;
+          tr.tfade = 0;
+        } else if (tr.key === "site") {
+          tr.ty = -22;
+          tr.tfade = 0;
+        } else {
+          const idx = Number(tr.key.split("_")[1]);
+          tr.ty = idx === 0 ? -15.5 : idx === 1 ? -3 : idx === 2 ? 10.5 : 24;
+          tr.tfade = 1;
+        }
+      } else if (selIdx >= 0) {
+        if (tr.key === "exterior") {
+          tr.ty = 26;
+          tr.tfade = 0;
+        } else if (tr.key === "site") {
+          tr.ty = -20;
+          tr.tfade = 0;
+        } else {
+          const idx = Number(tr.key.split("_")[1]);
+          if (idx === selIdx) {
+            tr.ty = 0;
+            tr.tfade = 1;
+          } else if (idx > selIdx) {
+            tr.ty = 20 + (idx - selIdx) * 8;
+            tr.tfade = 0;
+          } else {
+            tr.ty = -18 - (selIdx - idx) * 6;
+            tr.tfade = 0;
+          }
+        }
+      }
+      if (!animate) {
+        tr.y = tr.ty;
+        tr.fade = tr.tfade;
+        tr.group.position.y = tr.y;
+        tr.group.visible = tr.fade > 0.02;
+        if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
+        if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
+      } else {
+        if (tr.tfade > 0.02 && !tr.group.visible) {
+          tr.group.visible = true;
+        }
       }
     }
     if (this._lastHass) {
@@ -48848,25 +50451,172 @@ var HouseScene = class {
     }
     this._updateRoborockAnimating();
   }
-  getCameraPreset(view) {
+  /**
+   * Advance smooth floor/roof/site vertical glide & Bayer screen-door fade (FLOOR_TAU = 140ms).
+   * Returns true while any group is still moving.
+   */
+  stepFloorTransitions(dtMs) {
+    let moving = false;
+    const k = 1 - Math.exp(-Math.max(1, Math.min(80, dtMs)) / FLOOR_TAU);
+    for (const tr of this._groupTransitions) {
+      const dy = tr.ty - tr.y;
+      const df = tr.tfade - tr.fade;
+      if (Math.abs(dy) < 0.03 && Math.abs(df) < 0.01) {
+        if (dy !== 0 || df !== 0) {
+          tr.y = tr.ty;
+          tr.fade = tr.tfade;
+          tr.group.position.y = tr.y;
+          tr.group.visible = tr.fade > 0.02;
+          if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
+          if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
+        }
+        continue;
+      }
+      tr.y += dy * k;
+      tr.fade += df * k;
+      tr.group.position.y = tr.y;
+      tr.group.visible = tr.fade > 0.02;
+      if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
+      if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
+      moving = true;
+    }
+    return moving;
+  }
+  getCameraPreset(view, aspect2 = 1.6) {
+    const mz = aspect2 < 0.85 ? 1.32 : aspect2 < 1.1 ? 1.14 : 1;
     switch (view) {
       case "exterior":
-        return { pos: [20, 20, 52], target: [0, 8, 1] };
+        return { pos: [26 * mz, 46 * mz, 98 * mz], target: [4, 2, -6] };
       case "back":
-        return { pos: [48, 22, -64], target: [8, 0, -14] };
+        return { pos: [52 * mz, 40 * mz, -96 * mz], target: [6, -2, -16] };
       case "basement":
-        return { pos: [14, 34, 36], target: [3, 1, 0] };
+        return { pos: [14 * mz, 34 * mz, 36 * mz], target: [3, 1, 0] };
       case "downstairs":
-        return { pos: [10, 38, 40], target: [1, 1, 1] };
+        return { pos: [10 * mz, 38 * mz, 40 * mz], target: [1, 1, 1] };
       case "upstairs":
-        return { pos: [8, 30, 32], target: [0, 1, 0] };
+        return { pos: [8 * mz, 30 * mz, 32 * mz], target: [0, 1, 0] };
       case "attic":
-        return { pos: [6, 26, 28], target: [0, 1, 0] };
+        return { pos: [6 * mz, 26 * mz, 28 * mz], target: [0, 1, 0] };
       case "dollhouse":
-        return { pos: [48, 32, 58], target: [1, 5, 0] };
+        return { pos: [48 * mz, 32 * mz, 58 * mz], target: [1, 5, 0] };
       default:
-        return { pos: [20, 20, 52], target: [0, 8, 1] };
+        return { pos: [26 * mz, 46 * mz, 98 * mz], target: [4, 2, -6] };
     }
+  }
+  getFloorViewForArea(areaId) {
+    const outdoor = { driveway: null, backyard: null, front_porch: null };
+    if (areaId in outdoor) return null;
+    for (const f of this.houseData.floors || []) {
+      if ((f.spaces || []).some((sp) => sp.area_id === areaId && !sp.isCloset)) {
+        return f.id;
+      }
+    }
+    return null;
+  }
+  getRoomCameraPreset(areaId, view, isDesktopSidePanel = true, aspect2 = 1.6) {
+    const outdoorBounds = {
+      driveway: { cx: -23.2, cz: 6.2, w: 16, d: 34, y: -1 },
+      backyard: { cx: 18, cz: -30.5, w: 48, d: 34, y: -8 },
+      front_porch: { cx: -7.8, cz: 16.5, w: 10, d: 12, y: 2 }
+    };
+    if (outdoorBounds[areaId]) {
+      const ob = outdoorBounds[areaId];
+      const dist2 = Math.max(24, Math.min(58, Math.max(ob.w, ob.d) * 1.15 + 10));
+      const rightShift2 = isDesktopSidePanel && aspect2 > 1.05 ? dist2 * 0.14 : 0;
+      return {
+        pos: [ob.cx + dist2 * 0.25 + rightShift2, ob.y + dist2 * 0.72, ob.cz + dist2 * 0.72],
+        target: [ob.cx + rightShift2, ob.y, ob.cz]
+      };
+    }
+    let targetSpace = null;
+    let floorIdx = 1;
+    for (const f of this.houseData.floors || []) {
+      const found = (f.spaces || []).find((sp) => sp.area_id === areaId && !sp.isCloset);
+      if (found) {
+        targetSpace = found;
+        floorIdx = f.index;
+        break;
+      }
+    }
+    if (!targetSpace) return this.getCameraPreset(view, aspect2);
+    const b = getBounds2(targetSpace.polygon);
+    const fgY = this._groupTransitions.find((t) => t.key === `floor_${floorIdx}`)?.ty ?? this.floorGroups[floorIdx]?.position.y ?? 0;
+    const dist = Math.max(16, Math.min(40, Math.max(b.w, b.d) * 1.35 + 10));
+    const rightShift = isDesktopSidePanel && aspect2 > 1.05 ? dist * 0.16 : 0;
+    return {
+      pos: [b.cx + dist * 0.22 + rightShift, fgY + dist * 0.82, b.cz + dist * 0.68],
+      target: [b.cx + rightShift, fgY + 1.5, b.cz]
+    };
+  }
+  setSelectedRoom(areaId) {
+    this._selectedAreaId = areaId || null;
+    if (this._lastHass) this._applyDynamicLighting(this._lastHass);
+  }
+  setSeason(mode = "auto") {
+    this.seasonMode = mode || "auto";
+    const resolved = resolveSeason(this.seasonMode);
+    if (this._forest) this._forest.applySeason(resolved);
+    this._updateGroundWeatherTint();
+    return resolved;
+  }
+  _updateGroundWeatherTint() {
+    if (!this._groundMat) return;
+    if (this._weatherKind === "snow") {
+      this._groundMat.color.setHex(14477040);
+    } else if (this._weatherKind === "rain") {
+      this._groundMat.color.setHex(8952194);
+    } else if (resolveSeason(this.seasonMode) === "winter") {
+      this._groundMat.color.setHex(12765112);
+    } else {
+      this._groundMat.color.setHex(16777215);
+    }
+  }
+  setPreviewTimeMinutes(minutesOrNull) {
+    this._previewMinutes = Number.isFinite(minutesOrNull) ? minutesOrNull : null;
+    if (this._lastHass) this._applyDynamicLighting(this._lastHass);
+  }
+  setEnvToggles({ showCompass, showSunArc, showVehicles, showCameraFov, showWeather } = {}) {
+    if (showCompass !== void 0) this.showCompass = Boolean(showCompass);
+    if (showSunArc !== void 0) this.showSunArc = Boolean(showSunArc);
+    if (showVehicles !== void 0) this.showVehicles = Boolean(showVehicles);
+    if (showCameraFov !== void 0) this.showCameraFov = Boolean(showCameraFov);
+    if (showWeather !== void 0) this.showWeather = Boolean(showWeather);
+    if (this._lastHass) this._applyDynamicLighting(this._lastHass);
+  }
+  getSunInfo() {
+    return this._lastSunInfo;
+  }
+  getMediaAnchorsForView() {
+    const out = [];
+    const isExt = this.currentView === "exterior" || this.currentView === "back";
+    for (const anchor of HOUSE_MEDIA_ANCHORS) {
+      if (anchor.floorIndex < 0) {
+        if (!isExt) continue;
+        out.push({
+          ...anchor,
+          id: anchor.entity_id,
+          kind: anchor.isTv ? "tv" : "speaker",
+          worldPos: new Vector3(anchor.localPos[0], anchor.localPos[1], anchor.localPos[2])
+        });
+      } else {
+        if (isExt) continue;
+        const fg = this.floorGroups[anchor.floorIndex];
+        if (!fg || !fg.visible) continue;
+        const tr = this._groupTransitions.find((t) => t.key === `floor_${anchor.floorIndex}`);
+        if (tr && tr.tfade < 0.5) continue;
+        out.push({
+          ...anchor,
+          id: anchor.entity_id,
+          kind: anchor.isTv ? "tv" : "speaker",
+          worldPos: new Vector3(
+            anchor.localPos[0],
+            fg.position.y + anchor.localPos[1],
+            anchor.localPos[2]
+          )
+        });
+      }
+    }
+    return out;
   }
   setHeatmapMode(enabled) {
     this.heatmapMode = Boolean(enabled);
@@ -48941,9 +50691,33 @@ var HouseScene = class {
     this._lastHass = hass;
     return this._applyDynamicLighting(hass);
   }
-  /** Entity IDs (lights + WLED helper entities + Roborock + temp sensors) whose changes should trigger a repaint. */
+  /** Entity IDs (lights + WLED + Roborock + temp + media + vehicles + solar + weather + camera motion). */
   getExtraTrackedEntityIds() {
-    const ids = [...ROBOROCK_TRACKED_ENTITIES, "light.permanent_outdoor_lights"];
+    const ids = [
+      ...ROBOROCK_TRACKED_ENTITIES,
+      "light.permanent_outdoor_lights",
+      "weather.home",
+      "sensor.my_home_solar_power",
+      "sensor.span_panel_pv_nameplate_capacity",
+      "input_boolean.megan_car_home",
+      "input_boolean.myles_car_home",
+      "device_tracker.ev9_location",
+      "binary_sensor.ev9_ev_battery_plug",
+      "binary_sensor.ev9_ev_battery_charge",
+      "binary_sensor.ev9_air_conditioner",
+      "sensor.ev9_ev_charging_power",
+      "binary_sensor.span_panel_drive_car_charger_ev_connected",
+      "binary_sensor.span_panel_drive_car_charger_charging",
+      "sensor.span_panel_kia_ev9_power",
+      "input_select.ev9_driveway_stall",
+      "input_select.tacoma_driveway_stall"
+    ];
+    for (const anchor of HOUSE_MEDIA_ANCHORS) {
+      ids.push(anchor.entity_id);
+      if (anchor.ma_entity_id) ids.push(anchor.ma_entity_id);
+      if (Array.isArray(anchor.fallback_entity_ids)) ids.push(...anchor.fallback_entity_ids);
+    }
+    if (this._fovCones) ids.push(...this._fovCones.getTrackedEntities());
     for (const s of this.tempSensors) {
       if (s.enabled && s.entity_id) ids.push(s.entity_id);
     }
@@ -48984,11 +50758,12 @@ var HouseScene = class {
     wash.instanceColor.needsUpdate = true;
     wash.visible = !this.heatmapMode;
   }
-  /** Advance WLED-style effects & live robot motion. Returns true if anything animated this tick. */
-  tickAnimations(nowMs) {
+  /** Advance WLED-style effects, Roborock, EV cable pulse, solar streak, FOV alert, & weather. */
+  tickAnimations(nowMs, dtSec = 0.05) {
     let any = false;
-    if (this.isAnimating && (this.currentView === "exterior" || this.currentView === "back")) {
-      const t = nowMs / 1e3;
+    const t = nowMs / 1e3;
+    const isExt = this.currentView === "exterior" || this.currentView === "back";
+    if (this.isAnimating && isExt) {
       for (const run of this.wledRuns) {
         if (run.on && run.cfg?.animated) {
           this._paintWledRun(run, t);
@@ -48996,44 +50771,92 @@ var HouseScene = class {
         }
       }
     }
+    if (isExt) {
+      if (this._evCable && this._evConnected) {
+        this._evCable.update(true, this._evCharging, this._evTargetWorld, t);
+        if (this._evCharging) any = true;
+      }
+      if (this._solarStreak && this._solarRatio > 0.02 && !this._lastSunInfo.isNight) {
+        if (this._solarStreak.update(this._solarRatio, true, t)) any = true;
+      }
+      if (this._fovCones && this._cameraAlertActive && this._lastStates) {
+        this._fovCones.update(this._lastStates, this.showCameraFov, this.options.quality === "low", t);
+        any = true;
+      }
+      if (this._weather && this._weather.isAnimating()) {
+        if (this._weather.tick(Math.min(0.1, dtSec), t)) any = true;
+      }
+    }
     if (this.isRobotAnimating) {
       if (this.tickRobot(nowMs)) any = true;
     }
     return any;
   }
+  hasContinuousExteriorAnim() {
+    if (this.currentView !== "exterior" && this.currentView !== "back") return false;
+    return Boolean(
+      this.isAnimating || this._evCharging || this._solarRatio > 0.02 && !this._lastSunInfo.isNight || this._cameraAlertActive || this._weather?.isAnimating()
+    );
+  }
   _applyDynamicLighting(hass) {
     if (!hass?.states) return;
     const states = hass.states;
-    let elevation = 35;
-    let azimuth = 190;
+    const nowDate = /* @__PURE__ */ new Date();
+    const doy = getDayOfYear(nowDate);
+    const liveSun = computeSunPosition(nowDate.getHours() * 60 + nowDate.getMinutes(), doy, 42.8517);
+    let elevation = liveSun.elevation;
+    let azimuth = liveSun.azimuth;
     const sunState = states[this.houseData.defaultBindings?.sun || "sun.sun"];
-    if (sunState?.attributes) {
+    if (this._previewMinutes !== null) {
+      const pSun = computeSunPosition(this._previewMinutes, doy, 42.8517);
+      elevation = pSun.elevation;
+      azimuth = pSun.azimuth;
+    } else if (sunState?.attributes) {
       if (Number.isFinite(sunState.attributes.elevation)) elevation = sunState.attributes.elevation;
       if (Number.isFinite(sunState.attributes.azimuth)) azimuth = sunState.attributes.azimuth;
     }
     let isNight = elevation < -2;
     let isDusk = elevation >= -2 && elevation < 10;
-    if (this.lightingMode === "day") {
-      elevation = 48;
-      azimuth = 210;
-      isNight = false;
-      isDusk = false;
-    } else if (this.lightingMode === "night") {
-      elevation = -20;
-      isNight = true;
-      isDusk = false;
+    if (this._previewMinutes === null) {
+      if (this.lightingMode === "day") {
+        elevation = 48;
+        azimuth = 210;
+        isNight = false;
+        isDusk = false;
+      } else if (this.lightingMode === "night") {
+        elevation = -20;
+        isNight = true;
+        isDusk = false;
+      }
     }
+    this._lastSunInfo = {
+      elevation,
+      azimuth,
+      sunriseMin: liveSun.sunriseMin,
+      sunsetMin: liveSun.sunsetMin,
+      isNight,
+      isDusk
+    };
     const radEl = MathUtils.degToRad(Math.max(12, elevation));
     const radAz = MathUtils.degToRad(
       azimuth - (this.houseData.meta?.compassHeading || 161)
     );
     const radius = 58;
     this.sunLight.position.set(
-      radius * Math.cos(radEl) * Math.sin(radAz),
+      -radius * Math.cos(radEl) * Math.sin(radAz),
       radius * Math.sin(radEl),
       radius * Math.cos(radEl) * Math.cos(radAz)
     );
     const isExt = this.currentView === "exterior" || this.currentView === "back";
+    if (this._compass) {
+      this._compass.update(azimuth, elevation, doy, this.showSunArc, this.showCompass && isExt);
+    }
+    if (this._weather) {
+      this._weatherKind = this._weather.classify(states["weather.home"]?.state);
+      this._weather.setWeather(this._weatherKind, this.showWeather && isExt);
+      this._updateGroundWeatherTint();
+    }
+    const weatherDim = this._weatherKind === "rain" ? 0.65 : this._weatherKind === "snow" ? 0.72 : this._weatherKind === "cloudy" ? 0.8 : 1;
     if (isNight) {
       if (isExt) {
         this.sunLight.intensity = 0.24;
@@ -49051,15 +50874,15 @@ var HouseScene = class {
         this.fillLight.intensity = 0.06;
       }
     } else if (isDusk) {
-      this.sunLight.intensity = isExt ? 1 : 0.72;
+      this.sunLight.intensity = (isExt ? 1 : 0.72) * weatherDim;
       this.sunLight.color.setHex(16755048);
       this.hemiLight.intensity = isExt ? 0.62 : 0.42;
       this.hemiLight.color.setHex(8952260);
       this.hemiLight.groundColor.setHex(3813938);
       this.fillLight.intensity = 0.28;
     } else {
-      this.sunLight.intensity = 1.55;
-      this.sunLight.color.setHex(16774628);
+      this.sunLight.intensity = 1.55 * weatherDim;
+      this.sunLight.color.setHex(this._weatherKind === "cloudy" ? 15659766 : 16774628);
       this.hemiLight.intensity = 0.96;
       this.hemiLight.color.setHex(14478335);
       this.hemiLight.groundColor.setHex(5792594);
@@ -49086,10 +50909,16 @@ var HouseScene = class {
       }
       if (onCount > 0) blendColor.multiplyScalar(1 / onCount);
       roomGlowMap.set(areaId, { anyOn, maxBright, color: blendColor });
+      const isSelected = Boolean(this._selectedAreaId && this._selectedAreaId === areaId);
       for (const mesh of entry.meshes) {
         const m = mesh.material;
-        m.emissive.setHex(0);
-        m.emissiveIntensity = 0;
+        if (isSelected) {
+          m.emissive.setHex(165063);
+          m.emissiveIntensity = 0.16;
+        } else {
+          m.emissive.setHex(0);
+          m.emissiveIntensity = 0;
+        }
       }
     }
     this._updateHeatmap(states, isExt);
@@ -49269,6 +51098,98 @@ var HouseScene = class {
         dev.mat.emissiveIntensity = 0.85;
       }
     }
+    for (const sp of this.speakerIndicators) {
+      const s = states[sp.entity_id];
+      const playing = s?.state === "playing";
+      const paused = s?.state === "paused";
+      if (playing) {
+        sp.mat.color.setHex(2278750);
+        sp.mat.emissive.setHex(2278750);
+        sp.mat.emissiveIntensity = 1.4;
+      } else if (paused) {
+        sp.mat.color.setHex(16096779);
+        sp.mat.emissive.setHex(16096779);
+        sp.mat.emissiveIntensity = 0.9;
+      } else {
+        sp.mat.color.setHex(3718648);
+        sp.mat.emissive.setHex(959977);
+        sp.mat.emissiveIntensity = 0.2;
+      }
+    }
+    if (this._vehicles) {
+      const { ev9, tacoma } = this._vehicles;
+      const ev9StallEnt = states["input_select.ev9_driveway_stall"]?.state;
+      const tacomaStallEnt = states["input_select.tacoma_driveway_stall"]?.state;
+      const plugged = states["binary_sensor.ev9_ev_battery_plug"]?.state === "on" || states["binary_sensor.span_panel_drive_car_charger_ev_connected"]?.state === "on";
+      const charging = states["binary_sensor.ev9_ev_battery_charge"]?.state === "on" || states["binary_sensor.span_panel_drive_car_charger_charging"]?.state === "on" || Number(states["sensor.span_panel_kia_ev9_power"]?.state || 0) > 150 || Number(states["sensor.ev9_ev_charging_power"]?.state || 0) > 0.15;
+      let ev9Present = false;
+      let ev9StallKey = "inner_charger";
+      if (ev9StallEnt && ev9StallEnt !== "unknown" && ev9StallEnt !== "unavailable") {
+        if (ev9StallEnt !== "away") {
+          ev9Present = true;
+          ev9StallKey = DRIVEWAY_STALLS[ev9StallEnt] ? ev9StallEnt : "inner_charger";
+        }
+      } else if (plugged) {
+        ev9Present = true;
+      } else if (states["device_tracker.ev9_location"]?.state === "not_home") {
+        ev9Present = false;
+      } else if (states["input_boolean.megan_car_home"]) {
+        ev9Present = states["input_boolean.megan_car_home"].state === "on";
+      } else if (states["device_tracker.ev9_location"]) {
+        ev9Present = states["device_tracker.ev9_location"].state === "home";
+      }
+      let tacomaPresent = false;
+      let tacomaStallKey = "outer_shed";
+      if (tacomaStallEnt && tacomaStallEnt !== "unknown" && tacomaStallEnt !== "unavailable") {
+        if (tacomaStallEnt !== "away") {
+          tacomaPresent = true;
+          tacomaStallKey = DRIVEWAY_STALLS[tacomaStallEnt] ? tacomaStallEnt : "outer_shed";
+        }
+      } else {
+        const tacEnt = this.options.tacomaEntity || "input_boolean.myles_car_home";
+        tacomaPresent = states[tacEnt]?.state === "on";
+      }
+      const ev9Pose = DRIVEWAY_STALLS[ev9StallKey];
+      ev9.group.position.set(ev9Pose.x, ev9Pose.y, ev9Pose.z);
+      ev9.group.rotation.y = ev9Pose.rotY;
+      ev9.group.visible = Boolean(this.showVehicles && ev9Present);
+      const hvacOn = states["binary_sensor.ev9_air_conditioner"]?.state === "on";
+      ev9.cabinGlowMat.emissive.setHex(hvacOn ? 3718648 : 0);
+      ev9.cabinGlowMat.emissiveIntensity = hvacOn ? 0.55 : 0;
+      ev9.portLedMat.emissive.setHex(charging ? 2282478 : plugged ? 2278750 : 3718648);
+      ev9.portLedMat.emissiveIntensity = charging ? 1.6 : plugged ? 1 : 0.15;
+      const tacPose = DRIVEWAY_STALLS[tacomaStallKey];
+      tacoma.group.position.set(tacPose.x, tacPose.y, tacPose.z);
+      tacoma.group.rotation.y = tacPose.rotY;
+      tacoma.group.visible = Boolean(this.showVehicles && tacomaPresent);
+      this._evConnected = Boolean(this.showVehicles && ev9Present && plugged);
+      this._evCharging = Boolean(this._evConnected && charging);
+      if (this._evConnected) {
+        ev9.group.updateMatrixWorld();
+        this._evTargetWorld.copy(ev9.chargePortLocal).applyMatrix4(ev9.group.matrixWorld);
+      }
+      if (this._evCable) {
+        this._evCable.update(this._evConnected, this._evCharging, this._evTargetWorld, performance.now() / 1e3);
+      }
+    }
+    const solarState = states["sensor.my_home_solar_power"];
+    let solarW = Number(solarState?.state || 0);
+    if (!Number.isFinite(solarW)) solarW = 0;
+    const solarUnit = String(solarState?.attributes?.unit_of_measurement || "kW").toLowerCase();
+    if (solarUnit === "kw") solarW *= 1e3;
+    const nameplateW = Math.max(1e3, Number(states["sensor.span_panel_pv_nameplate_capacity"]?.state || 8740));
+    this._solarRatio = Math.max(0, Math.min(1, solarW / nameplateW));
+    if (this._solarStreak) {
+      this._solarStreak.update(this._solarRatio, !isNight, performance.now() / 1e3);
+    }
+    if (this._fovCones) {
+      this._cameraAlertActive = this._fovCones.update(
+        states,
+        this.showCameraFov && isExt,
+        this.options.quality === "low",
+        performance.now() / 1e3
+      );
+    }
     this._updateRoborock(hass);
     return { isNight, isDusk };
   }
@@ -49278,6 +51199,8 @@ var HouseScene = class {
       const fg = this.floorGroups[entry.floorIndex];
       if (!fg || !fg.visible) continue;
       if (this.currentView === "exterior" || this.currentView === "back") continue;
+      const tr = this._groupTransitions.find((t) => t.key === `floor_${entry.floorIndex}`);
+      if (tr && tr.tfade < 0.5) continue;
       const worldPos = new Vector3(
         entry.localCenter.x,
         fg.position.y + 3,
@@ -49300,7 +51223,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.9.0";
+var CARD_VERSION = "2.0.0";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -49348,6 +51271,10 @@ var PassableHome3DCard = class extends LitElement {
       _customPopup: { state: true },
       _isMobile: { state: true },
       _projectedLabels: { state: true },
+      _floatingMedia: { state: true },
+      _showSunPanel: { state: true },
+      _previewMinutes: { state: true },
+      _sunInfo: { state: true },
       _webglError: { state: true }
     };
   }
@@ -49368,6 +51295,14 @@ var PassableHome3DCard = class extends LitElement {
       heatmap_sensors: null,
       lighting_mode: "auto",
       enable_shadows: true,
+      season: "auto",
+      show_compass: true,
+      show_sun_arc: true,
+      show_floating_media: true,
+      show_vehicles: true,
+      show_camera_fov: true,
+      show_weather: true,
+      kiosk_idle_seconds: 0,
       popups: null
     };
     this._activeView = "exterior";
@@ -49388,6 +51323,11 @@ var PassableHome3DCard = class extends LitElement {
       this._isMobile = Boolean(e.matches);
     };
     this._projectedLabels = [];
+    this._floatingMedia = [];
+    this._showSunPanel = false;
+    this._previewMinutes = null;
+    this._sunInfo = null;
+    this._zoomedAreaId = null;
     this._webglError = null;
     this._renderer = null;
     this._scene = null;
@@ -49403,11 +51343,22 @@ var PassableHome3DCard = class extends LitElement {
     this._needsRender = false;
     this._isRenderingFrame = false;
     this._labelCache = /* @__PURE__ */ new Map();
+    this._mediaCache = /* @__PURE__ */ new Map();
     this._labelsPendingDom = false;
+    this._mediaPendingDom = false;
     this._lastLabelStateSig = "";
+    this._lastMediaStateSig = "";
     this._projVec = new Vector3();
+    this._tmpFwd = new Vector3();
+    this._tmpRight = new Vector3();
+    this._compassDialEl = null;
     this._lastW = 0;
     this._lastH = 0;
+    this._lastFrameNow = 0;
+    this._lastInteractionAt = performance.now();
+    this._lastStateChangeAt = performance.now();
+    this._kioskTimer = null;
+    this._northSnapToggle = false;
     this._lastHassSig = "";
     this._trackedEntityIds = null;
     this._lastShadowEnvKey = "";
@@ -49444,6 +51395,8 @@ var PassableHome3DCard = class extends LitElement {
     const renderScale = Number.isFinite(rawScale) ? Math.max(0.4, Math.min(1, rawScale)) : quality === "low" ? 0.68 : 1;
     const rawBottomOffset = Number(config.bottom_offset);
     const bottomOffset = Number.isFinite(rawBottomOffset) ? Math.max(0, rawBottomOffset) : 0;
+    const rawKiosk = Number(config.kiosk_idle_seconds);
+    const kioskIdleSeconds = Number.isFinite(rawKiosk) ? Math.max(0, rawKiosk) : quality === "low" ? 90 : 0;
     this._config = {
       title: config.title || "",
       default_view: config.default_view || "exterior",
@@ -49461,6 +51414,14 @@ var PassableHome3DCard = class extends LitElement {
       heatmap_sensors: Array.isArray(config.heatmap_sensors) ? config.heatmap_sensors : null,
       lighting_mode: config.lighting_mode || "auto",
       enable_shadows: config.enable_shadows !== false,
+      season: config.season || "auto",
+      show_compass: config.show_compass !== false,
+      show_sun_arc: config.show_sun_arc !== false,
+      show_floating_media: config.show_floating_media !== false,
+      show_vehicles: config.show_vehicles !== false,
+      show_camera_fov: config.show_camera_fov !== false,
+      show_weather: config.show_weather !== false,
+      kiosk_idle_seconds: kioskIdleSeconds,
       popups: config.popups || null
     };
     this._activeView = this._config.default_view;
@@ -49474,6 +51435,14 @@ var PassableHome3DCard = class extends LitElement {
       this._house.setHeatmapMode(this._heatmap);
       this._house.setHeatmapScale(this._heatmapScale);
       this._house.setShowHeatmapPins(this._showHeatmapPins);
+      this._house.setSeason(this._config.season);
+      this._house.setEnvToggles({
+        showCompass: this._config.show_compass,
+        showSunArc: this._config.show_sun_arc,
+        showVehicles: this._config.show_vehicles,
+        showCameraFov: this._config.show_camera_fov,
+        showWeather: this._config.show_weather
+      });
       this._switchView(this._activeView, false);
       this._syncHass(true);
     }
@@ -49531,8 +51500,16 @@ var PassableHome3DCard = class extends LitElement {
     this._lastHassSig = "";
     this._lastShadowEnvKey = "";
     this._labelsPendingDom = false;
+    this._mediaPendingDom = false;
     this._labelCache.clear();
+    this._mediaCache.clear();
+    this._compassDialEl = null;
     this._lastLabelStateSig = "";
+    this._lastMediaStateSig = "";
+    if (this._kioskTimer) {
+      clearInterval(this._kioskTimer);
+      this._kioskTimer = null;
+    }
     const container = this.renderRoot?.querySelector(".canvas-stage");
     if (container) container.innerHTML = "";
   }
@@ -49549,6 +51526,13 @@ var PassableHome3DCard = class extends LitElement {
       this._rebuildLabelCache();
       if (this._showLabels && this._projectedLabels.length > 0) {
         this._projectLabelPositions();
+      }
+    }
+    if (changed.has("_floatingMedia") || changed.has("_activeView")) {
+      this._mediaPendingDom = false;
+      this._rebuildMediaCache();
+      if (this._config.show_floating_media && this._floatingMedia.length > 0) {
+        this._projectMediaPositions();
       }
     }
     if (changed.has("_isMobile") || changed.has("_selectedRoom") || changed.has("_customPopup")) {
@@ -49631,6 +51615,13 @@ var PassableHome3DCard = class extends LitElement {
         if (a.hvac_action !== void 0) sig += `a${a.hvac_action}`;
         if (a.effect !== void 0) sig += `f${a.effect}`;
         if (a.entity_picture !== void 0) sig += `p${a.entity_picture}`;
+        if (a.media_title !== void 0) sig += `t${a.media_title}`;
+        if (a.media_artist !== void 0) sig += `ma${a.media_artist}`;
+        if (a.app_name !== void 0) sig += `ap${a.app_name}`;
+        if (a.source !== void 0) sig += `sc${a.source}`;
+        if (a.volume_level !== void 0) sig += `vl${Math.round(Number(a.volume_level) * 100)}`;
+        if (Array.isArray(a.group_members)) sig += `gm${a.group_members.join(",")}`;
+        if (a.unit_of_measurement !== void 0) sig += `u${a.unit_of_measurement}`;
         if (id === "sun.sun" && a.elevation !== void 0) sig += `e${a.elevation}`;
       }
     }
@@ -49645,7 +51636,7 @@ var PassableHome3DCard = class extends LitElement {
       const width = container.clientWidth || 640;
       const height = container.clientHeight || (typeof this._config.height === "number" ? this._config.height : 540);
       const scene = new Scene();
-      const camera = new PerspectiveCamera(42, width / height, 0.5, 280);
+      const camera = new PerspectiveCamera(42, width / height, 0.5, 420);
       const renderer = new WebGLRenderer({
         antialias: !isLow,
         alpha: true,
@@ -49679,8 +51670,8 @@ var PassableHome3DCard = class extends LitElement {
       controls.enableDamping = true;
       controls.dampingFactor = isLow ? 0.14 : 0.08;
       controls.maxPolarAngle = Math.PI * 0.49;
-      controls.minDistance = 12;
-      controls.maxDistance = 115;
+      controls.minDistance = 10;
+      controls.maxDistance = 210;
       controls.addEventListener("change", () => {
         this._requestRender();
       });
@@ -49694,6 +51685,12 @@ var PassableHome3DCard = class extends LitElement {
         showHeatmapPins: this._showHeatmapPins,
         includeMsr2: this._config.include_msr2,
         heatmapSensors: this._config.heatmap_sensors,
+        season: this._config.season,
+        showCompass: this._config.show_compass,
+        showSunArc: this._config.show_sun_arc,
+        showVehicles: this._config.show_vehicles,
+        showCameraFov: this._config.show_camera_fov,
+        showWeather: this._config.show_weather,
         onAsyncUpdate: () => this._requestRender()
       });
       scene.add(house.root);
@@ -49706,13 +51703,18 @@ var PassableHome3DCard = class extends LitElement {
       const dom = renderer.domElement;
       dom.addEventListener("pointerdown", (e) => {
         this._downPos = { x: e.clientX, y: e.clientY };
+        this._markInteraction();
       });
+      dom.addEventListener("wheel", () => this._markInteraction(), { passive: true });
       dom.addEventListener("click", (e) => {
         const dist = Math.hypot(e.clientX - this._downPos.x, e.clientY - this._downPos.y);
         if (dist < 10) {
           this._handleCanvasClick(e);
         }
       });
+      if (!this._kioskTimer) {
+        this._kioskTimer = setInterval(() => this._checkKioskIdle(), 5e3);
+      }
       this._resizeObserver = new ResizeObserver(() => this._handleResize());
       this._resizeObserver.observe(container);
       house.setHeatmapMode(this._heatmap);
@@ -49743,16 +51745,42 @@ var PassableHome3DCard = class extends LitElement {
     this._renderer.setSize(w, h);
     this._requestRender();
   }
-  _switchView(view, animate = true) {
-    this._activeView = view;
-    if (!this._house || !this._camera || !this._controls) return;
-    this._house.setView(view);
-    this._syncHeatmapInfo();
-    this._markShadowsDirty();
-    const preset = this._house.getCameraPreset(view);
-    const targetPos = new Vector3(...preset.pos);
-    const targetLook = new Vector3(...preset.target);
-    if (!animate || _prefersReducedMotion()) {
+  _markInteraction() {
+    this._lastInteractionAt = performance.now();
+  }
+  _checkKioskIdle() {
+    const idleSec = Number(this._config.kiosk_idle_seconds || 0);
+    if (idleSec <= 0) return;
+    if (this._selectedRoom || this._customPopup) return;
+    const elapsedSec = (performance.now() - this._lastInteractionAt) / 1e3;
+    if (elapsedSec >= idleSec) {
+      if (this._activeView !== this._config.default_view || this._zoomedAreaId) {
+        this._zoomedAreaId = null;
+        this._house?.setSelectedRoom?.(null);
+        this._switchView(this._config.default_view, true);
+      }
+      if (this._previewMinutes !== null) {
+        this._previewMinutes = null;
+        this._house?.setPreviewTimeMinutes?.(null);
+        this._syncSunInfo();
+      }
+      this._showSunPanel = false;
+    }
+  }
+  _syncSunInfo() {
+    if (!this._house?.getSunInfo) return;
+    const info = this._house.getSunInfo();
+    if (!info) return;
+    const prev = this._sunInfo;
+    if (!prev || prev.sunriseMin !== info.sunriseMin || prev.sunsetMin !== info.sunsetMin || prev.currentMin !== info.currentMin || Math.abs((prev.elevation || 0) - (info.elevation || 0)) > 0.5) {
+      this._sunInfo = { ...info };
+    }
+  }
+  _animateCameraTo(posArr, targetArr, duration = 560) {
+    if (!this._camera || !this._controls) return;
+    const targetPos = new Vector3(...posArr);
+    const targetLook = new Vector3(...targetArr);
+    if (duration <= 0 || _prefersReducedMotion()) {
       this._camAnim = null;
       this._camera.position.copy(targetPos);
       this._controls.target.copy(targetLook);
@@ -49761,7 +51789,7 @@ var PassableHome3DCard = class extends LitElement {
     } else {
       this._camAnim = {
         startTime: performance.now(),
-        duration: 520,
+        duration,
         fromPos: this._camera.position.clone(),
         toPos: targetPos,
         fromLook: this._controls.target.clone(),
@@ -49770,13 +51798,43 @@ var PassableHome3DCard = class extends LitElement {
       this._requestRender();
     }
   }
+  _switchView(view, animate = true) {
+    this._activeView = view;
+    this._markInteraction();
+    if (!this._house || !this._camera || !this._controls) return;
+    this._house.setView(view, animate && !_prefersReducedMotion());
+    this._syncHeatmapInfo();
+    this._syncSunInfo();
+    this._markShadowsDirty();
+    const preset = this._house.getCameraPreset(view, this._camera.aspect || 1.6);
+    this._animateCameraTo(preset.pos, preset.target, animate ? 520 : 0);
+  }
+  _onCompassClick() {
+    this._markInteraction();
+    this._northSnapToggle = !this._northSnapToggle;
+    if (this._northSnapToggle && this._camera && this._controls) {
+      const dist = this._camera.position.distanceTo(this._controls.target);
+      const heading = Number(house_data_default.compassHeading ?? 161);
+      const nX = Math.sin(MathUtils.degToRad(heading));
+      const nZ = Math.cos(MathUtils.degToRad(heading));
+      const horiz = dist * 0.72;
+      const vert = dist * 0.68;
+      const t = this._controls.target;
+      this._animateCameraTo([t.x - nX * horiz, t.y + vert, t.z - nZ * horiz], [t.x, t.y, t.z], 520);
+    } else {
+      this._switchView(this._activeView, true);
+    }
+  }
   _syncHass(force = false) {
     if (!this._house) return;
     const sig = this._computeHassSignature(this.hass);
     if (!force && sig && sig === this._lastHassSig) return;
     this._lastHassSig = sig;
+    this._lastStateChangeAt = performance.now();
     const env = this._house.updateFromHass(this.hass);
     this._syncHeatmapInfo();
+    this._syncSunInfo();
+    this._syncMediaList();
     if (this._scene && env) {
       this.toggleAttribute("data-night", Boolean(env.isNight));
       this.toggleAttribute("data-dusk", Boolean(env.isDusk));
@@ -49814,6 +51872,8 @@ var PassableHome3DCard = class extends LitElement {
     this._isRenderingFrame = true;
     this._needsRender = false;
     let keepGoing = false;
+    const dtMs = this._lastFrameNow ? Math.min(80, Math.max(1, now2 - this._lastFrameNow)) : 16;
+    this._lastFrameNow = now2;
     if (this._camAnim) {
       const t = Math.min(1, (now2 - this._camAnim.startTime) / this._camAnim.duration);
       const ease = 1 - Math.pow(1 - t, 3);
@@ -49824,18 +51884,23 @@ var PassableHome3DCard = class extends LitElement {
     }
     const dampingChanged = this._controls.update();
     if (dampingChanged) keepGoing = true;
+    let floorsMoving = false;
     let skipDraw = false;
     if (this._house) {
-      const exteriorView = this._activeView === "exterior" || this._activeView === "back";
-      const wantWled = this._house.isAnimating && exteriorView;
+      floorsMoving = this._house.stepFloorTransitions(dtMs);
+      if (floorsMoving) keepGoing = true;
+      const isLow = this._config.quality === "low";
+      const idleSleep = isLow && now2 - Math.max(this._lastInteractionAt || 0, this._lastStateChangeAt || 0) > 3e4;
+      const wantExtAnim = !idleSleep && Boolean(this._house.hasContinuousExteriorAnim?.());
       const wantRobot = Boolean(this._house.isRobotAnimating);
-      if (wantWled || wantRobot) {
+      if (wantExtAnim || wantRobot) {
         keepGoing = true;
-        const interval = this._config.quality === "low" ? 125 : 50;
+        const interval = isLow ? 160 : 50;
         if (now2 - (this._lastAnimT || 0) >= interval) {
+          const dtSec = Math.min(0.16, (now2 - (this._lastAnimT || now2 - 50)) / 1e3);
           this._lastAnimT = now2;
-          this._house.tickAnimations(performance.now());
-        } else if (!this._needsRender && !dampingChanged && !this._camAnim) {
+          this._house.tickAnimations(performance.now(), dtSec);
+        } else if (!this._needsRender && !dampingChanged && !this._camAnim && !floorsMoving) {
           skipDraw = true;
         }
       }
@@ -49843,11 +51908,33 @@ var PassableHome3DCard = class extends LitElement {
     if (!skipDraw) {
       this._renderer.render(this._scene, this._camera);
       this._updateProjectedLabels();
+      this._updateProjectedMedia();
+      this._updateCompassDial();
     }
     this._isRenderingFrame = false;
     if ((keepGoing || this._needsRender) && this._rafId == null) {
       this._rafId = requestAnimationFrame((t) => this._renderFrame(t));
     }
+  }
+  _updateCompassDial() {
+    if (!this._config.show_compass || !this._camera || !this._controls) return;
+    if (!this._compassDialEl || !this._compassDialEl.isConnected) {
+      this._compassDialEl = this.renderRoot?.querySelector(".compass-dial") || null;
+    }
+    if (!this._compassDialEl) return;
+    const heading = Number(house_data_default.compassHeading ?? 161);
+    const hRad = MathUtils.degToRad(heading);
+    const nX = Math.sin(hRad);
+    const nZ = Math.cos(hRad);
+    this._tmpFwd.subVectors(this._controls.target, this._camera.position);
+    this._tmpFwd.y = 0;
+    if (this._tmpFwd.lengthSq() < 1e-6) return;
+    this._tmpFwd.normalize();
+    this._tmpRight.set(-this._tmpFwd.z, 0, this._tmpFwd.x);
+    const sx = nX * this._tmpRight.x + nZ * this._tmpRight.z;
+    const sy = nX * this._tmpFwd.x + nZ * this._tmpFwd.z;
+    const deg = MathUtils.radToDeg(Math.atan2(sx, sy));
+    this._compassDialEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;
   }
   _syncHeatmapInfo() {
     if (!this._house?.getHeatmapInfo) return;
@@ -49954,6 +52041,173 @@ var PassableHome3DCard = class extends LitElement {
       el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
     }
   }
+  _resolveMediaState(anchor, states) {
+    const candidates = [
+      anchor.entity_id,
+      anchor.ma_entity_id,
+      ...Array.isArray(anchor.fallback_entity_ids) ? anchor.fallback_entity_ids : []
+    ].filter(Boolean);
+    let bestId = anchor.entity_id;
+    let bestState = states[anchor.entity_id] || null;
+    for (const id of candidates) {
+      const s = states[id];
+      if (!s) continue;
+      if (s.state === "playing" || s.state === "paused" || s.state === "buffering" || s.state === "on") {
+        return { entityId: id, stateObj: s };
+      }
+      if (!bestState || bestState.state === "unavailable" || bestState.state === "unknown") {
+        bestId = id;
+        bestState = s;
+      }
+    }
+    return { entityId: bestId, stateObj: bestState };
+  }
+  _syncMediaList() {
+    if (!this._config.show_floating_media || !this._house) {
+      if (this._floatingMedia.length) {
+        this._floatingMedia = [];
+        this._lastMediaStateSig = "";
+        this._mediaCache.clear();
+        this._mediaPendingDom = false;
+      }
+      return false;
+    }
+    const anchors = this._house.getMediaAnchorsForView?.() || [];
+    const states = this.hass?.states || {};
+    const groupLeaders = /* @__PURE__ */ new Map();
+    for (const a of anchors) {
+      const { entityId, stateObj } = this._resolveMediaState(a, states);
+      const gm = stateObj?.attributes?.group_members;
+      if (Array.isArray(gm) && gm.length > 1) {
+        const leader = gm[0];
+        if (!groupLeaders.has(leader)) groupLeaders.set(leader, gm);
+      } else if (stateObj?.attributes?.group_members?.length === 1) {
+        groupLeaders.set(entityId, stateObj.attributes.group_members);
+      }
+    }
+    const items = [];
+    for (const a of anchors) {
+      const { entityId, stateObj } = this._resolveMediaState(a, states);
+      const st = stateObj?.state || "off";
+      const attrs = stateObj?.attributes || {};
+      const isPlaying = st === "playing" || st === "buffering";
+      const isActive = isPlaying || st === "paused" || Boolean(a.isTv || a.kind === "tv") && st === "on";
+      const gm = Array.isArray(attrs.group_members) ? attrs.group_members : [];
+      const isFollower = gm.length > 1 && gm[0] !== a.entity_id && gm[0] !== entityId;
+      const groupCount = gm.length > 1 && !isFollower ? gm.length - 1 : 0;
+      const title = attrs.media_title || attrs.app_name || attrs.source || (isActive ? a.isTv || a.kind === "tv" ? "On" : "Playing" : "");
+      const artist = attrs.media_artist || attrs.media_album_name || "";
+      const artwork = attrs.entity_picture || "";
+      items.push({
+        id: a.id || a.entity_id,
+        entityId,
+        label: a.label,
+        area_id: a.area_id,
+        kind: a.isTv || a.kind === "tv" ? "tv" : "speaker",
+        state: st,
+        isPlaying,
+        isActive,
+        isFollower,
+        groupCount,
+        title,
+        artist,
+        artwork
+      });
+    }
+    const sig = `${this._activeView}|` + items.map(
+      (i) => `${i.id}:${i.entityId},${i.state},${i.isFollower ? 1 : 0},${i.groupCount},${i.title},${i.artist},${i.artwork}`
+    ).join("|");
+    if (sig !== this._lastMediaStateSig) {
+      this._lastMediaStateSig = sig;
+      this._floatingMedia = items;
+      this._mediaCache.clear();
+      this._mediaPendingDom = true;
+      return true;
+    }
+    return false;
+  }
+  _rebuildMediaCache() {
+    this._mediaCache.clear();
+    this.renderRoot?.querySelectorAll(".media-anchor[data-media-id]").forEach((el) => {
+      el.style.display = "none";
+      this._mediaCache.set(el.dataset.mediaId, el);
+    });
+  }
+  _updateProjectedMedia() {
+    if (!this._config.show_floating_media || !this._house || !this._camera || !this._renderer) {
+      if (this._floatingMedia.length) this._syncMediaList();
+      return;
+    }
+    const pending = this._syncMediaList();
+    if (pending || this._mediaPendingDom) return;
+    this._projectMediaPositions();
+  }
+  _projectMediaPositions() {
+    if (this._mediaPendingDom || !this._config.show_floating_media || !this._house || !this._camera || !this._renderer) {
+      return;
+    }
+    const anchors = this._house.getMediaAnchorsForView?.() || [];
+    if (!anchors.length) return;
+    const canvas = this._renderer.domElement;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (w < 10 || h < 10) return;
+    let cacheValid = this._mediaCache.size === anchors.length;
+    if (cacheValid) {
+      for (const a of anchors) {
+        const key = a.id || a.entity_id;
+        const el = this._mediaCache.get(key);
+        if (!el || !el.isConnected || el.dataset.mediaId !== key) {
+          cacheValid = false;
+          break;
+        }
+      }
+    }
+    if (!cacheValid) {
+      this._rebuildMediaCache();
+    }
+    this._camera.updateMatrixWorld();
+    for (const a of anchors) {
+      const el = this._mediaCache.get(a.id || a.entity_id);
+      if (!el) continue;
+      this._projVec.copy(a.worldPos).project(this._camera);
+      if (this._projVec.z > 1 || this._projVec.z < -1) {
+        el.style.display = "none";
+        continue;
+      }
+      const sx = Math.round((this._projVec.x * 0.5 + 0.5) * w);
+      const sy = Math.round((-this._projVec.y * 0.5 + 0.5) * h);
+      if (sx < 14 || sx > w - 14 || sy < 44 || sy > h - 62) {
+        el.style.display = "none";
+        continue;
+      }
+      el.style.display = "inline-flex";
+      el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -100%)`;
+    }
+  }
+  _toggleMediaPlayPause(e, entityId) {
+    e.stopPropagation();
+    this._markInteraction();
+    if (!this.hass || !entityId) return;
+    this.hass.callService("media_player", "media_play_pause", { entity_id: entityId });
+  }
+  _openMediaPopup(item) {
+    this._markInteraction();
+    const customCfg = this._resolveCardPopup("device", item.entityId);
+    if (customCfg) {
+      this._openCustomPopup(item.label || item.entityId, customCfg);
+      return;
+    }
+    if (typeof customElements !== "undefined" && customElements.get("passable-media-player-card") || typeof window !== "undefined" && window.loadCardHelpers) {
+      this._openCustomPopup(item.label || "Media Player", {
+        type: "custom:passable-media-player-card",
+        entity: item.entityId,
+        compact: true
+      });
+      return;
+    }
+    _fireMoreInfo(this, item.entityId);
+  }
   _handleCanvasClick(e) {
     if (!this._house || !this._camera || !this._renderer) return;
     const rect = this._renderer.domElement.getBoundingClientRect();
@@ -50037,12 +52291,40 @@ var PassableHome3DCard = class extends LitElement {
     return null;
   }
   _openRoomTarget(areaId, roomName) {
+    this._markInteraction();
+    this._zoomedAreaId = areaId;
+    if (this._house) {
+      this._house.setSelectedRoom?.(areaId);
+      const targetFloor = this._house.getFloorViewForArea?.(areaId);
+      const isExt = this._activeView === "exterior" || this._activeView === "back";
+      if (targetFloor && isExt) {
+        this._activeView = targetFloor;
+        this._house.setView(targetFloor, !_prefersReducedMotion());
+      }
+      const preset = this._house.getRoomCameraPreset?.(
+        areaId,
+        this._activeView,
+        !this._isMobile,
+        this._camera?.aspect || 1.6
+      );
+      if (preset) {
+        this._animateCameraTo(preset.pos, preset.target, 620);
+      }
+    }
     const customCfg = this._resolveCardPopup("room", areaId, null, areaId);
     if (customCfg) {
       this._openCustomPopup(roomName, customCfg);
-    } else {
-      this._openRoomPopup(areaId, roomName);
+      return;
     }
+    const isOutdoor = areaId === "driveway" || areaId === "backyard" || areaId === "front_porch";
+    if (!isOutdoor && (typeof customElements !== "undefined" && customElements.get("passable-room-card") || typeof window !== "undefined" && window.loadCardHelpers)) {
+      this._openCustomPopup(roomName, {
+        type: "custom:passable-room-card",
+        area: areaId
+      });
+      return;
+    }
+    this._openRoomPopup(areaId, roomName);
   }
   _openRoomPopup(areaId, roomName) {
     this._popupOpenedAt = performance.now();
@@ -50215,6 +52497,14 @@ var PassableHome3DCard = class extends LitElement {
     this._selectedRoom = null;
     this._customPopup = null;
     this._destroyPopupCard();
+    if (this._zoomedAreaId) {
+      this._zoomedAreaId = null;
+      this._house?.setSelectedRoom?.(null);
+      if (this._house && this._camera) {
+        const preset = this._house.getCameraPreset(this._activeView, this._camera.aspect || 1.6);
+        this._animateCameraTo(preset.pos, preset.target, 520);
+      }
+    }
   }
   _toggleLight(entityId) {
     if (!this.hass || !entityId) return;
@@ -50279,6 +52569,35 @@ var PassableHome3DCard = class extends LitElement {
   _toggleLabels() {
     this._showLabels = !this._showLabels;
     this._requestRender();
+  }
+  _toggleSunPanel() {
+    this._markInteraction();
+    this._showSunPanel = !this._showSunPanel;
+    if (this._showSunPanel && (this._activeView !== "exterior" && this._activeView !== "back")) {
+      this._switchView("exterior", true);
+    }
+    this._syncSunInfo();
+  }
+  _onSunSliderInput(val) {
+    this._markInteraction();
+    const minutes = Math.max(0, Math.min(1439, Number(val)));
+    this._previewMinutes = minutes;
+    if (this._house) {
+      this._house.setPreviewTimeMinutes?.(minutes);
+      this._syncSunInfo();
+      this._markShadowsDirty();
+      this._syncHass(true);
+    }
+  }
+  _resetSunSlider() {
+    this._markInteraction();
+    this._previewMinutes = null;
+    if (this._house) {
+      this._house.setPreviewTimeMinutes?.(null);
+      this._syncSunInfo();
+      this._markShadowsDirty();
+      this._syncHass(true);
+    }
   }
   _computeSummary() {
     const states = this.hass?.states || {};
@@ -50369,6 +52688,13 @@ var PassableHome3DCard = class extends LitElement {
                   <ha-icon icon="mdi:label-outline"></ha-icon>
                 </button>
                 <button
+                  class="icon-circle-btn ${this._showSunPanel ? "active" : ""}"
+                  title="Sun Path & Time Preview"
+                  @click=${() => this._toggleSunPanel()}
+                >
+                  <ha-icon icon="mdi:sun-clock"></ha-icon>
+                </button>
+                <button
                   class="icon-circle-btn"
                   title="Lighting: ${this._lightingMode}"
                   @click=${() => this._cycleLightingMode()}
@@ -50392,6 +52718,131 @@ var PassableHome3DCard = class extends LitElement {
               </div>
             </div>
           </div>
+
+          <!-- 2D Interactive Compass Rose -->
+          ${this._config.show_compass ? html`
+                <button
+                  class="hud-compass"
+                  title="Click to align North / reset view"
+                  @click=${() => this._onCompassClick()}
+                >
+                  <span class="compass-dial">
+                    <span class="compass-n">N</span>
+                    <span class="compass-needle-n"></span>
+                    <span class="compass-needle-s"></span>
+                  </span>
+                </button>
+              ` : ""}
+
+          <!-- Projected floating media cards & speaker pins -->
+          ${this._config.show_floating_media && this._floatingMedia.length > 0 ? html`
+                <div class="floating-media-layer">
+                  ${this._floatingMedia.map(
+      (m) => m.isActive && !m.isFollower ? html`
+                          <div
+                            class="media-anchor media-card ${m.isPlaying ? "is-playing" : ""}"
+                            data-media-id=${m.id}
+                            @click=${(e) => {
+        e.stopPropagation();
+        this._openMediaPopup(m);
+      }}
+                          >
+                            ${m.artwork ? html`<img class="media-art" src=${m.artwork} alt="" />` : html`
+                                  <span class="media-art-fallback">
+                                    <ha-icon
+                                      icon="${m.kind === "tv" ? "mdi:television" : "mdi:speaker"}"
+                                    ></ha-icon>
+                                  </span>
+                                `}
+                            <div class="media-meta">
+                              <div class="media-title-row">
+                                <span class="media-title">${m.title || m.label}</span>
+                                ${m.groupCount > 0 ? html`<span class="media-group-badge">+${m.groupCount}</span>` : ""}
+                              </div>
+                              <div class="media-sub">
+                                ${m.isPlaying ? html`<span class="media-eq"><i></i><i></i><i></i></span>` : ""}
+                                <span class="media-artist">${m.artist || m.label}</span>
+                              </div>
+                            </div>
+                            <button
+                              class="media-pp-btn"
+                              aria-label="${m.isPlaying ? "Pause" : "Play"}"
+                              @click=${(e) => this._toggleMediaPlayPause(e, m.entityId)}
+                            >
+                              <ha-icon
+                                icon="${m.isPlaying ? "mdi:pause" : "mdi:play"}"
+                              ></ha-icon>
+                            </button>
+                          </div>
+                        ` : m.isFollower ? html`
+                          <button
+                            class="media-anchor media-pin is-follower"
+                            data-media-id=${m.id}
+                            title="${m.label} (Grouped)"
+                            @click=${(e) => {
+        e.stopPropagation();
+        this._openMediaPopup(m);
+      }}
+                          >
+                            <ha-icon icon="mdi:link-variant"></ha-icon>
+                          </button>
+                        ` : html`
+                          <button
+                            class="media-anchor media-pin"
+                            data-media-id=${m.id}
+                            title="${m.label}"
+                            @click=${(e) => {
+        e.stopPropagation();
+        this._openMediaPopup(m);
+      }}
+                          >
+                            <ha-icon
+                              icon="${m.kind === "tv" ? "mdi:television" : "mdi:speaker"}"
+                            ></ha-icon>
+                          </button>
+                        `
+    )}
+                </div>
+              ` : ""}
+
+          <!-- Sun Path Time-of-Day Scrubber -->
+          ${this._showSunPanel && this._sunInfo ? html`
+                <div class="sun-panel-wrap">
+                  <div class="sun-panel">
+                    <span class="sun-edge">
+                      <ha-icon icon="mdi:weather-sunny"></ha-icon>
+                      ${formatMinutes12h(this._sunInfo.sunriseMin)}
+                    </span>
+                    <input
+                      class="sun-slider"
+                      type="range"
+                      min="0"
+                      max="1439"
+                      step="5"
+                      .value=${String(
+      this._previewMinutes !== null ? this._previewMinutes : Math.round(this._sunInfo.currentMin || 720)
+    )}
+                      @input=${(e) => this._onSunSliderInput(e.target.value)}
+                    />
+                    <span class="sun-now">
+                      ${formatMinutes12h(
+      this._previewMinutes !== null ? this._previewMinutes : this._sunInfo.currentMin || 720
+    )}
+                    </span>
+                    <span class="sun-edge">
+                      ${formatMinutes12h(this._sunInfo.sunsetMin)}
+                    </span>
+                    ${this._previewMinutes !== null ? html`
+                          <button
+                            class="sun-live-btn"
+                            @click=${() => this._resetSunSlider()}
+                          >
+                            Live
+                          </button>
+                        ` : ""}
+                  </div>
+                </div>
+              ` : ""}
 
           <!-- Projected 2D room labels -->
           ${this._showLabels && this._projectedLabels.length > 0 ? html`
@@ -50528,6 +52979,14 @@ var PassableHome3DCard = class extends LitElement {
     const contacts = rb.contacts || [];
     const temp = rb.temperature ? states[rb.temperature]?.state : null;
     const motion = rb.motion ? states[rb.motion]?.state === "on" : false;
+    const roomMedia = HOUSE_MEDIA_ANCHORS.filter((a) => a.area_id === area_id);
+    const isOutdoor = area_id === "driveway" || area_id === "backyard" || area_id === "front_porch";
+    const ev9Home = states["device_tracker.ev9_location"]?.state === "home" || states["input_boolean.megan_car_home"]?.state === "on";
+    const ev9Plugged = states["binary_sensor.ev9_ev_battery_plug"]?.state === "on" || states["binary_sensor.span_panel_drive_car_charger_ev_connected"]?.state === "on";
+    const ev9Charging = states["binary_sensor.ev9_ev_battery_charge"]?.state === "on" || states["binary_sensor.span_panel_drive_car_charger_charging"]?.state === "on";
+    const ev9Watts = Number(states["sensor.ev9_ev_charging_power"]?.state || 0);
+    const tacomaHome = states["input_boolean.myles_car_home"]?.state === "on";
+    const solarKw = Number(states["sensor.my_home_solar_power"]?.state || 0);
     const inner = html`
       ${this._isMobile ? html`<div class="sheet-drag-handle"></div>` : ""}
       <div class="popup-header">
@@ -50614,7 +53073,48 @@ var PassableHome3DCard = class extends LitElement {
                   `;
     })}
               </div>
+            ` : isOutdoor ? html`
+              <div class="section-label">Property Status</div>
+              <div class="chip-grid">
+                ${area_id === "driveway" ? html`
+                      <span class="entity-chip ${ev9Home ? "ok" : ""}">
+                        <ha-icon icon="mdi:car-electric"></ha-icon>
+                        EV9: ${ev9Home ? ev9Charging ? `Charging (${Math.round(ev9Watts)}W)` : ev9Plugged ? "Plugged In" : "Home" : "Away"}
+                      </span>
+                      <span class="entity-chip ${tacomaHome ? "ok" : ""}">
+                        <ha-icon icon="mdi:car-pickup"></ha-icon>
+                        Tacoma: ${tacomaHome ? "Home" : "Away"}
+                      </span>
+                    ` : ""}
+                ${area_id === "backyard" && Number.isFinite(solarKw) ? html`
+                      <span class="entity-chip ok">
+                        <ha-icon icon="mdi:solar-power-variant"></ha-icon>
+                        Solar: ${solarKw.toFixed(2)} kW
+                      </span>
+                    ` : ""}
+              </div>
             ` : html`<div class="empty-note">No mapped lights in this room yet.</div>`}
+
+        ${roomMedia.length > 0 ? html`
+              <div class="section-label">Media</div>
+              <div class="chip-grid">
+                ${roomMedia.map((a) => {
+      const { entityId, stateObj } = this._resolveMediaState(a, states);
+      const st = stateObj?.state || "off";
+      const active = st === "playing" || st === "paused" || st === "on";
+      const title = stateObj?.attributes?.media_title || stateObj?.attributes?.app_name || st;
+      return html`
+                    <button
+                      class="entity-chip ${active ? "ok" : ""}"
+                      @click=${() => this._openMediaPopup({ entityId, label: a.label })}
+                    >
+                      <ha-icon icon="${a.isTv ? "mdi:television" : "mdi:speaker"}"></ha-icon>
+                      <span>${a.label}: ${title}</span>
+                    </button>
+                  `;
+    })}
+              </div>
+            ` : ""}
 
         ${locks.length > 0 || contacts.length > 0 || windows.length > 0 ? html`
               <div class="section-label">Openings & Security</div>
@@ -50774,7 +53274,7 @@ var PassableHome3DCard = class extends LitElement {
         top: 12px;
         left: 12px;
         right: 12px;
-        z-index: 5;
+        z-index: 7;
         pointer-events: none;
       }
 
@@ -50880,6 +53380,313 @@ var PassableHome3DCard = class extends LitElement {
         transform: scale(0.92);
       }
 
+      .hud-compass {
+        position: absolute;
+        top: 64px;
+        left: 12px;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.24));
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, #ffffff) 92%,
+          transparent
+        );
+        color: var(--md-sys-color-on-surface, #1a1c1e);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        z-index: 7;
+        transition: transform 0.15s var(--md-sys-motion-expressive-spatial, ease);
+      }
+
+      .hud-compass:active {
+        transform: scale(0.92);
+      }
+
+      .compass-dial {
+        position: relative;
+        width: 34px;
+        height: 34px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        will-change: transform;
+      }
+
+      .compass-n {
+        position: absolute;
+        top: -1px;
+        font-size: 9px;
+        font-weight: 800;
+        color: #dc2626;
+        line-height: 1;
+      }
+
+      .compass-needle-n {
+        position: absolute;
+        top: 9px;
+        width: 0;
+        height: 0;
+        border-left: 3.5px solid transparent;
+        border-right: 3.5px solid transparent;
+        border-bottom: 9px solid #dc2626;
+      }
+
+      .compass-needle-s {
+        position: absolute;
+        bottom: 7px;
+        width: 0;
+        height: 0;
+        border-left: 3.5px solid transparent;
+        border-right: 3.5px solid transparent;
+        border-top: 9px solid currentColor;
+        opacity: 0.42;
+      }
+
+      .floating-media-layer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 5;
+      }
+
+      .media-anchor {
+        position: absolute;
+        left: 0;
+        top: 0;
+        display: none;
+        pointer-events: auto;
+        will-change: transform;
+      }
+
+      .media-card {
+        align-items: center;
+        gap: 7px;
+        max-width: 196px;
+        padding: 5px 7px 5px 5px;
+        border-radius: 14px;
+        border: 1px solid rgba(128, 128, 128, 0.24);
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container-high, #ffffff) 95%,
+          transparent
+        );
+        color: var(--md-sys-color-on-surface, #1a1c1e);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+        cursor: pointer;
+      }
+
+      .media-card.is-playing {
+        border-color: color-mix(in srgb, var(--md-sys-color-primary, #0284c7) 65%, transparent);
+      }
+
+      .media-art,
+      .media-art-fallback {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        flex-shrink: 0;
+        object-fit: cover;
+      }
+
+      .media-art-fallback {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--md-sys-color-secondary-container, rgba(2, 132, 199, 0.16));
+        color: var(--md-sys-color-on-secondary-container, #0284c7);
+        --mdc-icon-size: 16px;
+      }
+
+      .media-meta {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        max-width: 112px;
+      }
+
+      .media-title-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .media-title {
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .media-group-badge {
+        font-size: 9px;
+        font-weight: 800;
+        padding: 1px 4px;
+        border-radius: 999px;
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+        flex-shrink: 0;
+      }
+
+      .media-sub {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 10px;
+        opacity: 0.74;
+        min-width: 0;
+      }
+
+      .media-artist {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .media-eq {
+        display: inline-flex;
+        align-items: flex-end;
+        gap: 1.5px;
+        height: 9px;
+        flex-shrink: 0;
+      }
+
+      .media-eq i {
+        display: block;
+        width: 2px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--md-sys-color-primary, #0284c7);
+        animation: home3d-eq 0.9s ease-in-out infinite;
+      }
+
+      .media-eq i:nth-child(2) {
+        animation-delay: 0.2s;
+      }
+
+      .media-eq i:nth-child(3) {
+        animation-delay: 0.4s;
+      }
+
+      @keyframes home3d-eq {
+        0%, 100% { height: 3px; }
+        50% { height: 9px; }
+      }
+
+      .media-pp-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        cursor: pointer;
+        background: var(--md-sys-color-secondary-container, rgba(2, 132, 199, 0.16));
+        color: var(--md-sys-color-on-secondary-container, #0284c7);
+        --mdc-icon-size: 14px;
+        padding: 0;
+      }
+
+      .media-pin {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: 1px solid rgba(128, 128, 128, 0.28);
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        cursor: pointer;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, #ffffff) 90%,
+          transparent
+        );
+        color: var(--md-sys-color-on-surface-variant, #475569);
+        --mdc-icon-size: 13px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+      }
+
+      .media-pin.is-follower {
+        width: 20px;
+        height: 20px;
+        color: var(--md-sys-color-primary, #0284c7);
+        border-color: color-mix(in srgb, var(--md-sys-color-primary, #0284c7) 48%, transparent);
+        --mdc-icon-size: 11px;
+      }
+
+      .sun-panel-wrap {
+        position: absolute;
+        bottom: 64px;
+        left: 12px;
+        right: 12px;
+        display: flex;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 7;
+      }
+
+      .sun-panel {
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, #ffffff) 94%,
+          transparent
+        );
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(128, 128, 128, 0.2));
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+        font-size: 11px;
+        font-weight: 700;
+        max-width: min(480px, 94%);
+      }
+
+      .sun-edge {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        white-space: nowrap;
+        opacity: 0.76;
+        --mdc-icon-size: 14px;
+      }
+
+      .sun-now {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        min-width: 58px;
+        text-align: center;
+        color: var(--md-sys-color-primary, #0284c7);
+      }
+
+      .sun-slider {
+        width: 140px;
+        accent-color: var(--md-sys-color-primary, #0284c7);
+        cursor: pointer;
+      }
+
+      .sun-live-btn {
+        border: none;
+        border-radius: 999px;
+        padding: 3px 9px;
+        font-size: 10px;
+        font-weight: 700;
+        cursor: pointer;
+        background: var(--md-sys-color-primary, #0284c7);
+        color: var(--md-sys-color-on-primary, #ffffff);
+      }
+
       .label-layer {
         position: absolute;
         inset: 0;
@@ -50940,7 +53747,7 @@ var PassableHome3DCard = class extends LitElement {
         display: flex;
         justify-content: center;
         pointer-events: none;
-        z-index: 5;
+        z-index: 7;
       }
 
       .heatmap-legend {
@@ -51028,7 +53835,7 @@ var PassableHome3DCard = class extends LitElement {
         display: flex;
         justify-content: center;
         pointer-events: none;
-        z-index: 5;
+        z-index: 7;
       }
 
       .floor-bar {
@@ -51102,7 +53909,7 @@ var PassableHome3DCard = class extends LitElement {
         display: flex;
         justify-content: center;
         pointer-events: none;
-        z-index: 5;
+        z-index: 7;
       }
 
       .heatmap-legend {
@@ -51535,10 +54342,12 @@ var PassableHome3DCard = class extends LitElement {
       @media (prefers-reduced-motion: reduce) {
         .viewport,
         .icon-circle-btn,
+        .hud-compass,
         .room-pill,
         .floor-pill,
         .hm-ctrl-btn,
         .hm-icon-btn,
+        .media-eq i,
         .mobile-sheet {
           transition: none !important;
           animation: none !important;
@@ -51665,6 +54474,69 @@ var PassableHome3DCardEditor = class extends LitElement {
             @change=${(e) => this._update("enable_shadows", e.target.checked)}
           />
           <span>Enable Shadows</span>
+        </label>
+        <label>
+          <span>Tree Season</span>
+          <select
+            .value=${c.season || "auto"}
+            @change=${(e) => this._update("season", e.target.value)}
+          >
+            <option value="auto">Auto (New England)</option>
+            <option value="winter">Winter (Bare)</option>
+            <option value="spring">Spring</option>
+            <option value="summer">Summer</option>
+            <option value="fall">Fall Foliage</option>
+          </select>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.show_compass !== false}
+            @change=${(e) => this._update("show_compass", e.target.checked)}
+          />
+          <span>Show Compass & Sun Arc</span>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.show_floating_media !== false}
+            @change=${(e) => this._update("show_floating_media", e.target.checked)}
+          />
+          <span>Show Floating Media Boxes</span>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.show_vehicles !== false}
+            @change=${(e) => this._update("show_vehicles", e.target.checked)}
+          />
+          <span>Show Driveway Vehicles</span>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.show_camera_fov !== false}
+            @change=${(e) => this._update("show_camera_fov", e.target.checked)}
+          />
+          <span>Show Camera FOV Cones</span>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            .checked=${c.show_weather !== false}
+            @change=${(e) => this._update("show_weather", e.target.checked)}
+          />
+          <span>Show Weather Effects</span>
+        </label>
+        <label>
+          <span>Kiosk Idle Return (seconds, 0 = off)</span>
+          <input
+            type="number"
+            min="0"
+            max="600"
+            .value=${String(c.kiosk_idle_seconds ?? 0)}
+            @change=${(e) => this._update("kiosk_idle_seconds", Number(e.target.value))}
+          />
         </label>
       </div>
     `;

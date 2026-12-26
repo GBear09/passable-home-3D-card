@@ -4,6 +4,8 @@ import {
   createFurniturePalette,
   buildRoomFurniture,
   buildRoborockRobot,
+  addSmartSpeaker,
+  HOUSE_MEDIA_ANCHORS,
 } from "./furniture-builder.js";
 import {
   RoborockTracker,
@@ -16,9 +18,25 @@ import {
   MAX_HEATMAP_SENSORS,
   createHeatmapUniforms,
   patchMaterialWithHeatmap,
+  patchMaterialWithFloorFade,
   evalThermalColor,
   computeAdaptiveRange,
 } from "./heatmap.js";
+import {
+  DRIVEWAY_STALLS,
+  resolveSeason,
+  getDayOfYear,
+  computeSunPosition,
+  buildKiaEV9,
+  buildToyotaTacoma,
+  buildEVChargingCable,
+  buildCompassAndSunArc,
+  buildCameraFovCones,
+  buildSolarStreak,
+  buildWeatherSystem,
+} from "./vehicles-and-env.js";
+
+export { HOUSE_MEDIA_ANCHORS };
 
 const COLOR_CREAM_TRIM = 0xf2ece1;
 const COLOR_DRYWALL = 0xf0ebe3;
@@ -47,6 +65,23 @@ function pointInPolygon2D(px, pz, poly) {
   }
   return inside;
 }
+
+function distToPolygonEdges2D(px, pz, poly) {
+  if (!poly || poly.length < 2) return Infinity;
+  let best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const ax = poly[j][0], az = poly[j][1];
+    const bx = poly[i][0], bz = poly[i][1];
+    const abx = bx - ax, abz = bz - az;
+    const lenSq = abx * abx + abz * abz;
+    const t = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq)) : 0;
+    const d = Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+const FLOOR_TAU = 140; // matches NeonPlan 3D FLOOR_TAU = 140ms smooth easing
 
 function getBounds(poly) {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -454,7 +489,36 @@ export class HouseScene {
     this.floorHeatmapUniforms = this.houseData.floors.map((f) => ({
       uFloorDeltaY: { value: 0.0 },
       uFloorIndex: { value: f.index },
+      uFloorFade: { value: 1.0 },
     }));
+    this.extFadeUniforms = { uFloorFade: { value: 1.0 } };
+    this.siteFadeUniforms = { uFloorFade: { value: 1.0 } };
+    this._groupTransitions = [];
+    this.seasonMode = options.season || "auto";
+    this.showCompass = options.showCompass !== false;
+    this.showSunArc = options.showSunArc !== false;
+    this.showVehicles = options.showVehicles !== false;
+    this.showCameraFov = options.showCameraFov !== false;
+    this.showWeather = options.showWeather !== false;
+    this._previewMinutes = null;
+    this._selectedAreaId = null;
+    this._forest = null;
+    this._vehicles = null;
+    this._evCable = null;
+    this._compass = null;
+    this._fovCones = null;
+    this._solarStreak = null;
+    this._weather = null;
+    this._groundMat = null;
+    this.speakerIndicators = [];
+    this._solarRatio = 0;
+    this._evCharging = false;
+    this._evConnected = false;
+    this._evTargetWorld = new THREE.Vector3(-15.8, 1.6, 18.0);
+    this._cameraAlertActive = false;
+    this._weatherKind = "clear";
+    this._lastSunInfo = { elevation: 35, azimuth: 190, sunriseMin: 432, sunsetMin: 976, isNight: false, isDusk: false };
+
     this.heatmapScale = options.heatmapScale || "adaptive";
     this.showHeatmapPins = options.showHeatmapPins !== false;
     this.heatmapInfo = {
@@ -481,6 +545,7 @@ export class HouseScene {
     this._buildExteriorArchitecture();
     this._buildSiteAndBackyard();
     this._buildCameraPins();
+    this._initFadeBindings();
   }
 
   _initMaterials() {
@@ -640,9 +705,89 @@ export class HouseScene {
       this.floorHeatmapUniforms[floorIndex] = {
         uFloorDeltaY: { value: 0.0 },
         uFloorIndex: { value: floorIndex },
+        uFloorFade: { value: 1.0 },
       };
     }
     return this.floorHeatmapUniforms[floorIndex];
+  }
+
+  /**
+   * Clone shared materials per top-level animated group so each floor/exterior/site
+   * owns an independent uFloorFade uniform without compiling extra shader programs.
+   */
+  _bindGroupFadeMaterials(group, fadeUniforms) {
+    if (!group || !fadeUniforms?.uFloorFade) return;
+    const matMap = new Map();
+    const wrap = (mat) => {
+      if (!mat) return mat;
+      // Skip additive sprites/glows/lines or already-bound materials targeting this exact uniform
+      if (mat.isSpriteMaterial || mat.isLineBasicMaterial || mat.isPointsMaterial) return mat;
+      if (mat.blending === THREE.AdditiveBlending) return mat;
+      if (mat.userData?.fadeGroupRef === fadeUniforms.uFloorFade) return mat;
+      if (mat.userData?.heatmapPatched) return mat;
+      if (!matMap.has(mat)) {
+        const cloned = mat.clone();
+        cloned.userData = {
+          ...(mat.userData || {}),
+          fadeGroupRef: fadeUniforms.uFloorFade,
+          floorFadePatched: false,
+          heatmapPatched: false,
+        };
+        patchMaterialWithFloorFade(cloned, fadeUniforms);
+        matMap.set(mat, cloned);
+      }
+      return matMap.get(mat);
+    };
+    group.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      if (obj.userData?.skipFloorFade) return;
+      if (Array.isArray(obj.material)) {
+        obj.material = obj.material.map(wrap);
+      } else {
+        obj.material = wrap(obj.material);
+      }
+    });
+  }
+
+  _initFadeBindings() {
+    this._groupTransitions = [];
+    for (let i = 0; i < this.floorGroups.length; i++) {
+      const fg = this.floorGroups[i];
+      const u = this._getFloorHeatmapUniforms(i);
+      this._bindGroupFadeMaterials(fg, u);
+      this._groupTransitions.push({
+        key: `floor_${i}`,
+        group: fg,
+        uniforms: u,
+        y: fg.position.y,
+        ty: fg.position.y,
+        fade: 1,
+        tfade: 1,
+        trueFloorY: this.houseData.floors[i]?.floorY || 0,
+      });
+    }
+    this._bindGroupFadeMaterials(this.exteriorGroup, this.extFadeUniforms);
+    this._groupTransitions.push({
+      key: "exterior",
+      group: this.exteriorGroup,
+      uniforms: this.extFadeUniforms,
+      y: 0,
+      ty: 0,
+      fade: 1,
+      tfade: 1,
+      trueFloorY: 0,
+    });
+    this._bindGroupFadeMaterials(this.siteGroup, this.siteFadeUniforms);
+    this._groupTransitions.push({
+      key: "site",
+      group: this.siteGroup,
+      uniforms: this.siteFadeUniforms,
+      y: 0,
+      ty: 0,
+      fade: 1,
+      tfade: 1,
+      trueFloorY: 0,
+    });
   }
 
   _getFloorDrywallAltMat(floorIndex = 0) {
@@ -680,20 +825,104 @@ export class HouseScene {
 
   _findClosestRoomColor(px, pz, floor) {
     const colors = this.overrides?.roomColors || {};
+    for (const sp of floor.spaces || []) {
+      if (pointInPolygon2D(px, pz, sp.polygon)) {
+        return sp.isCloset ? "#e6e2da" : colors[sp.area_id] || null;
+      }
+    }
     let best = null;
     let bestD = Infinity;
     for (const sp of floor.spaces || []) {
       if (sp.isCloset) continue;
-      if (pointInPolygon2D(px, pz, sp.polygon)) {
-        return colors[sp.area_id] || null;
-      }
-      const d = Math.hypot(px - sp.centroid[0], pz - sp.centroid[1]);
+      const d = distToPolygonEdges2D(px, pz, sp.polygon);
       if (d < bestD) {
         bestD = d;
         best = sp.area_id;
       }
     }
     return best ? colors[best] || null : null;
+  }
+
+  _probeRoomSideColor(px, pz, nx, nz, sideSign, floor) {
+    // Master Bedroom accent wall: ONLY the headboard wall at Z ≈ 1.375 facing +Z into Master Bedroom
+    if (
+      floor.index === 2 &&
+      Math.abs(nz) > 0.7 &&
+      Math.abs(pz - 1.375) < 0.55 &&
+      px >= 2.15 &&
+      px <= 14.0 &&
+      nz * sideSign > 0.5
+    ) {
+      return this.overrides?.accentWalls?.master_bedroom || "#4f5878";
+    }
+    const colors = this.overrides?.roomColors || {};
+    // Probe 0.65 ft then 1.25 ft along side normal so thick walls never misclassify
+    for (const dist of [0.65, 1.25]) {
+      const qx = px + nx * sideSign * dist;
+      const qz = pz + nz * sideSign * dist;
+      for (const sp of floor.spaces || []) {
+        if (pointInPolygon2D(qx, qz, sp.polygon)) {
+          return sp.isCloset ? "#e6e2da" : colors[sp.area_id] || null;
+        }
+      }
+    }
+    const qx = px + nx * sideSign * 0.9;
+    const qz = pz + nz * sideSign * 0.9;
+    return this._findClosestRoomColor(qx, qz, floor);
+  }
+
+  _computeWallColorSpans(startX, startZ, wallAngle, length, floor, isExternal, extOnPosZ, extMat) {
+    const nx = -Math.sin(wallAngle);
+    const nz = Math.cos(wallAngle);
+    const ux = Math.cos(wallAngle);
+    const uz = Math.sin(wallAngle);
+    const step = 0.25;
+    const samples = [];
+    for (let d = 0; d <= length; d += step) {
+      const dd = Math.min(length, d);
+      const px = startX + ux * (dd + Math.min(step * 0.5, length - dd));
+      const pz = startZ + uz * (dd + Math.min(step * 0.5, length - dd));
+      let cPos, cNeg;
+      if (isExternal) {
+        const inSign = extOnPosZ ? -1 : 1;
+        const inHex = this._probeRoomSideColor(px, pz, nx, nz, inSign, floor);
+        cPos = extOnPosZ ? "__EXT__" : inHex || "#f0ebe3";
+        cNeg = extOnPosZ ? inHex || "#f0ebe3" : "__EXT__";
+      } else {
+        cPos = this._probeRoomSideColor(px, pz, nx, nz, 1, floor) || "#f0ebe3";
+        cNeg = this._probeRoomSideColor(px, pz, nx, nz, -1, floor) || "#f0ebe3";
+      }
+      samples.push({ d: dd, key: `${cPos}|${cNeg}`, cPos, cNeg });
+    }
+    const spans = [];
+    const dwAlt = this._getFloorDrywallAltMat(floor.index);
+    const makeMat = (cPos, cNeg) => {
+      if (isExternal) {
+        const inHex = extOnPosZ ? cNeg : cPos;
+        const intMat = this._getWallColorMat(inHex, floor.index);
+        return makeSolidWallMaterials(intMat, extMat, true, extOnPosZ);
+      }
+      const mPos = this._getWallColorMat(cPos, floor.index);
+      const mNeg = this._getWallColorMat(cNeg, floor.index);
+      return [dwAlt, dwAlt, dwAlt, dwAlt, mPos, mNeg];
+    };
+    for (const s of samples) {
+      const last = spans[spans.length - 1];
+      if (!last || last.key !== s.key) {
+        if (last) last.d1 = s.d;
+        spans.push({
+          d0: s.d,
+          d1: length,
+          key: s.key,
+          mat: makeMat(s.cPos, s.cNeg),
+        });
+      }
+    }
+    if (!spans.length) {
+      return [{ d0: 0, d1: length, mat: makeMat("#f0ebe3", "#f0ebe3") }];
+    }
+    spans[spans.length - 1].d1 = length;
+    return spans;
   }
 
   _buildLightsAndSky() {
@@ -776,7 +1005,11 @@ export class HouseScene {
     };
     this.interactiveMeshes.push(mesh);
     if (statusMat) {
-      this.deviceIndicators.push({ entity_id: entityId, kind, mat: statusMat });
+      if (kind === "speaker") {
+        this.speakerIndicators.push({ entity_id: entityId, mat: statusMat });
+      } else {
+        this.deviceIndicators.push({ entity_id: entityId, kind, mat: statusMat });
+      }
     }
   }
 
@@ -1254,7 +1487,6 @@ export class HouseScene {
     const nz = Math.cos(wall.angle);
 
     let extOnPosZ = true;
-    let solidMat;
     if (isExternal) {
       const insidePos = this._isInsideAnySpace(midX + nx * 0.9, midZ + nz * 0.9, floor);
       const insideNeg = this._isInsideAnySpace(midX - nx * 0.9, midZ - nz * 0.9, floor);
@@ -1265,17 +1497,17 @@ export class HouseScene {
         const fcz = (floor.bounds.minZ + floor.bounds.maxZ) / 2;
         extOnPosZ = nx * (midX - fcx) + nz * (midZ - fcz) >= 0;
       }
-      // Paint the interior face with the adjacent room's real paint color!
-      const inProbeSign = extOnPosZ ? -1 : 1;
-      const roomHex = this._findClosestRoomColor(midX + nx * inProbeSign * 1.1, midZ + nz * inProbeSign * 1.1, floor);
-      const intMat = this._getWallColorMat(roomHex, floor.index);
-      solidMat = makeSolidWallMaterials(intMat, extMat, true, extOnPosZ);
-    } else {
-      const colPos = this._getWallColorMat(this._findClosestRoomColor(midX + nx * 0.9, midZ + nz * 0.9, floor), floor.index);
-      const colNeg = this._getWallColorMat(this._findClosestRoomColor(midX - nx * 0.9, midZ - nz * 0.9, floor), floor.index);
-      const dwAlt = this._getFloorDrywallAltMat(floor.index);
-      solidMat = [dwAlt, dwAlt, dwAlt, dwAlt, colPos, colNeg];
     }
+    const colorSpans = this._computeWallColorSpans(
+      startX,
+      startZ,
+      wall.angle,
+      length,
+      floor,
+      isExternal,
+      extOnPosZ,
+      extMat
+    );
 
     if (floor.index === 3 && isExternal) {
       this.atticExtWalls.push(group);
@@ -1285,15 +1517,19 @@ export class HouseScene {
       floor.index === 2 && isExternal && Math.abs(Math.sin(wall.angle)) > 0.7;
 
     const addSolidSegment = (x0, x1, y0, y1) => {
-      const segLen = x1 - x0;
       const segH = y1 - y0;
-      if (segLen <= 0.06 || segH <= 0.06) return;
-
-      const m = buildWallBox(segLen, segH, thickness, solidMat, isExternal, isExternal);
-      m.position.set(x0 + segLen / 2, y0 + segH / 2, 0);
-      group.add(m);
-      if (isFloor2SideGable) {
-        this.floor2SideWallSolids.push(m);
+      if (x1 - x0 <= 0.06 || segH <= 0.06) return;
+      for (const span of colorSpans) {
+        const a = Math.max(x0, span.d0);
+        const b = Math.min(x1, span.d1);
+        const segLen = b - a;
+        if (segLen <= 0.04) continue;
+        const m = buildWallBox(segLen, segH, thickness, span.mat, isExternal, isExternal);
+        m.position.set(a + segLen / 2, y0 + segH / 2, 0);
+        group.add(m);
+        if (isFloor2SideGable) {
+          this.floor2SideWallSolids.push(m);
+        }
       }
     };
 
@@ -2442,6 +2678,7 @@ export class HouseScene {
     const midSlopeY = (peakY + dormerTopY) / 2;
     solarGroup.position.set(mainCX, midSlopeY + 0.22, midSlopeZ + 0.08);
     solarGroup.rotation.x = frontPitch;
+    this._solarStreak = buildSolarStreak(solarGroup, 26.0, 14.5);
     g.add(solarGroup);
 
     // 10. Brick Chimney rising cleanly above the fireplace
@@ -3378,9 +3615,12 @@ export class HouseScene {
             const dropFactor = z <= -27.0 ? hillT : hillT * rightT;
             y -= dropFactor * 2.3;
           }
-          // Gentle continued downhill slope past z = -37.0
+          // Gentle continued downhill slope past z = -37.0 (hilltop dropoff!)
           if (z < -37.0) {
-            y -= (-37.0 - z) * 0.10;
+            y -= (-37.0 - z) * 0.14;
+          }
+          if (z < -44.0) {
+            y -= (-44.0 - z) * 0.16;
           }
         }
       }
@@ -3408,10 +3648,10 @@ export class HouseScene {
       return y;
     };
 
-    // 1. Sloped front-to-back terrain (wider to enclose far back trees & curved fence!)
-    const groundGeo = new THREE.PlaneGeometry(148, 132, 64, 56);
+    // 1. Sloped front-to-back terrain (expanded to 168x156 ft to frame full hilltop maple forest!)
+    const groundGeo = new THREE.PlaneGeometry(168, 156, 72, 64);
     groundGeo.rotateX(-Math.PI / 2);
-    groundGeo.translate(8, 0, -10);
+    groundGeo.translate(8, 0, -18);
     const pos = groundGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -3434,6 +3674,7 @@ export class HouseScene {
       roughness: 0.96,
       metalness: 0.0,
     });
+    this._groundMat = groundMat;
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.receiveShadow = true;
     g.add(ground);
@@ -3452,6 +3693,24 @@ export class HouseScene {
     driveway.position.set(-23.2, -1.18, 6.2);
     driveway.receiveShadow = true;
     g.add(driveway);
+
+    // White left-driveway vinyl privacy fence (visible in front2.jpg)
+    const leftFence = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.5, 28.3), this.mats.trim);
+    leftFence.position.set(-31.1, 1.05, 2.35);
+    leftFence.castShadow = !isLow;
+    leftFence.receiveShadow = true;
+    g.add(leftFence);
+
+    // Two dark wheeled trash/recycling bins behind the mudroom (visible in left_side2.jpg)
+    const binMat = new THREE.MeshStandardMaterial({ color: 0x2f3530, roughness: 0.82 });
+    const binLidMat = new THREE.MeshStandardMaterial({ color: 0x202521, roughness: 0.72 });
+    for (const bx of [-16.2, -18.3]) {
+      const bin = new THREE.Mesh(new THREE.BoxGeometry(1.65, 3.0, 1.65), binMat);
+      bin.position.set(bx, 0.35, -11.5);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.2, 1.72), binLidMat);
+      lid.position.set(bx, 1.92, -11.5);
+      g.add(bin, lid);
+    }
 
     // Exact 8ft wide x 10ft deep lean-to shed (8ft tall front -> 6ft tall rear),
     // front face aligned with back of house (z = -12.07), elevated on four 6"x6" posts with floor level to driveway!
@@ -3519,12 +3778,12 @@ export class HouseScene {
     }
 
     // 3. Full-width Front Concrete Sidewalk + Curb + Asphalt Street + Red Brick Walkway
-    const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(148, 0.24, 4.2), this.mats.concrete);
+    const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(168, 0.24, 4.2), this.mats.concrete);
     sidewalk.position.set(8, -1.15, 26.5);
     sidewalk.receiveShadow = true;
     g.add(sidewalk);
 
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(148, 0.42, 0.45), this.mats.concrete);
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(168, 0.42, 0.45), this.mats.concrete);
     curb.position.set(8, -1.20, 28.8);
     curb.receiveShadow = true;
     g.add(curb);
@@ -3535,7 +3794,7 @@ export class HouseScene {
       roughness: 0.94,
       metalness: 0.02,
     });
-    const street = new THREE.Mesh(new THREE.BoxGeometry(148, 0.24, 27.2), asphaltMat);
+    const street = new THREE.Mesh(new THREE.BoxGeometry(168, 0.24, 27.2), asphaltMat);
     street.position.set(8, -1.36, 42.6);
     street.receiveShadow = true;
     g.add(street);
@@ -3912,100 +4171,252 @@ export class HouseScene {
       g.add(block);
     }
 
-    // 9. Trees: keep existing front-right maple + add 5 annotated backyard trees (4 Maples + 1 Black Walnut)
-    const barkMat = new THREE.MeshStandardMaterial({ color: 0x52453b, roughness: 0.95 });
-    const buildTree = (x, z, scale = 1.0, canopyHex = 0x336034, isWalnut = false) => {
-      const tg = new THREE.Group();
-      const baseY = getTerrainY(x, z);
-      const trunkH = (isWalnut ? 13.0 : 10.5) * scale;
-      const tMesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.55 * scale, 0.85 * scale, trunkH, 8),
-        barkMat
-      );
-      tMesh.position.y = trunkH / 2 - 0.35;
-      tMesh.castShadow = !isLow;
-      tg.add(tMesh);
+    // 9. Photo-calibrated 34-tree Auto-Seasonal Instanced Forest + Outdoor Speaker + Vehicles + Env Systems
+    // Backyard white outdoor speaker mounted under back deck rim beam
+    addSmartSpeaker(
+      g,
+      "sonos_outdoor",
+      14.0,
+      -0.62,
+      -17.32,
+      Math.PI,
+      this.furnPalette,
+      (m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk),
+      "media_player.backyard",
+      "Backyard Speaker"
+    );
 
-      const cMat = new THREE.MeshStandardMaterial({ color: canopyHex, roughness: 0.92 });
-      const topY = trunkH - 0.5;
-      const mainR = (isWalnut ? 5.2 : 4.5) * scale;
-      const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(mainR, 1), cMat);
-      c1.position.set(0, topY + mainR * 0.45, 0);
-      c1.castShadow = !isLow;
-      const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(mainR * 0.72, 1), cMat);
-      c2.position.set(mainR * 0.58, topY + mainR * 0.12, -mainR * 0.2);
-      const c3 = new THREE.Mesh(new THREE.DodecahedronGeometry(mainR * 0.68, 1), cMat);
-      c3.position.set(-mainR * 0.52, topY + mainR * 0.18, mainR * 0.28);
-      tg.add(c1, c2, c3);
-      if (isWalnut) {
-        const c4 = new THREE.Mesh(new THREE.DodecahedronGeometry(mainR * 0.6, 1), cMat);
-        c4.position.set(0, topY + mainR * 0.95, 0);
-        tg.add(c4);
-      }
-      tg.position.set(x, baseY, z);
-      g.add(tg);
+    this._forest = this._buildSeasonalForest(g, getTerrainY, isLow);
+    this.setSeason(this.seasonMode);
+
+    // Driveway Vehicles: Black Kia EV9 (inner/charger stall) & Gray Toyota Tacoma (outer/shed stall)
+    const ev9 = buildKiaEV9((m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk));
+    ev9.group.position.set(DRIVEWAY_STALLS.inner_charger.x, DRIVEWAY_STALLS.inner_charger.y, DRIVEWAY_STALLS.inner_charger.z);
+    ev9.group.rotation.y = DRIVEWAY_STALLS.inner_charger.rotY;
+    ev9.group.visible = false;
+    g.add(ev9.group);
+
+    const tacoma = buildToyotaTacoma((m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk));
+    tacoma.group.position.set(DRIVEWAY_STALLS.outer_shed.x, DRIVEWAY_STALLS.outer_shed.y, DRIVEWAY_STALLS.outer_shed.z);
+    tacoma.group.rotation.y = DRIVEWAY_STALLS.outer_shed.rotY;
+    tacoma.group.visible = false;
+    g.add(tacoma.group);
+
+    this._vehicles = { ev9, tacoma };
+    this._evCable = buildEVChargingCable(g);
+
+    // Clickable outdoor area hit planes (low priority behind vehicles/devices/pins)
+    const outHitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    const addOutdoorHit = (areaId, roomName, w, d, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), outHitMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.userData = { type: "room", area_id: areaId, roomName, isOutdoor: true, skipFloorFade: true };
+      g.add(m);
+      this.interactiveMeshes.push(m);
     };
+    addOutdoorHit("driveway", "Driveway", 15.5, 34, -23.2, -1.04, 6.2);
+    addOutdoorHit("backyard", "Backyard", 56, 36, 18.0, -8.0, -30.5);
+    addOutdoorHit("front_porch", "Front Porch", 10, 12, -7.8, 0.25, 18.5);
 
-    // Front Crimson King Red Maple tree — positioned almost directly in front of the playroom window,
-    // taller than the house peak (~31.7 ft world) with a wide spreading burgundy canopy matching the photo!
-    const rmGroup = new THREE.Group();
+    // 3D Ground Compass Ring + Sun-Path Sky Arc
+    this._compass = buildCompassAndSunArc(
+      g,
+      this.houseData.meta?.compassHeading || 161,
+      42.8517
+    );
+
+    // 3D Camera Field-of-View Cones
+    this._fovCones = buildCameraFovCones(g, this.options.quality);
+
+    // Live Weather Particle System (desktop/mobile) + tinting (all tiers)
+    this._weather = buildWeatherSystem(g, this.options.quality);
+  }
+
+  _buildSeasonalForest(parent, getTerrainY, isLow) {
+    const barkMat = new THREE.MeshStandardMaterial({ color: 0x52453b, roughness: 0.96 });
+    const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
+
+    // Low stone planter edging at base of front Crimson King maple
     const rmX = 21.5;
     const rmZ = 22.8;
     const rmBaseY = getTerrainY(rmX, rmZ);
-
-    // Low stone planter edging at the base of the trunk behind the sidewalk
     const rmPlanter = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.42, 3.0), this.mats.stoneWall);
-    rmPlanter.position.set(0, 0.16, 0);
+    rmPlanter.position.set(rmX, rmBaseY + 0.16, rmZ);
     rmPlanter.receiveShadow = true;
-    rmGroup.add(rmPlanter);
+    parent.add(rmPlanter);
 
-    // Tall sturdy trunk rising cleanly past the 1st-floor roofline so playroom window stays visible below
-    const rmTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.38, 16.5, 10), barkMat);
-    rmTrunk.position.set(0, 7.9, 0);
-    rmTrunk.castShadow = !isLow;
-    rmGroup.add(rmTrunk);
-
-    // Three spreading upper limbs supporting the wide canopy
-    const rmLimbGeo = new THREE.CylinderGeometry(0.38, 0.62, 6.8, 7);
-    const rmLimbs = [
-      { pos: [-2.4, 15.8, 0.2], rotZ: 0.62, rotX: 0.08 },
-      { pos: [2.6, 15.6, 0.1], rotZ: -0.66, rotX: -0.05 },
-      { pos: [0.2, 16.4, -1.9], rotZ: -0.08, rotX: -0.58 },
+    // Tree catalog: [x, z, heightFt, seed, kind ('crimson' | 'maple' | 'walnut')]
+    const treeDefs = [
+      // Front Crimson King Red Maple
+      [21.5, 22.8, 33.5, 11, "crimson"],
+      // Left-rear stand (behind shed & mudroom, visible in front2.jpg & left_side2.jpg)
+      [-17.5, -35.5, 43.0, 21, "maple"],
+      [-28.5, -39.0, 38.0, 22, "maple"],
+      [-24.0, -50.5, 44.0, 23, "maple"],
+      [-15.5, -45.5, 40.0, 24, "maple"],
+      [-11.0, -56.0, 42.0, 25, "maple"],
+      [-21.0, -64.0, 45.0, 26, "maple"],
+      [-32.0, -58.0, 39.0, 27, "maple"],
+      // Center-rear stand (tall maple cluster peeking over solar ridge in front2.jpg & back.jpg)
+      [1.5, -44.5, 44.0, 31, "maple"],
+      [4.2, -48.5, 46.5, 32, "maple"],
+      [11.8, -47.5, 47.0, 33, "maple"],
+      [14.2, -50.5, 41.5, 34, "maple"],
+      [-4.5, -49.5, 40.5, 35, "maple"],
+      [-1.0, -60.0, 43.0, 36, "maple"],
+      [7.5, -58.5, 45.0, 37, "maple"],
+      [15.5, -61.5, 42.0, 38, "maple"],
+      [-7.5, -69.0, 44.0, 39, "maple"],
+      [3.0, -72.0, 46.0, 40, "maple"],
+      [13.0, -74.0, 43.0, 41, "maple"],
+      [21.0, -68.0, 42.0, 42, "maple"],
+      // Right-rear & firepit hillside stand (outside black fence, visible in back_right.jpg & right_side1/3.jpg)
+      [50.2, -26.5, 38.0, 51, "maple"],
+      [33.5, -48.5, 47.0, 52, "walnut"],
+      [21.5, -51.0, 42.0, 53, "maple"],
+      [28.0, -56.5, 44.5, 54, "maple"],
+      [39.5, -46.5, 41.0, 55, "maple"],
+      [46.5, -44.0, 40.0, 56, "maple"],
+      [53.5, -38.0, 42.0, 57, "maple"],
+      [26.0, -67.0, 44.0, 58, "maple"],
+      [36.0, -64.0, 46.0, 59, "walnut"],
+      [45.0, -58.0, 42.0, 60, "maple"],
+      [54.0, -52.0, 40.0, 61, "maple"],
+      [41.0, -75.0, 45.0, 62, "maple"],
+      [51.0, -68.0, 43.0, 63, "maple"],
+      [57.5, -18.0, 37.0, 64, "maple"],
     ];
-    for (const lb of rmLimbs) {
-      const lm = new THREE.Mesh(rmLimbGeo, barkMat);
-      lm.position.set(lb.pos[0], lb.pos[1], lb.pos[2]);
-      lm.rotation.set(lb.rotX, 0, lb.rotZ);
-      rmGroup.add(lm);
+
+    const branchMatrices = [];
+    const canopyTransforms = [];
+    const upAxis = new THREE.Vector3(0, 1, 0);
+    const dummy = new THREE.Object3D();
+
+    const pushSeg = (pA, pB, rBottom) => {
+      const dir = pB.clone().sub(pA);
+      const len = dir.length();
+      if (len < 0.1) return;
+      const mid = pA.clone().add(pB).multiplyScalar(0.5);
+      dummy.position.copy(mid);
+      dummy.quaternion.setFromUnitVectors(upAxis, dir.normalize());
+      dummy.scale.set(rBottom, len, rBottom);
+      dummy.updateMatrix();
+      branchMatrices.push(dummy.matrix.clone());
+    };
+
+    const hash = (s) => {
+      const v = Math.sin(s * 12.9898) * 43758.5453;
+      return v - Math.floor(v);
+    };
+
+    for (const [tx, tz, h, seed, kind] of treeDefs) {
+      const baseY = getTerrainY(tx, tz) - 0.6;
+      const isCrimson = kind === "crimson";
+      const isWalnut = kind === "walnut";
+      const trunkR = isCrimson ? 1.85 : isWalnut ? 1.65 : 1.15 + hash(seed) * 0.45;
+      const forkH = h * (isCrimson ? 0.48 : 0.42 + hash(seed + 1) * 0.1);
+      const leanX = (hash(seed + 2) - 0.5) * 1.4;
+      const leanZ = (hash(seed + 3) - 0.5) * 1.4;
+
+      const p0 = new THREE.Vector3(tx, baseY, tz);
+      const pFork = new THREE.Vector3(tx + leanX, baseY + forkH, tz + leanZ);
+      pushSeg(p0, pFork, trunkR);
+
+      const nLimbs = isCrimson ? 4 : isWalnut ? 5 : 4;
+      for (let i = 0; i < nLimbs; i++) {
+        const ang = (i / nLimbs) * Math.PI * 2 + hash(seed + i * 7) * 0.7;
+        const spread = (isCrimson ? 7.8 : isWalnut ? 8.5 : 5.2) * (0.75 + hash(seed + i * 13) * 0.45);
+        const limbTopY = baseY + forkH + (h - forkH) * (0.62 + hash(seed + i * 17) * 0.35);
+        const pLimb = new THREE.Vector3(
+          pFork.x + Math.cos(ang) * spread,
+          limbTopY,
+          pFork.z + Math.sin(ang) * spread
+        );
+        pushSeg(pFork, pLimb, trunkR * 0.54);
+
+        // Two winter-visible secondary upper twigs per primary limb
+        for (let k = 0; k < 2; k++) {
+          const subAng = ang + (k === 0 ? -0.58 : 0.58) + (hash(seed + i * 29 + k) - 0.5) * 0.3;
+          const subLen = 3.2 + hash(seed + i * 31 + k) * 2.8;
+          const pSub = new THREE.Vector3(
+            pLimb.x + Math.cos(subAng) * subLen,
+            pLimb.y + 3.2 + hash(seed + i * 37 + k) * 2.8,
+            pLimb.z + Math.sin(subAng) * subLen
+          );
+          pushSeg(pLimb, pSub, trunkR * 0.25);
+        }
+
+        // Leafy canopy lobe around limb tip (hidden in Winter!)
+        const lobeR = (isCrimson ? 5.6 : isWalnut ? 5.8 : 4.6) * (0.82 + hash(seed + i * 41) * 0.38);
+        dummy.position.set(pLimb.x, pLimb.y + lobeR * 0.22, pLimb.z);
+        dummy.rotation.set(hash(seed + i) * 1.2, hash(seed + i * 3) * 2.0, 0);
+        dummy.scale.set(lobeR, lobeR * 0.85, lobeR);
+        dummy.updateMatrix();
+        canopyTransforms.push({ matrix: dummy.matrix.clone(), seed: seed + i * 19, kind });
+      }
+
+      // Crown center lobe
+      const crownR = isCrimson ? 7.2 : isWalnut ? 6.6 : 5.5;
+      dummy.position.set(pFork.x, baseY + h * 0.88, pFork.z);
+      dummy.rotation.set(0, seed, 0);
+      dummy.scale.set(crownR, crownR * 0.82, crownR);
+      dummy.updateMatrix();
+      canopyTransforms.push({ matrix: dummy.matrix.clone(), seed: seed + 99, kind });
     }
 
-    // Wide deep burgundy/purple-red canopy (7+ overlapping lobes reaching above the 24.85 ft house peak)
-    const rmCanopyMat = new THREE.MeshStandardMaterial({ color: 0x432329, roughness: 0.92 });
-    const rmLobes = [
-      { r: 7.4, pos: [0.4, 22.8, 0], cast: true },
-      { r: 6.2, pos: [-0.6, 26.8, -0.5], cast: true },
-      { r: 6.2, pos: [-5.8, 21.2, 0.4], cast: true },
-      { r: 5.2, pos: [-4.8, 25.0, -0.6], cast: false },
-      { r: 6.6, pos: [6.0, 21.4, 0.2], cast: true },
-      { r: 5.4, pos: [4.8, 25.4, -0.5], cast: false },
-      { r: 5.4, pos: [0.2, 20.5, 4.4], cast: false },
-      { r: 5.2, pos: [0.5, 20.8, -4.4], cast: false },
-    ];
-    for (const l of rmLobes) {
-      const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(l.r, 1), rmCanopyMat);
-      mesh.position.set(l.pos[0], l.pos[1], l.pos[2]);
-      mesh.castShadow = !isLow && l.cast;
-      rmGroup.add(mesh);
-    }
-    rmGroup.position.set(rmX, rmBaseY, rmZ);
-    g.add(rmGroup);
-    // 4 backyard Maple trees (green circles in annotated screenshot)
-    buildTree(-15.5, -41.5, 1.05, 0x2f5c32, false);
-    buildTree(1.5, -43.0, 1.0, 0x376636, false);
-    buildTree(12.5, -46.0, 1.05, 0x2d5930, false);
-    buildTree(51.0, -26.5, 1.05, 0x346134, false);
-    // 1 taller/broader Black Walnut tree (purple circle in annotated screenshot)
-    buildTree(33.5, -48.5, 1.28, 0x4a632c, true);
+    // 1 InstancedMesh for ALL trunks, limbs & winter branches (1 draw call!)
+    const branchInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.32, 0.52, 1.0, 7),
+      barkMat,
+      branchMatrices.length
+    );
+    branchMatrices.forEach((m, i) => branchInst.setMatrixAt(i, m));
+    branchInst.instanceMatrix.needsUpdate = true;
+    branchInst.castShadow = !isLow;
+    branchInst.receiveShadow = true;
+    parent.add(branchInst);
+
+    // 1 InstancedMesh for ALL leafy canopies (1 draw call; hidden in winter!)
+    const canopyInst = new THREE.InstancedMesh(
+      new THREE.DodecahedronGeometry(1.0, 1),
+      canopyMat,
+      canopyTransforms.length
+    );
+    canopyTransforms.forEach((c, i) => canopyInst.setMatrixAt(i, c.matrix));
+    canopyInst.instanceMatrix.needsUpdate = true;
+    canopyInst.castShadow = !isLow;
+    canopyInst.receiveShadow = true;
+    parent.add(canopyInst);
+
+    const springColors = [0x4c8040, 0x5c8e45, 0x3f6e38, 0x6c9a4c];
+    const summerColors = [0x2d5a30, 0x376937, 0x3f7038, 0x4a682e];
+    const fallColors = [0xb83728, 0xd95f24, 0xe08e26, 0x9e2d2b, 0xc47322];
+    const tmpCol = new THREE.Color();
+
+    return {
+      branchInst,
+      canopyInst,
+      applySeason(season) {
+        if (season === "winter") {
+          canopyInst.visible = false;
+          return;
+        }
+        canopyInst.visible = true;
+        const palette =
+          season === "spring" ? springColors : season === "fall" ? fallColors : summerColors;
+        canopyTransforms.forEach((c, i) => {
+          if (c.kind === "crimson") {
+            tmpCol.setHex(season === "fall" ? 0x7c2326 : 0x432329);
+          } else {
+            const idx = Math.abs(Math.floor(c.seed)) % palette.length;
+            tmpCol.setHex(palette[idx]);
+          }
+          canopyInst.setColorAt(i, tmpCol);
+        });
+        if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+      },
+    };
   }
 
   _buildCameraPins() {
@@ -4031,13 +4442,8 @@ export class HouseScene {
     }
   }
 
-  setView(view) {
+  setView(view, animate = false) {
     this.currentView = view;
-    const f0 = this.floorGroups[0];
-    const f1 = this.floorGroups[1];
-    const f2 = this.floorGroups[2];
-    const f3 = this.floorGroups[3];
-
     const isExt = view === "exterior" || view === "back";
     const showCutawayWalls = !isExt;
 
@@ -4051,49 +4457,68 @@ export class HouseScene {
       solid.visible = showCutawayWalls;
     }
 
-    if (isExt) {
-      f0.visible = true;
-      f1.visible = true;
-      f2.visible = true;
-      // Fix 1: Hide Attic interior group in exterior/back views so internal closets/walls never poke through the roof!
-      f3.visible = false;
-      this.exteriorGroup.visible = true;
-      this.siteGroup.visible = true;
-      f0.position.y = this.houseData.floors[0].floorY;
-      f1.position.y = this.houseData.floors[1].floorY;
-      f2.position.y = this.houseData.floors[2].floorY;
-      f3.position.y = this.houseData.floors[3].floorY;
-    } else if (view === "basement") {
-      f0.visible = true; f1.visible = false; f2.visible = false; f3.visible = false;
-      this.exteriorGroup.visible = false; this.siteGroup.visible = false;
-      f0.position.y = 0;
-    } else if (view === "downstairs") {
-      f0.visible = false; f1.visible = true; f2.visible = false; f3.visible = false;
-      this.exteriorGroup.visible = false; this.siteGroup.visible = false;
-      f1.position.y = 0;
-    } else if (view === "upstairs") {
-      f0.visible = false; f1.visible = false; f2.visible = true; f3.visible = false;
-      this.exteriorGroup.visible = false; this.siteGroup.visible = false;
-      f2.position.y = 0;
-    } else if (view === "attic") {
-      f0.visible = false; f1.visible = false; f2.visible = false; f3.visible = true;
-      this.exteriorGroup.visible = false; this.siteGroup.visible = false;
-      f3.position.y = 0;
-    } else if (view === "dollhouse") {
-      f0.visible = true; f1.visible = true; f2.visible = true; f3.visible = true;
-      this.exteriorGroup.visible = false; this.siteGroup.visible = false;
-      f0.position.y = -15.5;
-      f1.position.y = -3.0;
-      f2.position.y = 10.5;
-      f3.position.y = 24.0;
-    }
+    const selIdx =
+      view === "basement" ? 0
+      : view === "downstairs" ? 1
+      : view === "upstairs" ? 2
+      : view === "attic" ? 3
+      : -1;
 
-    // Keep heatmap shader evaluating in true architectural house coordinates
-    for (let i = 0; i < this.floorGroups.length; i++) {
-      const trueFloorY = this.houseData.floors[i]?.floorY || 0;
-      const curY = this.floorGroups[i]?.position.y || 0;
-      if (this.floorHeatmapUniforms[i]) {
-        this.floorHeatmapUniforms[i].uFloorDeltaY.value = trueFloorY - curY;
+    for (const tr of this._groupTransitions) {
+      if (isExt) {
+        if (tr.key === "floor_3") {
+          // Hide Attic interior group in exterior/back so internal closets/walls never poke through roof
+          tr.ty = tr.trueFloorY + 6;
+          tr.tfade = 0;
+        } else {
+          tr.ty = tr.trueFloorY;
+          tr.tfade = 1;
+        }
+      } else if (view === "dollhouse") {
+        if (tr.key === "exterior") {
+          tr.ty = 26;
+          tr.tfade = 0;
+        } else if (tr.key === "site") {
+          tr.ty = -22;
+          tr.tfade = 0;
+        } else {
+          const idx = Number(tr.key.split("_")[1]);
+          tr.ty = idx === 0 ? -15.5 : idx === 1 ? -3.0 : idx === 2 ? 10.5 : 24.0;
+          tr.tfade = 1;
+        }
+      } else if (selIdx >= 0) {
+        if (tr.key === "exterior") {
+          tr.ty = 26;
+          tr.tfade = 0;
+        } else if (tr.key === "site") {
+          tr.ty = -20;
+          tr.tfade = 0;
+        } else {
+          const idx = Number(tr.key.split("_")[1]);
+          if (idx === selIdx) {
+            tr.ty = 0;
+            tr.tfade = 1;
+          } else if (idx > selIdx) {
+            tr.ty = 20 + (idx - selIdx) * 8;
+            tr.tfade = 0;
+          } else {
+            tr.ty = -18 - (selIdx - idx) * 6;
+            tr.tfade = 0;
+          }
+        }
+      }
+
+      if (!animate) {
+        tr.y = tr.ty;
+        tr.fade = tr.tfade;
+        tr.group.position.y = tr.y;
+        tr.group.visible = tr.fade > 0.02;
+        if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
+        if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
+      } else {
+        if (tr.tfade > 0.02 && !tr.group.visible) {
+          tr.group.visible = true;
+        }
       }
     }
 
@@ -4103,25 +4528,187 @@ export class HouseScene {
     this._updateRoborockAnimating();
   }
 
-  getCameraPreset(view) {
+  /**
+   * Advance smooth floor/roof/site vertical glide & Bayer screen-door fade (FLOOR_TAU = 140ms).
+   * Returns true while any group is still moving.
+   */
+  stepFloorTransitions(dtMs) {
+    let moving = false;
+    const k = 1 - Math.exp(-Math.max(1, Math.min(80, dtMs)) / FLOOR_TAU);
+    for (const tr of this._groupTransitions) {
+      const dy = tr.ty - tr.y;
+      const df = tr.tfade - tr.fade;
+      if (Math.abs(dy) < 0.03 && Math.abs(df) < 0.01) {
+        if (dy !== 0 || df !== 0) {
+          tr.y = tr.ty;
+          tr.fade = tr.tfade;
+          tr.group.position.y = tr.y;
+          tr.group.visible = tr.fade > 0.02;
+          if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
+          if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
+        }
+        continue;
+      }
+      tr.y += dy * k;
+      tr.fade += df * k;
+      tr.group.position.y = tr.y;
+      tr.group.visible = tr.fade > 0.02;
+      if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
+      if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
+      moving = true;
+    }
+    return moving;
+  }
+
+  getCameraPreset(view, aspect = 1.6) {
+    const mz = aspect < 0.85 ? 1.32 : aspect < 1.1 ? 1.14 : 1.0;
     switch (view) {
       case "exterior":
-        return { pos: [20, 20, 52], target: [0, 8, 1] };
+        return { pos: [26 * mz, 46 * mz, 98 * mz], target: [4, 2, -6] };
       case "back":
-        return { pos: [48, 22, -64], target: [8, 0, -14] };
+        return { pos: [52 * mz, 40 * mz, -96 * mz], target: [6, -2, -16] };
       case "basement":
-        return { pos: [14, 34, 36], target: [3, 1, 0] };
+        return { pos: [14 * mz, 34 * mz, 36 * mz], target: [3, 1, 0] };
       case "downstairs":
-        return { pos: [10, 38, 40], target: [1, 1, 1] };
+        return { pos: [10 * mz, 38 * mz, 40 * mz], target: [1, 1, 1] };
       case "upstairs":
-        return { pos: [8, 30, 32], target: [0, 1, 0] };
+        return { pos: [8 * mz, 30 * mz, 32 * mz], target: [0, 1, 0] };
       case "attic":
-        return { pos: [6, 26, 28], target: [0, 1, 0] };
+        return { pos: [6 * mz, 26 * mz, 28 * mz], target: [0, 1, 0] };
       case "dollhouse":
-        return { pos: [48, 32, 58], target: [1, 5, 0] };
+        return { pos: [48 * mz, 32 * mz, 58 * mz], target: [1, 5, 0] };
       default:
-        return { pos: [20, 20, 52], target: [0, 8, 1] };
+        return { pos: [26 * mz, 46 * mz, 98 * mz], target: [4, 2, -6] };
     }
+  }
+
+  getFloorViewForArea(areaId) {
+    const outdoor = { driveway: null, backyard: null, front_porch: null };
+    if (areaId in outdoor) return null;
+    for (const f of this.houseData.floors || []) {
+      if ((f.spaces || []).some((sp) => sp.area_id === areaId && !sp.isCloset)) {
+        return f.id;
+      }
+    }
+    return null;
+  }
+
+  getRoomCameraPreset(areaId, view, isDesktopSidePanel = true, aspect = 1.6) {
+    const outdoorBounds = {
+      driveway: { cx: -23.2, cz: 6.2, w: 16, d: 34, y: -1.0 },
+      backyard: { cx: 18.0, cz: -30.5, w: 48, d: 34, y: -8.0 },
+      front_porch: { cx: -7.8, cz: 16.5, w: 10, d: 12, y: 2.0 },
+    };
+    if (outdoorBounds[areaId]) {
+      const ob = outdoorBounds[areaId];
+      const dist = Math.max(24, Math.min(58, Math.max(ob.w, ob.d) * 1.15 + 10));
+      const rightShift = isDesktopSidePanel && aspect > 1.05 ? dist * 0.14 : 0;
+      return {
+        pos: [ob.cx + dist * 0.25 + rightShift, ob.y + dist * 0.72, ob.cz + dist * 0.72],
+        target: [ob.cx + rightShift, ob.y, ob.cz],
+      };
+    }
+
+    let targetSpace = null;
+    let floorIdx = 1;
+    for (const f of this.houseData.floors || []) {
+      const found = (f.spaces || []).find((sp) => sp.area_id === areaId && !sp.isCloset);
+      if (found) {
+        targetSpace = found;
+        floorIdx = f.index;
+        break;
+      }
+    }
+    if (!targetSpace) return this.getCameraPreset(view, aspect);
+
+    const b = getBounds(targetSpace.polygon);
+    const fgY =
+      this._groupTransitions.find((t) => t.key === `floor_${floorIdx}`)?.ty ??
+      this.floorGroups[floorIdx]?.position.y ??
+      0;
+    const dist = Math.max(16, Math.min(40, Math.max(b.w, b.d) * 1.35 + 10));
+    const rightShift = isDesktopSidePanel && aspect > 1.05 ? dist * 0.16 : 0;
+    return {
+      pos: [b.cx + dist * 0.22 + rightShift, fgY + dist * 0.82, b.cz + dist * 0.68],
+      target: [b.cx + rightShift, fgY + 1.5, b.cz],
+    };
+  }
+
+  setSelectedRoom(areaId) {
+    this._selectedAreaId = areaId || null;
+    if (this._lastHass) this._applyDynamicLighting(this._lastHass);
+  }
+
+  setSeason(mode = "auto") {
+    this.seasonMode = mode || "auto";
+    const resolved = resolveSeason(this.seasonMode);
+    if (this._forest) this._forest.applySeason(resolved);
+    this._updateGroundWeatherTint();
+    return resolved;
+  }
+
+  _updateGroundWeatherTint() {
+    if (!this._groundMat) return;
+    if (this._weatherKind === "snow") {
+      this._groundMat.color.setHex(0xdce6f0);
+    } else if (this._weatherKind === "rain") {
+      this._groundMat.color.setHex(0x889982);
+    } else if (resolveSeason(this.seasonMode) === "winter") {
+      this._groundMat.color.setHex(0xc2c7b8);
+    } else {
+      this._groundMat.color.setHex(0xffffff);
+    }
+  }
+
+  setPreviewTimeMinutes(minutesOrNull) {
+    this._previewMinutes = Number.isFinite(minutesOrNull) ? minutesOrNull : null;
+    if (this._lastHass) this._applyDynamicLighting(this._lastHass);
+  }
+
+  setEnvToggles({ showCompass, showSunArc, showVehicles, showCameraFov, showWeather } = {}) {
+    if (showCompass !== undefined) this.showCompass = Boolean(showCompass);
+    if (showSunArc !== undefined) this.showSunArc = Boolean(showSunArc);
+    if (showVehicles !== undefined) this.showVehicles = Boolean(showVehicles);
+    if (showCameraFov !== undefined) this.showCameraFov = Boolean(showCameraFov);
+    if (showWeather !== undefined) this.showWeather = Boolean(showWeather);
+    if (this._lastHass) this._applyDynamicLighting(this._lastHass);
+  }
+
+  getSunInfo() {
+    return this._lastSunInfo;
+  }
+
+  getMediaAnchorsForView() {
+    const out = [];
+    const isExt = this.currentView === "exterior" || this.currentView === "back";
+    for (const anchor of HOUSE_MEDIA_ANCHORS) {
+      if (anchor.floorIndex < 0) {
+        if (!isExt) continue;
+        out.push({
+          ...anchor,
+          id: anchor.entity_id,
+          kind: anchor.isTv ? "tv" : "speaker",
+          worldPos: new THREE.Vector3(anchor.localPos[0], anchor.localPos[1], anchor.localPos[2]),
+        });
+      } else {
+        if (isExt) continue;
+        const fg = this.floorGroups[anchor.floorIndex];
+        if (!fg || !fg.visible) continue;
+        const tr = this._groupTransitions.find((t) => t.key === `floor_${anchor.floorIndex}`);
+        if (tr && tr.tfade < 0.5) continue;
+        out.push({
+          ...anchor,
+          id: anchor.entity_id,
+          kind: anchor.isTv ? "tv" : "speaker",
+          worldPos: new THREE.Vector3(
+            anchor.localPos[0],
+            fg.position.y + anchor.localPos[1],
+            anchor.localPos[2]
+          ),
+        });
+      }
+    }
+    return out;
   }
 
   setHeatmapMode(enabled) {
@@ -4208,9 +4795,33 @@ export class HouseScene {
     return this._applyDynamicLighting(hass);
   }
 
-  /** Entity IDs (lights + WLED helper entities + Roborock + temp sensors) whose changes should trigger a repaint. */
+  /** Entity IDs (lights + WLED + Roborock + temp + media + vehicles + solar + weather + camera motion). */
   getExtraTrackedEntityIds() {
-    const ids = [...ROBOROCK_TRACKED_ENTITIES, "light.permanent_outdoor_lights"];
+    const ids = [
+      ...ROBOROCK_TRACKED_ENTITIES,
+      "light.permanent_outdoor_lights",
+      "weather.home",
+      "sensor.my_home_solar_power",
+      "sensor.span_panel_pv_nameplate_capacity",
+      "input_boolean.megan_car_home",
+      "input_boolean.myles_car_home",
+      "device_tracker.ev9_location",
+      "binary_sensor.ev9_ev_battery_plug",
+      "binary_sensor.ev9_ev_battery_charge",
+      "binary_sensor.ev9_air_conditioner",
+      "sensor.ev9_ev_charging_power",
+      "binary_sensor.span_panel_drive_car_charger_ev_connected",
+      "binary_sensor.span_panel_drive_car_charger_charging",
+      "sensor.span_panel_kia_ev9_power",
+      "input_select.ev9_driveway_stall",
+      "input_select.tacoma_driveway_stall",
+    ];
+    for (const anchor of HOUSE_MEDIA_ANCHORS) {
+      ids.push(anchor.entity_id);
+      if (anchor.ma_entity_id) ids.push(anchor.ma_entity_id);
+      if (Array.isArray(anchor.fallback_entity_ids)) ids.push(...anchor.fallback_entity_ids);
+    }
+    if (this._fovCones) ids.push(...this._fovCones.getTrackedEntities());
     for (const s of this.tempSensors) {
       if (s.enabled && s.entity_id) ids.push(s.entity_id);
     }
@@ -4253,16 +4864,33 @@ export class HouseScene {
     wash.visible = !this.heatmapMode;
   }
 
-  /** Advance WLED-style effects & live robot motion. Returns true if anything animated this tick. */
-  tickAnimations(nowMs) {
+  /** Advance WLED-style effects, Roborock, EV cable pulse, solar streak, FOV alert, & weather. */
+  tickAnimations(nowMs, dtSec = 0.05) {
     let any = false;
-    if (this.isAnimating && (this.currentView === "exterior" || this.currentView === "back")) {
-      const t = nowMs / 1000;
+    const t = nowMs / 1000;
+    const isExt = this.currentView === "exterior" || this.currentView === "back";
+    if (this.isAnimating && isExt) {
       for (const run of this.wledRuns) {
         if (run.on && run.cfg?.animated) {
           this._paintWledRun(run, t);
           any = true;
         }
+      }
+    }
+    if (isExt) {
+      if (this._evCable && this._evConnected) {
+        this._evCable.update(true, this._evCharging, this._evTargetWorld, t);
+        if (this._evCharging) any = true;
+      }
+      if (this._solarStreak && this._solarRatio > 0.02 && !this._lastSunInfo.isNight) {
+        if (this._solarStreak.update(this._solarRatio, true, t)) any = true;
+      }
+      if (this._fovCones && this._cameraAlertActive && this._lastStates) {
+        this._fovCones.update(this._lastStates, this.showCameraFov, this.options.quality === "low", t);
+        any = true;
+      }
+      if (this._weather && this._weather.isAnimating()) {
+        if (this._weather.tick(Math.min(0.1, dtSec), t)) any = true;
       }
     }
     if (this.isRobotAnimating) {
@@ -4271,38 +4899,83 @@ export class HouseScene {
     return any;
   }
 
+  hasContinuousExteriorAnim() {
+    if (this.currentView !== "exterior" && this.currentView !== "back") return false;
+    return Boolean(
+      this.isAnimating ||
+      this._evCharging ||
+      (this._solarRatio > 0.02 && !this._lastSunInfo.isNight) ||
+      this._cameraAlertActive ||
+      this._weather?.isAnimating()
+    );
+  }
+
   _applyDynamicLighting(hass) {
     if (!hass?.states) return;
     const states = hass.states;
 
-    let elevation = 35;
-    let azimuth = 190;
+    const nowDate = new Date();
+    const doy = getDayOfYear(nowDate);
+    const liveSun = computeSunPosition(nowDate.getHours() * 60 + nowDate.getMinutes(), doy, 42.8517);
+    let elevation = liveSun.elevation;
+    let azimuth = liveSun.azimuth;
     const sunState = states[this.houseData.defaultBindings?.sun || "sun.sun"];
-    if (sunState?.attributes) {
+    if (this._previewMinutes !== null) {
+      const pSun = computeSunPosition(this._previewMinutes, doy, 42.8517);
+      elevation = pSun.elevation;
+      azimuth = pSun.azimuth;
+    } else if (sunState?.attributes) {
       if (Number.isFinite(sunState.attributes.elevation)) elevation = sunState.attributes.elevation;
       if (Number.isFinite(sunState.attributes.azimuth)) azimuth = sunState.attributes.azimuth;
     }
 
     let isNight = elevation < -2;
     let isDusk = elevation >= -2 && elevation < 10;
-    if (this.lightingMode === "day") {
-      elevation = 48; azimuth = 210; isNight = false; isDusk = false;
-    } else if (this.lightingMode === "night") {
-      elevation = -20; isNight = true; isDusk = false;
+    if (this._previewMinutes === null) {
+      if (this.lightingMode === "day") {
+        elevation = 48; azimuth = 210; isNight = false; isDusk = false;
+      } else if (this.lightingMode === "night") {
+        elevation = -20; isNight = true; isDusk = false;
+      }
     }
+    this._lastSunInfo = {
+      elevation,
+      azimuth,
+      sunriseMin: liveSun.sunriseMin,
+      sunsetMin: liveSun.sunsetMin,
+      isNight,
+      isDusk,
+    };
 
     const radEl = THREE.MathUtils.degToRad(Math.max(12, elevation));
     const radAz = THREE.MathUtils.degToRad(
       azimuth - (this.houseData.meta?.compassHeading || 161)
     );
     const radius = 58;
+    // Fixed sign: CW azimuth from North places SSW afternoon sun onto front-left (+Z, -X)
     this.sunLight.position.set(
-      radius * Math.cos(radEl) * Math.sin(radAz),
+      -radius * Math.cos(radEl) * Math.sin(radAz),
       radius * Math.sin(radEl),
       radius * Math.cos(radEl) * Math.cos(radAz)
     );
 
     const isExt = this.currentView === "exterior" || this.currentView === "back";
+    if (this._compass) {
+      this._compass.update(azimuth, elevation, doy, this.showSunArc, this.showCompass && isExt);
+    }
+
+    // Weather state classification & zero-cost atmospheric tint
+    if (this._weather) {
+      this._weatherKind = this._weather.classify(states["weather.home"]?.state);
+      this._weather.setWeather(this._weatherKind, this.showWeather && isExt);
+      this._updateGroundWeatherTint();
+    }
+    const weatherDim =
+      this._weatherKind === "rain" ? 0.65
+      : this._weatherKind === "snow" ? 0.72
+      : this._weatherKind === "cloudy" ? 0.8
+      : 1.0;
+
     if (isNight) {
       if (isExt) {
         this.sunLight.intensity = 0.24;
@@ -4321,15 +4994,15 @@ export class HouseScene {
         this.fillLight.intensity = 0.06;
       }
     } else if (isDusk) {
-      this.sunLight.intensity = isExt ? 1.0 : 0.72;
+      this.sunLight.intensity = (isExt ? 1.0 : 0.72) * weatherDim;
       this.sunLight.color.setHex(0xffa968);
       this.hemiLight.intensity = isExt ? 0.62 : 0.42;
       this.hemiLight.color.setHex(0x8899c4);
       this.hemiLight.groundColor.setHex(0x3a3232);
       this.fillLight.intensity = 0.28;
     } else {
-      this.sunLight.intensity = 1.55;
-      this.sunLight.color.setHex(0xfff5e4);
+      this.sunLight.intensity = 1.55 * weatherDim;
+      this.sunLight.color.setHex(this._weatherKind === "cloudy" ? 0xeef2f6 : 0xfff5e4);
       this.hemiLight.intensity = 0.96;
       this.hemiLight.color.setHex(0xdcebff);
       this.hemiLight.groundColor.setHex(0x586352);
@@ -4360,11 +5033,17 @@ export class HouseScene {
       if (onCount > 0) blendColor.multiplyScalar(1 / onCount);
       roomGlowMap.set(areaId, { anyOn, maxBright, color: blendColor });
 
-      // Floors use the 3D shader thermal gradient in Heatmap mode; keep standard emissive at 0.
+      // Subtle selection highlight when a room is zoomed/focused; zero emissive otherwise
+      const isSelected = Boolean(this._selectedAreaId && this._selectedAreaId === areaId);
       for (const mesh of entry.meshes) {
         const m = mesh.material;
-        m.emissive.setHex(0x000000);
-        m.emissiveIntensity = 0;
+        if (isSelected) {
+          m.emissive.setHex(0x0284c7);
+          m.emissiveIntensity = 0.16;
+        } else {
+          m.emissive.setHex(0x000000);
+          m.emissiveIntensity = 0;
+        }
       }
     }
 
@@ -4572,6 +5251,119 @@ export class HouseScene {
       }
     }
 
+    // Update speaker LED indicators
+    for (const sp of this.speakerIndicators) {
+      const s = states[sp.entity_id];
+      const playing = s?.state === "playing";
+      const paused = s?.state === "paused";
+      if (playing) {
+        sp.mat.color.setHex(0x22c55e);
+        sp.mat.emissive.setHex(0x22c55e);
+        sp.mat.emissiveIntensity = 1.4;
+      } else if (paused) {
+        sp.mat.color.setHex(0xf59e0b);
+        sp.mat.emissive.setHex(0xf59e0b);
+        sp.mat.emissiveIntensity = 0.9;
+      } else {
+        sp.mat.color.setHex(0x38bdf8);
+        sp.mat.emissive.setHex(0x0ea5e9);
+        sp.mat.emissiveIntensity = 0.2;
+      }
+    }
+
+    // Update driveway vehicles (Kia EV9 & Toyota Tacoma) + live charging cable
+    if (this._vehicles) {
+      const { ev9, tacoma } = this._vehicles;
+      const ev9StallEnt = states["input_select.ev9_driveway_stall"]?.state;
+      const tacomaStallEnt = states["input_select.tacoma_driveway_stall"]?.state;
+
+      const plugged =
+        states["binary_sensor.ev9_ev_battery_plug"]?.state === "on" ||
+        states["binary_sensor.span_panel_drive_car_charger_ev_connected"]?.state === "on";
+      const charging =
+        states["binary_sensor.ev9_ev_battery_charge"]?.state === "on" ||
+        states["binary_sensor.span_panel_drive_car_charger_charging"]?.state === "on" ||
+        Number(states["sensor.span_panel_kia_ev9_power"]?.state || 0) > 150 ||
+        Number(states["sensor.ev9_ev_charging_power"]?.state || 0) > 0.15;
+
+      let ev9Present = false;
+      let ev9StallKey = "inner_charger";
+      if (ev9StallEnt && ev9StallEnt !== "unknown" && ev9StallEnt !== "unavailable") {
+        if (ev9StallEnt !== "away") {
+          ev9Present = true;
+          ev9StallKey = DRIVEWAY_STALLS[ev9StallEnt] ? ev9StallEnt : "inner_charger";
+        }
+      } else if (plugged) {
+        ev9Present = true;
+      } else if (states["device_tracker.ev9_location"]?.state === "not_home") {
+        ev9Present = false;
+      } else if (states["input_boolean.megan_car_home"]) {
+        ev9Present = states["input_boolean.megan_car_home"].state === "on";
+      } else if (states["device_tracker.ev9_location"]) {
+        ev9Present = states["device_tracker.ev9_location"].state === "home";
+      }
+
+      let tacomaPresent = false;
+      let tacomaStallKey = "outer_shed";
+      if (tacomaStallEnt && tacomaStallEnt !== "unknown" && tacomaStallEnt !== "unavailable") {
+        if (tacomaStallEnt !== "away") {
+          tacomaPresent = true;
+          tacomaStallKey = DRIVEWAY_STALLS[tacomaStallEnt] ? tacomaStallEnt : "outer_shed";
+        }
+      } else {
+        const tacEnt = this.options.tacomaEntity || "input_boolean.myles_car_home";
+        tacomaPresent = states[tacEnt]?.state === "on";
+      }
+
+      const ev9Pose = DRIVEWAY_STALLS[ev9StallKey];
+      ev9.group.position.set(ev9Pose.x, ev9Pose.y, ev9Pose.z);
+      ev9.group.rotation.y = ev9Pose.rotY;
+      ev9.group.visible = Boolean(this.showVehicles && ev9Present);
+
+      const hvacOn = states["binary_sensor.ev9_air_conditioner"]?.state === "on";
+      ev9.cabinGlowMat.emissive.setHex(hvacOn ? 0x38bdf8 : 0x000000);
+      ev9.cabinGlowMat.emissiveIntensity = hvacOn ? 0.55 : 0;
+      ev9.portLedMat.emissive.setHex(charging ? 0x22d3ee : plugged ? 0x22c55e : 0x38bdf8);
+      ev9.portLedMat.emissiveIntensity = charging ? 1.6 : plugged ? 1.0 : 0.15;
+
+      const tacPose = DRIVEWAY_STALLS[tacomaStallKey];
+      tacoma.group.position.set(tacPose.x, tacPose.y, tacPose.z);
+      tacoma.group.rotation.y = tacPose.rotY;
+      tacoma.group.visible = Boolean(this.showVehicles && tacomaPresent);
+
+      this._evConnected = Boolean(this.showVehicles && ev9Present && plugged);
+      this._evCharging = Boolean(this._evConnected && charging);
+      if (this._evConnected) {
+        ev9.group.updateMatrixWorld();
+        this._evTargetWorld.copy(ev9.chargePortLocal).applyMatrix4(ev9.group.matrixWorld);
+      }
+      if (this._evCable) {
+        this._evCable.update(this._evConnected, this._evCharging, this._evTargetWorld, performance.now() / 1000);
+      }
+    }
+
+    // Update Solar roof production light-streak
+    const solarState = states["sensor.my_home_solar_power"];
+    let solarW = Number(solarState?.state || 0);
+    if (!Number.isFinite(solarW)) solarW = 0;
+    const solarUnit = String(solarState?.attributes?.unit_of_measurement || "kW").toLowerCase();
+    if (solarUnit === "kw") solarW *= 1000;
+    const nameplateW = Math.max(1000, Number(states["sensor.span_panel_pv_nameplate_capacity"]?.state || 8740));
+    this._solarRatio = Math.max(0, Math.min(1, solarW / nameplateW));
+    if (this._solarStreak) {
+      this._solarStreak.update(this._solarRatio, !isNight, performance.now() / 1000);
+    }
+
+    // Update Camera 3D Field-of-View Cones
+    if (this._fovCones) {
+      this._cameraAlertActive = this._fovCones.update(
+        states,
+        this.showCameraFov && isExt,
+        this.options.quality === "low",
+        performance.now() / 1000
+      );
+    }
+
     this._updateRoborock(hass);
     return { isNight, isDusk };
   }
@@ -4582,6 +5374,8 @@ export class HouseScene {
       const fg = this.floorGroups[entry.floorIndex];
       if (!fg || !fg.visible) continue;
       if (this.currentView === "exterior" || this.currentView === "back") continue;
+      const tr = this._groupTransitions.find((t) => t.key === `floor_${entry.floorIndex}`);
+      if (tr && tr.tfade < 0.5) continue;
       const worldPos = new THREE.Vector3(
         entry.localCenter.x,
         fg.position.y + 3.0,

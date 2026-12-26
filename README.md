@@ -10,9 +10,16 @@ Interactive **Material 3 Expressive** Three.js 3D home model card for Home Assis
 - **Live Home Assistant integration:**
   - Room lighting with color & brightness glow and interactive M3 popup dimmer controls
   - Exact permanent outdoor light string runs (`light.light_string_left_side`, `light.light_string_right_side`) tracing the eaves, cornices, and 5-sided gable rakes
-  - Interactive 3D smart devices (solar array, TVs, Roborock Q Revo, SPAN Smart Panel, Tesla Powerwall, SPAN Drive EV Charger, LG Washer/Dryer, Café Fridge/Range, Ecobee Thermostats)
-  - Window open sensors, door locks/contacts, temperature heatmap overlay, motion dots, HVAC heat pump status, and clickable camera pins
-- **Multiple views:** Exterior, Backyard View, Attic (3rd), 2nd Floor, 1st Floor, Basement, and Exploded (Dollhouse).
+  - Interactive 3D smart devices (solar array with live wattage light-streak, TVs, 11 smart speakers with floating now-playing cards & grouped Sonos badges, Roborock Q Revo, SPAN Smart Panel, Tesla Powerwall, SPAN Drive EV Charger with live charging cable, LG Washer/Dryer, Café Fridge/Range, Ecobee Thermostats)
+  - Dynamic driveway vehicle presence for the **Black Kia EV9** and **Gray Toyota Tacoma** (`inner_charger` / `outer_shed` / `away` stall selectors synced via LLM Vision + EV charger plug-in shortcut)
+  - Window open sensors, door locks/contacts, temperature heatmap overlay, motion dots, HVAC heat pump status, and clickable camera pins with 3D Field-of-View cones that highlight on Frigate person/motion occupancy
+  - Auto-seasonal New England hillside foliage (winter bare branches, spring/summer green & burgundy, fall colors) with config override and live weather effects (`weather.home` rain/snow particles on desktop/phone, zero-cost ground tint on `low` quality)
+- **Compass, Sun Arc & Animations:**
+  - 2D interactive HUD compass rose (click to align North / reset view) + 3D ground compass ring calibrated to property heading
+  - Daytime sun-path sky arc with sunrise/sunset times and interactive time-of-day preview slider
+  - Smooth animated vertical floor transitions with zero-recompile Bayer screen-door fade, plus click-to-zoom room & outdoor area popups
+- **RPi4 Wall-Panel (`quality: "low"`) Optimizations:** Zero-recompile shaders, instanced seasonal trees, 30s idle decorative animation sleep, and configurable `kiosk_idle_seconds` auto-return to property overview (defaults to `90`s on `low`).
+- **Multiple views:** Exterior (zoomed-out full property overview), Backyard View, Attic (3rd), 2nd Floor, 1st Floor, Basement, and Exploded (Dollhouse).
 - **Zero CDN dependencies & on-demand rendering** (`0%` idle CPU/GPU when the camera is settled).
 
 ## HACS Installation
@@ -30,6 +37,14 @@ show_labels: true
 show_heatmap: false
 lighting_mode: auto
 enable_shadows: true
+season: auto                # auto | winter | spring | summer | fall
+show_compass: true
+show_sun_arc: true
+show_floating_media: true
+show_vehicles: true
+show_camera_fov: true
+show_weather: true
+kiosk_idle_seconds: 0       # 0 = off (defaults to 90 on quality: low)
 popups:
   room_template:
     type: custom:passable-room-card
