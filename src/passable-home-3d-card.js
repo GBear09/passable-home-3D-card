@@ -1,6 +1,6 @@
 /**
  * Passable Home 3D Card
- * Version: 1.5.0
+ * Version: 1.9.0
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
@@ -13,7 +13,7 @@ import houseData from "./house-data.json";
 import interiorOverrides from "./interior-overrides.json";
 import { HouseScene } from "./scene-builder.js";
 
-const CARD_VERSION = "1.8.0";
+const CARD_VERSION = "1.9.0";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||

@@ -220,6 +220,115 @@ function buildRakeTrim(xCenter, z1, y1, z2, y2, thicknessX, heightY, mat) {
 }
 
 /**
+ * 3-sided pitched hip roof attached to a main house wall (supports +X and -X bump-outs),
+ * complete with boxed white cornice/soffit, crown moulding lip, planar slate UVs,
+ * and crisp dark-metal hip/ridge flashing caps.
+ */
+function buildAttachedHipRoof({
+  xWall,
+  xOut,
+  zMin,
+  zMax,
+  yEave,
+  yPeak,
+  hipInset,
+  fasciaH = 0.45,
+  trimMat,
+  slateMat,
+  darkMetalMat,
+  tileSize = 4.0,
+}) {
+  const group = new THREE.Group();
+  const isPosX = xOut > xWall;
+  const xWallIn = isPosX ? xWall - 0.25 : xWall + 0.25;
+  const roofW = Math.abs(xOut - xWallIn);
+  const roofD = zMax - zMin;
+  const midX = (xOut + xWallIn) / 2;
+  const midZ = (zMin + zMax) / 2;
+
+  // Boxed white soffit / fascia cornice
+  const fascia = new THREE.Mesh(new THREE.BoxGeometry(roofW, fasciaH, roofD), trimMat);
+  fascia.position.set(midX, yEave - fasciaH / 2, midZ);
+  fascia.castShadow = true;
+  fascia.receiveShadow = true;
+  group.add(fascia);
+
+  // Upper stepped crown moulding lip projecting +0.10 ft on the 3 exposed sides
+  const lipH = 0.13;
+  const lipY = yEave - lipH / 2;
+  const lipOut = 0.10;
+  const lipFront = new THREE.Mesh(new THREE.BoxGeometry(roofW + lipOut, lipH, lipOut + 0.14), trimMat);
+  lipFront.position.set(midX + (isPosX ? lipOut / 2 : -lipOut / 2), lipY, zMax + lipOut / 2 - 0.04);
+  const lipBack = new THREE.Mesh(new THREE.BoxGeometry(roofW + lipOut, lipH, lipOut + 0.14), trimMat);
+  lipBack.position.set(midX + (isPosX ? lipOut / 2 : -lipOut / 2), lipY, zMin - lipOut / 2 + 0.04);
+  const lipSide = new THREE.Mesh(new THREE.BoxGeometry(lipOut + 0.14, lipH, roofD + lipOut * 2), trimMat);
+  lipSide.position.set(xOut + (isPosX ? lipOut / 2 - 0.04 : -lipOut / 2 + 0.04), lipY, midZ);
+  group.add(lipFront, lipBack, lipSide);
+
+  // 3-sided pitched hip roof vertices
+  const A = [xWallIn, yEave, zMax];
+  const B = [xOut, yEave, zMax];
+  const C = [xOut, yEave, zMin];
+  const D = [xWallIn, yEave, zMin];
+  const E = [xWallIn, yPeak, zMax - hipInset];
+  const F = [xWallIn, yPeak, zMin + hipInset];
+
+  const positions = [];
+  const uvs = [];
+
+  const pushTri = (p1, p2, p3, uvFn) => {
+    for (const p of [p1, p2, p3]) {
+      positions.push(p[0], p[1], p[2]);
+      const [u, v] = uvFn(p);
+      uvs.push(u, v);
+    }
+  };
+
+  const uvFront = (p) => [p[0] / tileSize, Math.hypot(p[1] - yEave, p[2] - zMax) / tileSize];
+  const uvBack = (p) => [p[0] / tileSize, Math.hypot(p[1] - yEave, p[2] - zMin) / tileSize];
+  const uvOuter = (p) => [p[2] / tileSize, Math.hypot(p[1] - yEave, p[0] - xOut) / tileSize];
+
+  if (isPosX) {
+    pushTri(A, B, E, uvFront);
+    pushTri(C, D, F, uvBack);
+    pushTri(B, C, F, uvOuter);
+    pushTri(B, F, E, uvOuter);
+  } else {
+    pushTri(B, A, E, uvFront);
+    pushTri(D, C, F, uvBack);
+    pushTri(C, B, E, uvOuter);
+    pushTri(C, E, F, uvOuter);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+  const roofMesh = new THREE.Mesh(geo, slateMat);
+  roofMesh.castShadow = true;
+  roofMesh.receiveShadow = true;
+  group.add(roofMesh);
+
+  // Crisp hip-ridge & flashing cap beams
+  const addCapBeam = (pStart, pEnd) => {
+    const a = new THREE.Vector3(pStart[0], pStart[1] + 0.04, pStart[2]);
+    const b = new THREE.Vector3(pEnd[0], pEnd[1] + 0.04, pEnd[2]);
+    const len = a.distanceTo(b);
+    if (len < 0.05) return;
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(len, 0.12, 0.16), darkMetalMat);
+    beam.position.copy(a).add(b).multiplyScalar(0.5);
+    const dir = b.clone().sub(a).normalize();
+    beam.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir);
+    group.add(beam);
+  };
+  addCapBeam(B, E);
+  addCapBeam(C, F);
+  addCapBeam(E, F);
+
+  return group;
+}
+
+/**
  * Upright half-moon arched gable window (flat horizontal sill on bottom, curved arch on TOP!)
  * with white arch frame ring, sill bar, glass pane, and 3 radial muntin spokes.
  */
@@ -1050,7 +1159,7 @@ export class HouseScene {
 
     // Register exterior PointLight emitters so outdoor lights illuminate porch, driveway, deck & shower!
     const extPools = [
-      { entity_id: "light.front_porch", pos: [-7.8, 6.2, 16.2], radius: 14, scale: 0.75 },
+      { entity_id: "light.front_porch", pos: [-7.8, 6.1, 16.2], radius: 14, scale: 0.75 },
       { entity_id: "light.driveway_floodlight", pos: [-15.2, 8.0, 11.2], radius: 22, scale: 0.9 },
       { entity_id: "light.back_deck_deck_lights", pos: [13.5, 3.2, -16.8], radius: 16, scale: 0.65 },
       { entity_id: "light.backyard_switch_string_lights", pos: [32.0, -3.5, -26.5], radius: 32, scale: 0.85 },
@@ -1174,45 +1283,11 @@ export class HouseScene {
 
     const isFloor2SideGable =
       floor.index === 2 && isExternal && Math.abs(Math.sin(wall.angle)) > 0.7;
-    const isFloor2FrontBack =
-      floor.index === 2 && isExternal && Math.abs(Math.cos(wall.angle)) > 0.7;
-
-    const dormerMinX = -12.45;
-    const dormerMaxX = 12.05;
 
     const addSolidSegment = (x0, x1, y0, y1) => {
       const segLen = x1 - x0;
       const segH = y1 - y0;
       if (segLen <= 0.06 || segH <= 0.06) return;
-
-      if (isFloor2FrontBack) {
-        const cosA = Math.cos(wall.angle);
-        const toWorldX = (localX) => wall.start[0] + localX * cosA;
-        const wx0 = toWorldX(x0);
-        const wx1 = toWorldX(x1);
-        const cuts = [x0, x1];
-        for (const boundX of [dormerMinX, dormerMaxX]) {
-          if ((wx0 < boundX && wx1 > boundX) || (wx1 < boundX && wx0 > boundX)) {
-            const localCut = (boundX - wall.start[0]) / cosA;
-            if (localCut > x0 + 0.04 && localCut < x1 - 0.04) cuts.push(localCut);
-          }
-        }
-        cuts.sort((a, b) => a - b);
-        for (let i = 0; i < cuts.length - 1; i++) {
-          const a = cuts[i];
-          const b = cuts[i + 1];
-          const len = b - a;
-          if (len <= 0.04) continue;
-          const m = buildWallBox(len, segH, thickness, solidMat, isExternal, true);
-          m.position.set(a + len / 2, y0 + segH / 2, 0);
-          group.add(m);
-          const midWX = toWorldX((a + b) / 2);
-          if (midWX < dormerMinX - 0.02 || midWX > dormerMaxX + 0.02) {
-            this.floor2CornerStubs.push(m);
-          }
-        }
-        return;
-      }
 
       const m = buildWallBox(segLen, segH, thickness, solidMat, isExternal, isExternal);
       m.position.set(x0 + segLen / 2, y0 + segH / 2, 0);
@@ -1238,7 +1313,7 @@ export class HouseScene {
       : floor.index === 1 && isExternal
       ? 8.72
       : floor.index === 2 && isExternal
-      ? 8.72
+      ? 8.35
       : floorH;
 
     for (const op of openings) {
@@ -1328,6 +1403,7 @@ export class HouseScene {
           let isDiamond = false;
           let skipCenterMullion = false;
 
+          const isLivingFrontWin = floor.index === 1 && op.area_id === "living_room";
           if (floor.index === 0) {
             sillY = 4.4;
             headY = 6.6;
@@ -1349,8 +1425,8 @@ export class HouseScene {
             sillY = 3.6;
             headY = 6.0;
             isDiamond = true;
-          } else if (floor.index === 1 && op.area_id === "living_room" && opW > 4.0) {
-            // Wide front Living Room picture window (no heavy center mullion!)
+          } else if (isLivingFrontWin && opW > 4.0) {
+            // Wide front Living Room picture window (fixed center pane, zero grids!)
             skipCenterMullion = true;
           }
 
@@ -1360,6 +1436,7 @@ export class HouseScene {
           const winH = Math.max(0.8, headY - sillY);
           const frameDepth = thickness + 0.12;
           const barThick = 0.18;
+          const sideBarThick = isLivingFrontWin ? 0.22 : barThick;
 
           const topBar = new THREE.Mesh(
             new THREE.BoxGeometry(opW + 0.18, barThick, frameDepth),
@@ -1372,18 +1449,54 @@ export class HouseScene {
           );
           botBar.position.set(opMid, sillY, 0);
           const lBar = new THREE.Mesh(
-            new THREE.BoxGeometry(barThick, winH, frameDepth),
+            new THREE.BoxGeometry(sideBarThick, winH, frameDepth),
             this.mats.trim
           );
           lBar.position.set(s, sillY + winH / 2, 0);
           const rBar = new THREE.Mesh(
-            new THREE.BoxGeometry(barThick, winH, frameDepth),
+            new THREE.BoxGeometry(sideBarThick, winH, frameDepth),
             this.mats.trim
           );
           rBar.position.set(e, sillY + winH / 2, 0);
           group.add(topBar, botBar, lBar, rBar);
 
-          if (isDiamond) {
+          if (isLivingFrontWin) {
+            // Authentic 3-segment Living Room front window (NO Colonial grids/muntins!):
+            // Large fixed center picture pane + narrower outward-opening casement sashes on each side.
+            const clearW = Math.max(0.5, opW - sideBarThick);
+            const clearH = Math.max(0.5, winH - barThick);
+            if (opW > 4.0) {
+              // Fixed center picture pane with slim inner glazing stop trim
+              const stopT = 0.06;
+              const stopD = thickness * 0.55;
+              const topStop = new THREE.Mesh(new THREE.BoxGeometry(clearW, stopT, stopD), this.mats.trim);
+              topStop.position.set(opMid, headY - barThick / 2 - stopT / 2, 0);
+              const botStop = new THREE.Mesh(new THREE.BoxGeometry(clearW, stopT, stopD), this.mats.trim);
+              botStop.position.set(opMid, sillY + barThick / 2 + stopT / 2, 0);
+              const leftStop = new THREE.Mesh(new THREE.BoxGeometry(stopT, clearH, stopD), this.mats.trim);
+              leftStop.position.set(opMid - clearW / 2 + stopT / 2, sillY + winH / 2, 0);
+              const rightStop = new THREE.Mesh(new THREE.BoxGeometry(stopT, clearH, stopD), this.mats.trim);
+              rightStop.position.set(opMid + clearW / 2 - stopT / 2, sillY + winH / 2, 0);
+              group.add(topStop, botStop, leftStop, rightStop);
+            } else {
+              // Side operable casement window with distinct crisp white inner sash frame
+              const sashT = 0.11;
+              const sashD = thickness * 0.58;
+              const topSash = new THREE.Mesh(new THREE.BoxGeometry(clearW, sashT, sashD), this.mats.trim);
+              topSash.position.set(opMid, headY - barThick / 2 - sashT / 2, 0);
+              const botSash = new THREE.Mesh(new THREE.BoxGeometry(clearW, sashT, sashD), this.mats.trim);
+              botSash.position.set(opMid, sillY + barThick / 2 + sashT / 2, 0);
+              const leftSash = new THREE.Mesh(new THREE.BoxGeometry(sashT, clearH, sashD), this.mats.trim);
+              leftSash.position.set(opMid - clearW / 2 + sashT / 2, sillY + winH / 2, 0);
+              const rightSash = new THREE.Mesh(new THREE.BoxGeometry(sashT, clearH, sashD), this.mats.trim);
+              rightSash.position.set(opMid + clearW / 2 - sashT / 2, sillY + winH / 2, 0);
+              // Subtle casement crank/lock hardware detail on lower inner stile
+              const crankX = op.dStart < 17 ? opMid + clearW / 2 - sashT * 0.9 : opMid - clearW / 2 + sashT * 0.9;
+              const crank = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, sashD + 0.12), this.mats.trim);
+              crank.position.set(crankX, sillY + barThick / 2 + 0.55, 0);
+              group.add(topSash, botSash, leftSash, rightSash, crank);
+            }
+          } else if (isDiamond) {
             // Diagonal diamond-grid 'X' muntins
             const diagLen = Math.hypot(opW - 0.16, winH - 0.16);
             const diagAng = Math.atan2(winH - 0.16, opW - 0.16);
@@ -2089,19 +2202,19 @@ export class HouseScene {
    * for Floor 2 side windows.
    */
   _buildBrickGableEnd(xInner, xOuter, eaveY, breakBackZ, breakFrontZ, breakY, peakZ, peakY, isRight) {
-    const zBack = -12.35;
-    const zFront = 12.45;
+    const zBack = -12.420;
+    const zFront = 12.512;
     const depth = Math.abs(xOuter - xInner);
     const xPos = Math.min(xInner, xOuter);
 
     const shape = new THREE.Shape();
     shape.moveTo(-zBack, eaveY);
     shape.lineTo(-zFront, eaveY);
-    shape.lineTo(-zFront, eaveY + 1.15);
-    shape.lineTo(-breakFrontZ, breakY - 0.1);
+    shape.lineTo(-zFront, 17.40);
+    shape.lineTo(-breakFrontZ, breakY - 0.12);
     shape.lineTo(-peakZ, peakY - 0.15);
-    shape.lineTo(-breakBackZ, breakY - 0.1);
-    shape.lineTo(-zBack, eaveY + 1.15);
+    shape.lineTo(-breakBackZ, breakY - 0.12);
+    shape.lineTo(-zBack, 17.40);
     shape.closePath();
 
     const f2 = this.houseData.floors[2];
@@ -2150,74 +2263,122 @@ export class HouseScene {
     const mainMaxZ = 12.158;  // front
     const mainCX = (mainMinX + mainMaxX) / 2;
 
-    // ── EXACT 5-SIDED DUTCH COLONIAL GAMBREL ROOFLINE (matches front_left2, front_right2, right_side3!) ──
+    // Exact outer brick face coordinates (wall centerlines +/- half-thickness 0.3536)
+    const brickMinX = -14.779;
+    const brickMaxX = 14.387;
+    const brickMinZ = -12.420;
+    const brickMaxZ = 12.512;
+
+    // Floor 1 outer brick corner-fill posts (sealing 0.35 ft wall-thickness notches so F1 & F2 align 100% flush)
+    const cornerFL = makeTiledBox(0.38, 8.72, 0.38, this.mats.brick, 3.6, true);
+    cornerFL.position.set(-14.59, 4.36, 12.32);
+    const cornerBL = makeTiledBox(0.38, 8.72, 0.38, this.mats.brick, 3.6, true);
+    cornerBL.position.set(-14.59, 4.36, -12.23);
+    const cornerBR = makeTiledBox(0.38, 8.72, 0.38, this.mats.brick, 3.6, true);
+    cornerBR.position.set(14.20, 4.36, -12.23);
+    g.add(cornerFL, cornerBL, cornerBR);
+
+    // ── EXACT 5-SIDED DUTCH COLONIAL GAMBREL ROOFLINE with continuous flush brick walls & overhanging eaves ──
     const eaveY = 9.083;
     const soffitY = 8.75;
-    const soffitBackZ = -13.25;
-    const soffitFrontZ = 13.35;
-    const roofMinX = mainMinX - 0.65; // -15.075
-    const roofMaxX = mainMaxX + 0.65; // +14.683
+    const soffitBackZ = brickMinZ - 1.55;   // -13.970 (18.5" 1st-floor pent-roof overhang)
+    const soffitFrontZ = brickMaxZ + 1.55;  // +14.062 (18.5" 1st-floor pent-roof overhang)
+    const roofMinX = brickMinX - 1.45;      // -16.229 (~17.4" gable overhang outside left brick wall)
+    const roofMaxX = brickMaxX + 1.45;      // +15.837 (~17.4" gable overhang outside right brick wall)
 
-    const dormerMinX = -12.45;
-    const dormerMaxX = 12.05;
-    const dormerEaveBackZ = -12.75;
-    const dormerEaveFrontZ = 12.85;
+    const dormerRoofMinX = brickMinX - 0.90; // -15.679 (~11" 2nd-floor eave overhang past left brick edge)
+    const dormerRoofMaxX = brickMaxX + 0.90; // +15.287 (~11" 2nd-floor eave overhang past right brick edge)
+    const dormerEaveBackZ = brickMinZ - 1.25; // -13.670 (15" 2nd-floor back eave overhang)
+    const dormerEaveFrontZ = brickMaxZ + 1.25;// +13.762 (15" 2nd-floor front eave overhang)
     const peakZ = 0.05;
-    const peakY = 25.15;
+    const peakY = 24.65;
 
-    // Upper roof splits ~6.85 ft down from the peak!
-    const breakFrontZ = 6.90;
-    const breakBackZ = -6.80;
-    const breakY = 21.08;
-    const dormerTopY = 17.55; // continuous flat ~30.7° slope from peak through break to 2nd-floor eave!
+    const breakFrontZ = 6.95;
+    const breakBackZ = -6.85;
+    const breakY = 20.77;
+    const dormerTopY = 16.95;
 
-    // 1. First-Floor White Soffit / Cornice Band
+    // 1. First-Floor White Soffit / Cornice Band + Crown Fascia Strips
     const soffitBand = new THREE.Mesh(
       new THREE.BoxGeometry(roofMaxX - roofMinX, 0.36, soffitFrontZ - soffitBackZ),
       this.mats.trim
     );
     soffitBand.position.set(mainCX, soffitY, (soffitFrontZ + soffitBackZ) / 2);
     soffitBand.receiveShadow = true;
-    g.add(soffitBand);
+    const pentCrownFront = new THREE.Mesh(
+      new THREE.BoxGeometry(roofMaxX - roofMinX + 0.14, 0.22, 0.18),
+      this.mats.trim
+    );
+    pentCrownFront.position.set(mainCX, soffitY + 0.09, soffitFrontZ + 0.05);
+    const pentCrownBack = new THREE.Mesh(
+      new THREE.BoxGeometry(roofMaxX - roofMinX + 0.14, 0.22, 0.18),
+      this.mats.trim
+    );
+    pentCrownBack.position.set(mainCX, soffitY + 0.09, soffitBackZ - 0.05);
+    g.add(soffitBand, pentCrownFront, pentCrownBack);
 
-    // 2. Lower Front & Back Slate Pent-Roof Skirt (transitions to 1st-floor soffit)
-    g.add(buildRoofSlope(roofMinX, roofMaxX, soffitFrontZ, 8.85, mainMaxZ - 0.15, 10.65, 0.28, this.mats.slate, 4.0));
-    g.add(buildRoofSlope(roofMinX, roofMaxX, soffitBackZ, 8.85, mainMinZ + 0.15, 10.65, 0.28, this.mats.slate, 4.0));
+    // 2. Lower Front & Back Slate Pent-Roof Skirt (belt skirt at continuous brick face)
+    g.add(buildRoofSlope(roofMinX, roofMaxX, soffitFrontZ, 8.95, brickMaxZ - 0.30, 10.74, 0.26, this.mats.slate, 4.0));
+    g.add(buildRoofSlope(roofMinX, roofMaxX, soffitBackZ, 8.95, brickMinZ + 0.30, 10.74, 0.26, this.mats.slate, 4.0));
 
-    // 3. Upper Roof Plane (FULL WIDTH from peak down ~6.85ft to the gambrel break!)
+    // 3. Upper Roof Plane (FULL WIDTH from peak down to the gambrel break)
     g.add(buildRoofSlope(roofMinX, roofMaxX, peakZ, peakY, breakFrontZ, breakY, 0.34, this.mats.slate, 4.2));
     g.add(buildRoofSlope(roofMinX, roofMaxX, peakZ, peakY, breakBackZ, breakY, 0.34, this.mats.slate, 4.2));
 
-    // 4. Center 2nd-Story Roof (continues straight out over the 2nd-floor outer brick wall!)
-    g.add(buildRoofSlope(dormerMinX - 0.28, dormerMaxX + 0.28, breakFrontZ, breakY, dormerEaveFrontZ, dormerTopY, 0.34, this.mats.slate, 4.2));
-    g.add(buildRoofSlope(dormerMinX - 0.28, dormerMaxX + 0.28, breakBackZ, breakY, dormerEaveBackZ, dormerTopY, 0.34, this.mats.slate, 4.2));
+    // 4. Center 2nd-Story Roof (extends straight out over continuous 2nd-floor brick wall to 15" eaves!)
+    g.add(buildRoofSlope(dormerRoofMinX, dormerRoofMaxX, breakFrontZ, breakY, dormerEaveFrontZ, dormerTopY, 0.34, this.mats.slate, 4.2));
+    g.add(buildRoofSlope(dormerRoofMinX, dormerRoofMaxX, breakBackZ, breakY, dormerEaveBackZ, dormerTopY, 0.34, this.mats.slate, 4.2));
 
-    // 5. Left & Right Steep Gambrel Side Cheeks (break steeply from breakY down to 1st-floor soffit!)
-    g.add(buildRoofSlope(roofMinX, dormerMinX, breakFrontZ, breakY, soffitFrontZ, 8.85, 0.32, this.mats.slate, 4.0));
-    g.add(buildRoofSlope(roofMinX, dormerMinX, breakBackZ, breakY, soffitBackZ, 8.85, 0.32, this.mats.slate, 4.0));
-    g.add(buildRoofSlope(dormerMaxX, roofMaxX, breakFrontZ, breakY, soffitFrontZ, 8.85, 0.32, this.mats.slate, 4.0));
-    g.add(buildRoofSlope(dormerMaxX, roofMaxX, breakBackZ, breakY, soffitBackZ, 8.85, 0.32, this.mats.slate, 4.0));
+    // 5. Left & Right Steep Gambrel Side Cheeks (strictly OUTSIDE the brick walls!)
+    g.add(buildRoofSlope(roofMinX, brickMinX, breakFrontZ, breakY, soffitFrontZ, 8.95, 0.32, this.mats.slate, 4.0));
+    g.add(buildRoofSlope(roofMinX, brickMinX, breakBackZ, breakY, soffitBackZ, 8.95, 0.32, this.mats.slate, 4.0));
+    g.add(buildRoofSlope(brickMaxX, roofMaxX, breakFrontZ, breakY, soffitFrontZ, 8.95, 0.32, this.mats.slate, 4.0));
+    g.add(buildRoofSlope(brickMaxX, roofMaxX, breakBackZ, breakY, soffitBackZ, 8.95, 0.32, this.mats.slate, 4.0));
+
+    // Boxed white soffit underside panels beneath both 15" gable overhangs (upper + lower slopes)
+    g.add(buildRoofSlope(roofMinX, brickMinX, peakZ, peakY - 0.22, breakFrontZ, breakY - 0.22, 0.14, this.mats.trim, 4.0));
+    g.add(buildRoofSlope(roofMinX, brickMinX, peakZ, peakY - 0.22, breakBackZ, breakY - 0.22, 0.14, this.mats.trim, 4.0));
+    g.add(buildRoofSlope(roofMinX, brickMinX, breakFrontZ, breakY - 0.22, soffitFrontZ, 8.95 - 0.22, 0.14, this.mats.trim, 4.0));
+    g.add(buildRoofSlope(roofMinX, brickMinX, breakBackZ, breakY - 0.22, soffitBackZ, 8.95 - 0.22, 0.14, this.mats.trim, 4.0));
+
+    g.add(buildRoofSlope(brickMaxX, roofMaxX, peakZ, peakY - 0.22, breakFrontZ, breakY - 0.22, 0.14, this.mats.trim, 4.0));
+    g.add(buildRoofSlope(brickMaxX, roofMaxX, peakZ, peakY - 0.22, breakBackZ, breakY - 0.22, 0.14, this.mats.trim, 4.0));
+    g.add(buildRoofSlope(brickMaxX, roofMaxX, breakFrontZ, breakY - 0.22, soffitFrontZ, 8.95 - 0.22, 0.14, this.mats.trim, 4.0));
+    g.add(buildRoofSlope(brickMaxX, roofMaxX, breakBackZ, breakY - 0.22, soffitBackZ, 8.95 - 0.22, 0.14, this.mats.trim, 4.0));
 
     // Kinked 2-segment white diagonal bargeboards on both gable ends!
     for (const xEdge of [roofMinX - 0.08, roofMaxX + 0.08]) {
       g.add(buildRakeTrim(xEdge, peakZ, peakY + 0.14, breakFrontZ, breakY + 0.12, 0.28, 0.56, this.mats.trim));
-      g.add(buildRakeTrim(xEdge, breakFrontZ, breakY + 0.12, soffitFrontZ, 8.75, 0.28, 0.56, this.mats.trim));
+      g.add(buildRakeTrim(xEdge, breakFrontZ, breakY + 0.12, soffitFrontZ, 8.85, 0.28, 0.56, this.mats.trim));
       g.add(buildRakeTrim(xEdge, peakZ, peakY + 0.14, breakBackZ, breakY + 0.12, 0.28, 0.56, this.mats.trim));
-      g.add(buildRakeTrim(xEdge, breakBackZ, breakY + 0.12, soffitBackZ, 8.75, 0.28, 0.56, this.mats.trim));
+      g.add(buildRakeTrim(xEdge, breakBackZ, breakY + 0.12, soffitBackZ, 8.85, 0.28, 0.56, this.mats.trim));
     }
 
-    // Crisp white horizontal fascia/eave bars & soffit plates sealing the 2nd-floor overhang
-    const fasciaGeo = new THREE.BoxGeometry(dormerMaxX - dormerMinX + 0.65, 0.42, 0.34);
+    // Crisp white horizontal fascia/eave bars, 15" boxed soffit plates & side returns on 2nd-floor overhang
+    const dormerFasciaW = dormerRoofMaxX - dormerRoofMinX + 0.16;
+    const dormerMidX = (dormerRoofMinX + dormerRoofMaxX) / 2;
+    const fasciaGeo = new THREE.BoxGeometry(dormerFasciaW, 0.42, 0.26);
     const fFront = new THREE.Mesh(fasciaGeo, this.mats.trim);
-    fFront.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.04, dormerEaveFrontZ);
+    fFront.position.set(dormerMidX, dormerTopY - 0.08, dormerEaveFrontZ);
     const fBack = new THREE.Mesh(fasciaGeo, this.mats.trim);
-    fBack.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.04, dormerEaveBackZ);
-    const dormerSoffitGeo = new THREE.BoxGeometry(dormerMaxX - dormerMinX + 0.65, 0.18, 1.15);
+    fBack.position.set(dormerMidX, dormerTopY - 0.08, dormerEaveBackZ);
+
+    const dormerSoffitGeo = new THREE.BoxGeometry(dormerFasciaW, 0.16, 1.45);
     const dsFront = new THREE.Mesh(dormerSoffitGeo, this.mats.trim);
-    dsFront.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.19, dormerEaveFrontZ - 0.42);
+    dsFront.position.set(dormerMidX, dormerTopY - 0.22, (brickMaxZ + dormerEaveFrontZ) / 2);
     const dsBack = new THREE.Mesh(dormerSoffitGeo, this.mats.trim);
-    dsBack.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.19, dormerEaveBackZ + 0.42);
-    g.add(fFront, fBack, dsFront, dsBack);
+    dsBack.position.set(dormerMidX, dormerTopY - 0.22, (brickMinZ + dormerEaveBackZ) / 2);
+
+    const returnCapGeo = new THREE.BoxGeometry(0.22, 0.42, 1.45);
+    const rcFL = new THREE.Mesh(returnCapGeo, this.mats.trim);
+    rcFL.position.set(dormerRoofMinX, dormerTopY - 0.08, (brickMaxZ + dormerEaveFrontZ) / 2);
+    const rcFR = new THREE.Mesh(returnCapGeo, this.mats.trim);
+    rcFR.position.set(dormerRoofMaxX, dormerTopY - 0.08, (brickMaxZ + dormerEaveFrontZ) / 2);
+    const rcBL = new THREE.Mesh(returnCapGeo, this.mats.trim);
+    rcBL.position.set(dormerRoofMinX, dormerTopY - 0.08, (brickMinZ + dormerEaveBackZ) / 2);
+    const rcBR = new THREE.Mesh(returnCapGeo, this.mats.trim);
+    rcBR.position.set(dormerRoofMaxX, dormerTopY - 0.08, (brickMinZ + dormerEaveBackZ) / 2);
+    g.add(fFront, fBack, dsFront, dsBack, rcFL, rcFR, rcBL, rcBR);
 
     // Ridge cap
     const ridgeCap = new THREE.Mesh(
@@ -2227,38 +2388,13 @@ export class HouseScene {
     ridgeCap.position.set(mainCX, peakY + 0.14, peakZ);
     g.add(ridgeCap);
 
-    // 6. Brick Dormer Side-Cheeks (between vertical 2nd-floor dormer wall & steep lower gambrel slope)
-    const buildCheek = (xPos, isFront) => {
-      const s = new THREE.Shape();
-      const zWall = isFront ? mainMaxZ : mainMinZ;
-      const zSlopeBot = isFront ? 11.95 : -11.85;
-      const zBreak = isFront ? breakFrontZ : breakBackZ;
-      s.moveTo(-zSlopeBot, 10.45);
-      s.lineTo(-zWall, 10.45);
-      s.lineTo(-zWall, dormerTopY + 0.05);
-      s.lineTo(-zBreak, breakY - 0.1);
-      s.closePath();
-      const cGeo = new THREE.ExtrudeGeometry(s, { depth: 0.46, bevelEnabled: false });
-      scaleShapeUVs(cGeo, 3.6);
-      const m = new THREE.Mesh(cGeo, this.mats.brick);
-      m.rotation.y = Math.PI / 2;
-      m.position.set(xPos, 0, 0);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      return m;
-    };
-    g.add(buildCheek(dormerMinX - 0.12, true));
-    g.add(buildCheek(dormerMinX - 0.12, false));
-    g.add(buildCheek(dormerMaxX - 0.34, true));
-    g.add(buildCheek(dormerMaxX - 0.34, false));
-
-    // 7. True 5-sided brick gable ends with Floor 2 side window cutouts
-    g.add(this._buildBrickGableEnd(mainMinX + 0.45, mainMinX - 0.02, eaveY, breakBackZ, breakFrontZ, breakY, peakZ, peakY, false));
-    g.add(this._buildBrickGableEnd(mainMaxX - 0.45, mainMaxX + 0.02, eaveY, breakBackZ, breakFrontZ, breakY, peakZ, peakY, true));
+    // 7. True 5-sided brick gable ends flush with 1st-floor outer brick walls (full-width continuous up to y = 17.40)
+    g.add(this._buildBrickGableEnd(-14.07, brickMinX, eaveY, breakBackZ, breakFrontZ, breakY, peakZ, peakY, false));
+    g.add(this._buildBrickGableEnd(13.68, brickMaxX, eaveY, breakBackZ, breakFrontZ, breakY, peakZ, peakY, true));
 
     // 8. Upright Half-Moon Attic Windows (Madeleine's windows on BOTH left & right gables!)
-    g.add(buildUprightHalfMoonWindow(mainMinX - 0.04, peakY - 3.6, peakZ, 1.45, -1, this.mats.trim, this.mats.glass));
-    g.add(buildUprightHalfMoonWindow(mainMaxX + 0.04, peakY - 3.6, peakZ, 1.45, 1, this.mats.trim, this.mats.glass));
+    g.add(buildUprightHalfMoonWindow(brickMinX - 0.02, peakY - 3.45, peakZ, 1.45, -1, this.mats.trim, this.mats.glass));
+    g.add(buildUprightHalfMoonWindow(brickMaxX + 0.02, peakY - 3.45, peakZ, 1.45, 1, this.mats.trim, this.mats.glass));
 
     // 9. EXACT 19-PANEL SOLAR ARRAY: 5 landscape at peak + 2 rows of 7 portrait below!
     const frontPitch = Math.atan2(peakY - dormerTopY, dormerEaveFrontZ - peakZ);
@@ -2304,7 +2440,7 @@ export class HouseScene {
 
     const midSlopeZ = (peakZ + dormerEaveFrontZ) / 2;
     const midSlopeY = (peakY + dormerTopY) / 2;
-    solarGroup.position.set(mainCX, midSlopeY + 0.22, midSlopeZ + 0.1);
+    solarGroup.position.set(mainCX, midSlopeY + 0.22, midSlopeZ + 0.08);
     solarGroup.rotation.x = frontPitch;
     g.add(solarGroup);
 
@@ -2318,101 +2454,382 @@ export class HouseScene {
     chimneyCap.position.set(-1.3, peakY + 4.35, -1.0);
     g.add(chimney, chimneyCap);
 
-    // 11. Front Porch Vestibule (white pedimented Colonial entry + multi-pane side windows!)
+    // 11. Front Porch Vestibule (Colonial Revival columns, raised wainscot, divided-light glass, entablature & pediment)
     const porchX = -7.8;
-    const porchZ = mainMaxZ + 1.9;
     const porchW = 7.4;
-    const porchD = 3.9;
+    const porchD = 4.1;
+    const porchBackZ = 12.31; // tucked into brickMaxZ (12.512)
+    const porchFrontZ = 16.41;
+    const porchZ = (porchBackZ + porchFrontZ) / 2; // 14.36
 
-    const porchFloor = makeTiledBox(porchW, 1.35, porchD, this.mats.brickStep, 3.0, true);
-    porchFloor.position.set(porchX, -0.52, porchZ);
+    const trimInsetMat = new THREE.MeshStandardMaterial({
+      color: 0xe4ddd0,
+      roughness: 0.6,
+      metalness: 0.02,
+    });
+    const friezeMat = new THREE.MeshStandardMaterial({
+      color: 0xe8e1d5,
+      roughness: 0.58,
+      metalness: 0.02,
+    });
+    const recessShadowMat = new THREE.MeshStandardMaterial({
+      color: 0xcbc3b4,
+      roughness: 0.82,
+      metalness: 0.0,
+    });
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: 0xb99652,
+      roughness: 0.32,
+      metalness: 0.78,
+    });
+
+    // 11a. Brick stoop base, flanking brick cheek walls & 3 brick steps
+    const porchFloor = makeTiledBox(porchW + 0.35, 1.45, porchD + 0.15, this.mats.brickStep, 3.0, true);
+    porchFloor.position.set(porchX, 0.20 - 1.45 / 2, porchZ + 0.05);
     g.add(porchFloor);
 
-    const porchBody = new THREE.Mesh(
-      new THREE.BoxGeometry(porchW - 0.45, 7.55, porchD - 0.3),
-      this.mats.trim
-    );
-    porchBody.position.set(porchX, 3.92, porchZ - 0.12);
-    porchBody.castShadow = true;
-    porchBody.receiveShadow = true;
-    g.add(porchBody);
-
-    // Corner pilasters
-    const pilGeo = new THREE.BoxGeometry(0.45, 7.6, 0.45);
-    const pL = new THREE.Mesh(pilGeo, this.mats.trim);
-    pL.position.set(porchX - porchW / 2 + 0.25, 3.95, porchZ + porchD / 2 - 0.22);
-    const pR = new THREE.Mesh(pilGeo, this.mats.trim);
-    pR.position.set(porchX + porchW / 2 - 0.25, 3.95, porchZ + porchD / 2 - 0.22);
-    g.add(pL, pR);
-
-    // Front glass sidelights, transom & center door
-    const frontGlassZ = porchZ + porchD / 2 - 0.2;
-    const pLeftLight = new THREE.Mesh(new THREE.BoxGeometry(1.4, 5.2, 0.16), this.mats.glass);
-    pLeftLight.position.set(porchX - 2.15, 3.7, frontGlassZ);
-    const pRightLight = new THREE.Mesh(new THREE.BoxGeometry(1.4, 5.2, 0.16), this.mats.glass);
-    pRightLight.position.set(porchX + 2.15, 3.7, frontGlassZ);
-    const pDoorLite = new THREE.Mesh(new THREE.BoxGeometry(1.75, 2.2, 0.18), this.mats.glass);
-    pDoorLite.position.set(porchX, 4.45, frontGlassZ);
-    const pTransom = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.8, 0.16), this.mats.glass);
-    pTransom.position.set(porchX, 6.75, frontGlassZ);
-    g.add(pLeftLight, pRightLight, pDoorLite, pTransom);
-
-    // Multi-pane side windows on LEFT & RIGHT vestibule walls (matching front2.jpg & front_left2.jpg!)
-    for (const sideSign of [-1, 1]) {
-      const sx = porchX + sideSign * (porchW / 2 - 0.22);
-      const sidePane = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.8, 2.6), this.mats.glass);
-      sidePane.position.set(sx, 4.2, porchZ - 0.05);
-      const sideTransom = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.72, 2.6), this.mats.glass);
-      sideTransom.position.set(sx, 6.85, porchZ - 0.05);
-      g.add(sidePane, sideTransom);
+    for (const sSign of [-1, 1]) {
+      const cwX = porchX + sSign * (porchW / 2 - 0.55);
+      const cheekWall = makeTiledBox(1.45, 1.55, 2.55, this.mats.brickStep, 3.0, true);
+      cheekWall.position.set(cwX, 0.20 - 1.55 / 2 + 0.12, porchFrontZ + 1.25);
+      const cheekCap = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.12, 2.65), this.mats.concrete);
+      cheekCap.position.set(cwX, 0.38, porchFrontZ + 1.25);
+      cheekCap.receiveShadow = true;
+      g.add(cheekWall, cheekCap);
     }
-
-    // White pedimented gable triangle + pitched slate roof planes
-    const pedShape = new THREE.Shape();
-    pedShape.moveTo(-porchW / 2 - 0.65, 0);
-    pedShape.lineTo(0, 2.25);
-    pedShape.lineTo(porchW / 2 + 0.65, 0);
-    pedShape.closePath();
-    const pedMesh = new THREE.Mesh(
-      new THREE.ExtrudeGeometry(pedShape, { depth: porchD + 0.75, bevelEnabled: false }),
-      this.mats.trim
-    );
-    pedMesh.position.set(porchX, 7.65, mainMaxZ - 0.1);
-    pedMesh.castShadow = true;
-    g.add(pedMesh);
-
-    const pedSlopeLen = Math.hypot(porchW / 2 + 0.78, 2.35);
-    const pedAngle = Math.atan2(2.35, porchW / 2 + 0.78);
-    const pRoofGeo = new THREE.BoxGeometry(pedSlopeLen, 0.22, porchD + 0.95);
-    const pRoofL = new THREE.Mesh(pRoofGeo, this.mats.slate);
-    pRoofL.position.set(porchX - (porchW / 4 + 0.36), 7.65 + 1.24, porchZ + 0.15);
-    pRoofL.rotation.z = pedAngle;
-    const pRoofR = new THREE.Mesh(pRoofGeo, this.mats.slate);
-    pRoofR.position.set(porchX + (porchW / 4 + 0.36), 7.65 + 1.24, porchZ + 0.15);
-    pRoofR.rotation.z = -pedAngle;
-    g.add(pRoofL, pRoofR);
 
     for (let s = 0; s < 3; s++) {
       const step = makeTiledBox(4.4, 0.45, 0.95, this.mats.brickStep, 3.0, false);
-      step.position.set(porchX, -0.35 - s * 0.35, porchZ + porchD / 2 + 0.45 + s * 0.85);
+      step.position.set(porchX, -0.18 - s * 0.38, porchFrontZ + 0.45 + s * 0.85);
       g.add(step);
     }
 
-    // 12. Playroom Wing Flat Roof (right side)
-    const playRoof = new THREE.Mesh(new THREE.BoxGeometry(9.9, 0.55, 15.1), this.mats.trim);
-    playRoof.position.set(18.75, 8.70, 5.2);
-    playRoof.castShadow = true;
-    playRoof.receiveShadow = true;
-    const playCap = new THREE.Mesh(new THREE.BoxGeometry(9.3, 0.22, 14.5), this.mats.slate);
-    playCap.position.set(18.75, 9.07, 5.2);
-    g.add(playRoof, playCap);
+    // 11b. Classical round tapered front columns & engaged rear pilasters
+    for (const sSign of [-1, 1]) {
+      const colX = porchX + sSign * (porchW / 2 - 0.32);
+      const colZ = porchFrontZ - 0.25;
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.35, 0.68), this.mats.trim);
+      plinth.position.set(colX, 0.375, colZ);
+      plinth.castShadow = true;
+      const lowerTorus = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.14, 14), this.mats.trim);
+      lowerTorus.position.set(colX, 0.62, colZ);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 6.20, 14), this.mats.trim);
+      shaft.position.set(colX, 3.79, colZ);
+      shaft.castShadow = true;
+      shaft.receiveShadow = true;
+      const neckRing = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.23, 0.12, 14), this.mats.trim);
+      neckRing.position.set(colX, 6.95, colZ);
+      const abacus = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.24, 0.66), this.mats.trim);
+      abacus.position.set(colX, 7.13, colZ);
+      abacus.castShadow = true;
+      g.add(plinth, lowerTorus, shaft, neckRing, abacus);
 
-    // 13. Unified flush Mudroom & Downstairs Bath Cap Roof + Mudroom White Steps + Tesla Powerwall/EV Charger
-    const leftWingRoof = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.5, 13.4), this.mats.trim);
-    leftWingRoof.position.set(-17.7, 8.68, -4.4);
-    leftWingRoof.castShadow = true;
-    leftWingRoof.receiveShadow = true;
-    g.add(leftWingRoof);
+      const rearPil = new THREE.Mesh(new THREE.BoxGeometry(0.42, 7.05, 0.42), this.mats.trim);
+      rearPil.position.set(colX, 3.725, porchBackZ + 0.38);
+      rearPil.receiveShadow = true;
+      g.add(rearPil);
+    }
+
+    // Helper for divided-light porch sash + lower raised Colonial wainscot + upper transom bay
+    const addPorchGlazedBay = (width, rotY, x, z, isSide = false) => {
+      const bg = new THREE.Group();
+      bg.position.set(x, 0, z);
+      bg.rotation.y = rotY;
+      const frameD = 0.22;
+      const bar = 0.08;
+
+      // Backing solid lower wainscot frame (y: 0.25 .. 2.30)
+      const wainH = 2.05;
+      const wainCenterY = 1.275;
+      const wainOuter = new THREE.Mesh(new THREE.BoxGeometry(width, wainH, frameD), this.mats.trim);
+      wainOuter.position.set(0, wainCenterY, 0);
+      const wainRecess = new THREE.Mesh(new THREE.BoxGeometry(width - 0.34, wainH - 0.42, 0.05), trimInsetMat);
+      wainRecess.position.set(0, wainCenterY, frameD / 2 + 0.005);
+      const wainRaised = new THREE.Mesh(new THREE.BoxGeometry(width - 0.56, wainH - 0.68, 0.07), this.mats.trim);
+      wainRaised.position.set(0, wainCenterY, frameD / 2 + 0.015);
+      const wainSill = new THREE.Mesh(new THREE.BoxGeometry(width + 0.06, 0.09, frameD + 0.14), this.mats.trim);
+      wainSill.position.set(0, 2.32, 0.03);
+      bg.add(wainOuter, wainRecess, wainRaised, wainSill);
+
+      // Middle 8-lite glass window (y: 2.35 .. 6.00 -> 2 cols x 4 rows)
+      const winBot = 2.35;
+      const winTop = 6.00;
+      const winH = winTop - winBot;
+      const winCY = (winBot + winTop) / 2;
+      const glassPane = new THREE.Mesh(new THREE.BoxGeometry(width - 0.14, winH - 0.08, 0.06), this.mats.glass);
+      glassPane.position.set(0, winCY, -0.02);
+      bg.add(glassPane);
+
+      // Outer window sash stiles
+      const sL = new THREE.Mesh(new THREE.BoxGeometry(bar, winH, frameD), this.mats.trim);
+      sL.position.set(-width / 2 + bar / 2, winCY, 0);
+      const sR = new THREE.Mesh(new THREE.BoxGeometry(bar, winH, frameD), this.mats.trim);
+      sR.position.set(width / 2 - bar / 2, winCY, 0);
+      bg.add(sL, sR);
+
+      // 1 vertical muntin + 3 horizontal muntins (2x4 divided-light grid)
+      const vMunt = new THREE.Mesh(new THREE.BoxGeometry(0.055, winH, 0.11), this.mats.trim);
+      vMunt.position.set(0, winCY, 0.01);
+      bg.add(vMunt);
+      for (const frac of [0.25, 0.5, 0.75]) {
+        const hMunt = new THREE.Mesh(new THREE.BoxGeometry(width - bar, 0.055, 0.11), this.mats.trim);
+        hMunt.position.set(0, winBot + winH * frac, 0.01);
+        bg.add(hMunt);
+      }
+
+      // Horizontal transom header bar (y: 6.00 .. 6.32)
+      const tHeader = new THREE.Mesh(new THREE.BoxGeometry(width + 0.04, 0.32, frameD + 0.04), this.mats.trim);
+      tHeader.position.set(0, 6.16, 0.01);
+      bg.add(tHeader);
+
+      // Upper 3-lite transom (y: 6.32 .. 7.12 -> 3 cols x 1 row)
+      const trBot = 6.32;
+      const trTop = 7.12;
+      const trH = trTop - trBot;
+      const trCY = (trBot + trTop) / 2;
+      const trGlass = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, trH - 0.06, 0.06), this.mats.glass);
+      trGlass.position.set(0, trCY, -0.02);
+      const trTopBar = new THREE.Mesh(new THREE.BoxGeometry(width + 0.04, 0.12, frameD), this.mats.trim);
+      trTopBar.position.set(0, trTop + 0.04, 0);
+      const trL = new THREE.Mesh(new THREE.BoxGeometry(bar, trH, frameD), this.mats.trim);
+      trL.position.set(-width / 2 + bar / 2, trCY, 0);
+      const trR = new THREE.Mesh(new THREE.BoxGeometry(bar, trH, frameD), this.mats.trim);
+      trR.position.set(width / 2 - bar / 2, trCY, 0);
+      bg.add(trGlass, trTopBar, trL, trR);
+      for (const frac of [1 / 3, 2 / 3]) {
+        const vm = new THREE.Mesh(new THREE.BoxGeometry(0.055, trH, 0.11), this.mats.trim);
+        vm.position.set(-width / 2 + width * frac, trCY, 0.01);
+        bg.add(vm);
+      }
+
+      // Inner framing trim for side walls
+      if (isSide) {
+        const botRail = new THREE.Mesh(new THREE.BoxGeometry(width, 0.14, frameD), this.mats.trim);
+        botRail.position.set(0, 0.27, 0);
+        bg.add(botRail);
+      }
+
+      g.add(bg);
+    };
+
+    // 11c. Front sidelight bays (left & right of recessed center doorway)
+    const frontWallZ = porchFrontZ - 0.24;
+    addPorchGlazedBay(1.55, 0, porchX - 2.12, frontWallZ, false);
+    addPorchGlazedBay(1.55, 0, porchX + 2.12, frontWallZ, false);
+
+    // 11d. Center recessed doorway niche, panelled front door, "20" house number plaque & 4-lite transom
+    const doorOpenW = 2.65;
+    // Shaded side reveals & ceiling of recessed alcove
+    const alcoveD = 0.78;
+    const alcoveMidZ = porchFrontZ - 0.56;
+    const revL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 5.75, alcoveD), recessShadowMat);
+    revL.position.set(porchX - doorOpenW / 2 + 0.07, 3.075, alcoveMidZ);
+    const revR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 5.75, alcoveD), recessShadowMat);
+    revR.position.set(porchX + doorOpenW / 2 - 0.07, 3.075, alcoveMidZ);
+    const revCeil = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW, 0.16, alcoveD + 0.1), recessShadowMat);
+    revCeil.position.set(porchX, 5.92, alcoveMidZ);
+    g.add(revL, revR, revCeil);
+
+    // Solid white vestibule inner backing box behind the door niche to block daylight leaks
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(porchW - 0.65, 7.05, 0.24), this.mats.trim);
+    backWall.position.set(porchX, 3.725, porchFrontZ - 0.92);
+    g.add(backWall);
+
+    // Recessed panelled front door (at z = porchFrontZ - 0.80)
+    const doorZ = porchFrontZ - 0.80;
+    const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(2.15, 5.55, 0.12), this.mats.trim);
+    doorLeaf.position.set(porchX, 2.975, doorZ);
+    const doorFrameL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 5.68, 0.18), this.mats.trim);
+    doorFrameL.position.set(porchX - 1.12, 3.04, doorZ + 0.04);
+    const doorFrameR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 5.68, 0.18), this.mats.trim);
+    doorFrameR.position.set(porchX + 1.12, 3.04, doorZ + 0.04);
+    const doorLite = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.85, 0.14), this.mats.glass);
+    doorLite.position.set(porchX, 4.42, doorZ + 0.01);
+    // Lower raised door panels
+    for (const pxOff of [-0.46, 0.46]) {
+      const pRec = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.65, 0.04), trimInsetMat);
+      pRec.position.set(porchX + pxOff, 1.55, doorZ + 0.07);
+      const pRaise = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.35, 0.06), this.mats.trim);
+      pRaise.position.set(porchX + pxOff, 1.55, doorZ + 0.08);
+      g.add(pRec, pRaise);
+    }
+    const doorknob = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), brassMat);
+    doorknob.position.set(porchX + 0.84, 2.65, doorZ + 0.13);
+    g.add(doorLeaf, doorFrameL, doorFrameR, doorLite, doorknob);
+
+    // Door header bar + "20" house number plaque (y: 5.95 .. 6.32)
+    const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW + 0.16, 0.37, 0.26), this.mats.trim);
+    doorHeader.position.set(porchX, 6.135, porchFrontZ - 0.24);
+    const numMat = new THREE.MeshStandardMaterial({
+      map: this.textures.houseNumber20,
+      roughness: 0.45,
+      metalness: 0.02,
+    });
+    const numPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.34, 0.04), numMat);
+    numPlaque.position.set(porchX, 6.135, porchFrontZ - 0.09);
+    g.add(doorHeader, numPlaque);
+
+    // 4-lite transom window above front door (y: 6.32 .. 7.12)
+    const dTrGlass = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW - 0.12, 0.74, 0.06), this.mats.glass);
+    dTrGlass.position.set(porchX, 6.72, porchFrontZ - 0.26);
+    const dTrTop = new THREE.Mesh(new THREE.BoxGeometry(doorOpenW + 0.16, 0.14, 0.24), this.mats.trim);
+    dTrTop.position.set(porchX, 7.14, porchFrontZ - 0.24);
+    g.add(dTrGlass, dTrTop);
+    for (const frac of [0.25, 0.5, 0.75]) {
+      const vm = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.80, 0.12), this.mats.trim);
+      vm.position.set(porchX - doorOpenW / 2 + doorOpenW * frac, 6.72, porchFrontZ - 0.22);
+      g.add(vm);
+    }
+
+    // 11e. Left & right side vestibule walls (dual raised wainscot + dual 2x4 glass bays + 6-lite transom)
+    const sideZStart = porchBackZ + 0.45;
+    const sideZEnd = porchFrontZ - 0.65;
+    const sideSpan = sideZEnd - sideZStart; // 3.00
+    const bayD = (sideSpan - 0.16) / 2;     // 1.42
+    const sideMidZ = (sideZStart + sideZEnd) / 2;
+    for (const sideSign of [-1, 1]) {
+      const sx = porchX + sideSign * (porchW / 2 - 0.30);
+      const rotY = sideSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+      addPorchGlazedBay(bayD, rotY, sx, sideZStart + bayD / 2, true);
+      addPorchGlazedBay(bayD, rotY, sx, sideZEnd - bayD / 2, true);
+      // Center vertical mullion dividing the two side bays
+      const midPost = new THREE.Mesh(new THREE.BoxGeometry(0.24, 7.0, 0.18), this.mats.trim);
+      midPost.position.set(sx, 3.70, sideMidZ);
+      g.add(midPost);
+    }
+
+    // 11f. Multi-tier classical entablature (y: 7.25 .. 8.20)
+    const architrave = new THREE.Mesh(
+      new THREE.BoxGeometry(porchW + 0.25, 0.20, porchD + 0.20),
+      this.mats.trim
+    );
+    architrave.position.set(porchX, 7.35, porchZ + 0.04);
+    const frieze = new THREE.Mesh(
+      new THREE.BoxGeometry(porchW + 0.12, 0.37, porchD + 0.08),
+      friezeMat
+    );
+    frieze.position.set(porchX, 7.635, porchZ + 0.04);
+    const bedMould = new THREE.Mesh(
+      new THREE.BoxGeometry(porchW + 0.55, 0.12, porchD + 0.45),
+      this.mats.trim
+    );
+    bedMould.position.set(porchX, 7.88, porchZ + 0.14);
+    const crownCornice = new THREE.Mesh(
+      new THREE.BoxGeometry(porchW + 0.95, 0.26, porchD + 0.78),
+      this.mats.trim
+    );
+    crownCornice.position.set(porchX, 8.07, porchZ + 0.24);
+    crownCornice.castShadow = true;
+    crownCornice.receiveShadow = true;
+    g.add(architrave, frieze, bedMould, crownCornice);
+
+    // 11g. Classical triangular pediment with recessed tympanum & proud raking cornice mouldings (y: 8.20 .. 10.30)
+    const pedHalfW = porchW / 2 + 0.375;
+    const pedPeakH = 2.10;
+    const pedBackZ = porchBackZ;
+    const pedFrontZ = porchFrontZ + 0.25;
+
+    const pedShape = new THREE.Shape();
+    pedShape.moveTo(-pedHalfW, 0);
+    pedShape.lineTo(0, pedPeakH);
+    pedShape.lineTo(pedHalfW, 0);
+    pedShape.closePath();
+    const pedMesh = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(pedShape, { depth: pedFrontZ - pedBackZ, bevelEnabled: false }),
+      this.mats.trim
+    );
+    pedMesh.position.set(porchX, 8.20, pedBackZ);
+    pedMesh.castShadow = true;
+    g.add(pedMesh);
+
+    // Recessed tympanum triangle framed inside proud moulding border on front face
+    const tymInsetW = pedHalfW - 0.85;
+    const tymInsetH = pedPeakH - 0.62;
+    const tymShape = new THREE.Shape();
+    tymShape.moveTo(-tymInsetW, 0.22);
+    tymShape.lineTo(0, 0.22 + tymInsetH);
+    tymShape.lineTo(tymInsetW, 0.22);
+    tymShape.closePath();
+    const tymMesh = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(tymShape, { depth: 0.06, bevelEnabled: false }),
+      trimInsetMat
+    );
+    tymMesh.position.set(porchX, 8.20, pedFrontZ + 0.01);
+    g.add(tymMesh);
+
+    // Horizontal bottom tie-beam & proud raking cornice moulding beams
+    const tieBeam = new THREE.Mesh(
+      new THREE.BoxGeometry(pedHalfW * 2 + 0.25, 0.24, 0.22),
+      this.mats.trim
+    );
+    tieBeam.position.set(porchX, 8.32, pedFrontZ + 0.14);
+    tieBeam.castShadow = true;
+    g.add(tieBeam);
+
+    const rakeLen = Math.hypot(pedHalfW + 0.26, pedPeakH + 0.10);
+    const rakeAngle = Math.atan2(pedPeakH + 0.10, pedHalfW + 0.26);
+    for (const rSign of [-1, 1]) {
+      const rakeBeam = new THREE.Mesh(new THREE.BoxGeometry(rakeLen, 0.26, 0.26), this.mats.trim);
+      rakeBeam.position.set(porchX + rSign * (pedHalfW / 2 + 0.06), 8.20 + pedPeakH / 2 + 0.08, pedFrontZ + 0.18);
+      rakeBeam.rotation.z = -rSign * rakeAngle;
+      rakeBeam.castShadow = true;
+      g.add(rakeBeam);
+    }
+
+    // Pitched slate gable roof planes resting atop the pediment
+    const pRoofD = (porchFrontZ + 0.55) - (porchBackZ - 0.10);
+    const pRoofZ = (porchFrontZ + 0.55 + porchBackZ - 0.10) / 2;
+    const pRoofSlopeLen = Math.hypot(pedHalfW + 0.35, pedPeakH + 0.16);
+    const pRoofAngle = Math.atan2(pedPeakH + 0.16, pedHalfW + 0.35);
+    const pRoofGeo = new THREE.BoxGeometry(pRoofSlopeLen, 0.22, pRoofD);
+    tileBoxUVs(pRoofGeo, pRoofSlopeLen, 0.22, pRoofD, 3.6);
+    const pRoofL = new THREE.Mesh(pRoofGeo, this.mats.slate);
+    pRoofL.position.set(porchX - (pedHalfW / 2 + 0.12), 8.20 + pedPeakH / 2 + 0.22, pRoofZ);
+    pRoofL.rotation.z = pRoofAngle;
+    pRoofL.castShadow = true;
+    pRoofL.receiveShadow = true;
+    const pRoofR = new THREE.Mesh(pRoofGeo, this.mats.slate);
+    pRoofR.position.set(porchX + (pedHalfW / 2 + 0.12), 8.20 + pedPeakH / 2 + 0.22, pRoofZ);
+    pRoofR.rotation.z = -pRoofAngle;
+    pRoofR.castShadow = true;
+    pRoofR.receiveShadow = true;
+    const pRidgeCap = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, pRoofD + 0.08), this.mats.darkMetal);
+    pRidgeCap.position.set(porchX, 8.20 + pedPeakH + 0.30, pRoofZ);
+    g.add(pRoofL, pRoofR, pRidgeCap);
+
+    // 12. Playroom Wing 3-Sided Pitched Hip Roof (right side)
+    g.add(
+      buildAttachedHipRoof({
+        xWall: brickMaxX,      // 14.387 (tucks 0.25 into main house wall)
+        xOut: 23.245 + 1.0,    // 24.245 (~12" overhang past playroom outer brick)
+        zMin: -2.054 - 1.0,    // -3.054 (~12" overhang at back)
+        zMax: 13.20,           // tucks cleanly behind main house pent-roof eave (14.062)
+        yEave: 8.70,           // slightly lower fascia matching front2.jpg, avoids bargeboard clipping
+        yPeak: 11.10,          // cleanly below Floor 2 right window sills (11.68)
+        hipInset: 4.5,
+        fasciaH: 0.44,
+        trimMat: this.mats.trim,
+        slateMat: this.mats.slate,
+        darkMetalMat: this.mats.darkMetal,
+      })
+    );
+
+    // 13. Mudroom & Downstairs Bath Bump-Out 3-Sided Pitched Hip Roof (left side) + White Steps + Tesla Powerwall/EV Charger
+    g.add(
+      buildAttachedHipRoof({
+        xWall: brickMinX,      // -14.779 (tucks 0.25 into main house wall)
+        xOut: -21.014 - 1.0,   // -22.014 (~12" overhang past mudroom/bath outer wall)
+        zMin: -11.004 - 1.0,   // -12.004 (~12" overhang at back)
+        zMax: 2.179 + 1.0,     // +3.179 (~12" overhang over mudroom entry door)
+        yEave: 8.92,
+        yPeak: 11.20,          // cleanly below Floor 2 left window sills (11.68)
+        hipInset: 4.0,
+        fasciaH: 0.44,
+        trimMat: this.mats.trim,
+        slateMat: this.mats.slate,
+        darkMetalMat: this.mats.darkMetal,
+      })
+    );
 
     // White steps outside Mudroom entry door
     for (let s = 0; s < 2; s++) {
@@ -2531,7 +2948,7 @@ export class HouseScene {
       return { mesh: m, mat, glowMat };
     };
 
-    const porchBulb = mkBulb(porchX, 6.2, porchZ + 1.9, 0.32, 0xffd58a, 6.5);
+    const porchBulb = mkBulb(porchX, 5.82, porchZ + 1.70, 0.32, 0xffd58a, 6.5);
     this.exteriorLights.push({
       entity_id: "light.front_porch",
       mats: [porchBulb.mat],
@@ -2682,33 +3099,33 @@ export class HouseScene {
       ],
     };
 
-    // Exact permanent outdoor light run — LEFT side (aligned flush to unified roof fascia at x = -21.05!)
+    // Exact permanent outdoor light run — LEFT side (aligned flush to new 17" gable eaves & mudroom hip fascia!)
     addInstancedLightRun(
       [
         {
           pts: [
-            [-21.05, 8.42, -10.9],
-            [-21.05, 8.42, 2.2],
-            [-14.4, 8.42, 2.2],
+            [-21.75, 8.42, -11.7],
+            [-21.75, 8.42, 2.9],
+            [-14.8, 8.42, 2.9],
           ],
           spacing: 2.6,
         },
         {
           pts: [
-            [-14.88, 9.0, -12.8],
-            [-14.88, 20.85, -6.8],
-            [-14.88, 24.85, 0.05],
-            [-14.88, 20.85, 6.9],
-            [-14.88, 9.0, 13.0],
+            [-15.70, 8.90, -13.6],
+            [-15.70, 20.50, -6.85],
+            [-15.70, 24.35, 0.05],
+            [-15.70, 20.50, 6.95],
+            [-15.70, 8.90, 13.7],
           ],
           spacing: 2.6,
         },
         {
           pts: [
-            [-14.8, 8.52, 13.2],
-            [-11.55, 8.52, 13.2],
-            [-11.55, 7.62, 16.05],
-            [-4.05, 7.62, 16.05],
+            [-15.70, 8.52, 13.85],
+            [-11.8, 8.52, 13.85],
+            [-11.8, 7.80, 16.65],
+            [-3.8, 7.80, 16.65],
           ],
           spacing: 2.2,
         },
@@ -2719,31 +3136,31 @@ export class HouseScene {
       permLightMeta
     );
 
-    // Exact permanent outdoor light run — RIGHT side (matches user's green line photo!)
+    // Exact permanent outdoor light run — RIGHT side (aligned flush to new 17" gable eaves & playroom hip fascia!)
     addInstancedLightRun(
       [
         {
           pts: [
-            [-4.05, 8.52, 13.2],
-            [14.1, 8.52, 13.2],
+            [-3.8, 8.52, 13.85],
+            [14.5, 8.52, 13.85],
           ],
           spacing: 2.6,
         },
         {
           pts: [
-            [14.1, 8.32, 12.75],
-            [23.65, 8.32, 12.75],
-            [23.65, 8.32, -2.2],
+            [14.5, 8.22, 13.00],
+            [23.95, 8.22, 13.00],
+            [23.95, 8.22, -2.75],
           ],
           spacing: 2.6,
         },
         {
           pts: [
-            [14.48, 9.0, 13.0],
-            [14.48, 20.85, 6.9],
-            [14.48, 24.85, 0.05],
-            [14.48, 20.85, -6.8],
-            [14.48, 9.0, -12.8],
+            [15.30, 8.90, 13.7],
+            [15.30, 20.50, 6.95],
+            [15.30, 24.35, 0.05],
+            [15.30, 20.50, -6.85],
+            [15.30, 8.90, -13.6],
           ],
           spacing: 2.6,
         },
@@ -2754,7 +3171,7 @@ export class HouseScene {
       permLightMeta
     );
 
-    const dwBulb = mkBulb(mainMinX - 0.5, 8.0, mainMaxZ - 1.2, 0.24, 0xeef6ff, 5.5);
+    const dwBulb = mkBulb(-15.1, 8.0, 11.2, 0.24, 0xeef6ff, 5.5);
     this.exteriorLights.push({ entity_id: "light.driveway_floodlight", mats: [dwBulb.mat], glows: [dwBulb.glowMat] });
 
     // 4 post-cap globe lights mounted directly on top of the white deck railing corners
@@ -3594,8 +4011,8 @@ export class HouseScene {
   _buildCameraPins() {
     // Use real camera mount positions verified from exterior photos!
     const realCams = [
-      { entity_id: "camera.front_porch", label: "Front Porch", pos: [-7.8, 6.8, 15.8] },
-      { entity_id: "camera.driveway", label: "Driveway", pos: [-14.6, 8.3, 12.1] },
+      { entity_id: "camera.front_porch", label: "Front Porch", pos: [-7.8, 7.05, 16.55] },
+      { entity_id: "camera.driveway", label: "Driveway", pos: [-15.0, 8.3, 12.1] },
       { entity_id: "camera.backyard", label: "Backyard", pos: [22.7, 8.2, -3.5] },
     ];
     for (const c of realCams) {

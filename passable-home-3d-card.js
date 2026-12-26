@@ -43391,6 +43391,26 @@ function createSpanFaceTexture() {
   tex.needsUpdate = true;
   return tex;
 }
+function createHouseNumberTexture(text = "20") {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#f2ece1";
+  ctx.fillRect(0, 0, 128, 64);
+  ctx.fillStyle = "#d8d0c3";
+  ctx.fillRect(0, 0, 128, 4);
+  ctx.fillRect(0, 60, 128, 4);
+  ctx.fillStyle = "#22252a";
+  ctx.font = "bold 38px Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 64, 34);
+  const tex = new CanvasTexture(canvas);
+  if ("SRGBColorSpace" in three_module_exports) tex.colorSpace = SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 function createTextureLibrary() {
   return {
     brick: createBrickTexture(1, 1),
@@ -43413,7 +43433,8 @@ function createTextureLibrary() {
     wood: createWoodTexture(1, 1),
     lightGlow: createLightGlowTexture(),
     powerwallFace: createPowerwallFaceTexture(),
-    spanFace: createSpanFaceTexture()
+    spanFace: createSpanFaceTexture(),
+    houseNumber20: createHouseNumberTexture("20")
   };
 }
 
@@ -45426,6 +45447,95 @@ function buildRakeTrim(xCenter, z1, y1, z2, y2, thicknessX, heightY, mat) {
   mesh.receiveShadow = true;
   return mesh;
 }
+function buildAttachedHipRoof({
+  xWall,
+  xOut,
+  zMin,
+  zMax,
+  yEave,
+  yPeak,
+  hipInset,
+  fasciaH = 0.45,
+  trimMat,
+  slateMat,
+  darkMetalMat,
+  tileSize = 4
+}) {
+  const group = new Group();
+  const isPosX = xOut > xWall;
+  const xWallIn = isPosX ? xWall - 0.25 : xWall + 0.25;
+  const roofW = Math.abs(xOut - xWallIn);
+  const roofD = zMax - zMin;
+  const midX = (xOut + xWallIn) / 2;
+  const midZ = (zMin + zMax) / 2;
+  const fascia = new Mesh(new BoxGeometry(roofW, fasciaH, roofD), trimMat);
+  fascia.position.set(midX, yEave - fasciaH / 2, midZ);
+  fascia.castShadow = true;
+  fascia.receiveShadow = true;
+  group.add(fascia);
+  const lipH = 0.13;
+  const lipY = yEave - lipH / 2;
+  const lipOut = 0.1;
+  const lipFront = new Mesh(new BoxGeometry(roofW + lipOut, lipH, lipOut + 0.14), trimMat);
+  lipFront.position.set(midX + (isPosX ? lipOut / 2 : -lipOut / 2), lipY, zMax + lipOut / 2 - 0.04);
+  const lipBack = new Mesh(new BoxGeometry(roofW + lipOut, lipH, lipOut + 0.14), trimMat);
+  lipBack.position.set(midX + (isPosX ? lipOut / 2 : -lipOut / 2), lipY, zMin - lipOut / 2 + 0.04);
+  const lipSide = new Mesh(new BoxGeometry(lipOut + 0.14, lipH, roofD + lipOut * 2), trimMat);
+  lipSide.position.set(xOut + (isPosX ? lipOut / 2 - 0.04 : -lipOut / 2 + 0.04), lipY, midZ);
+  group.add(lipFront, lipBack, lipSide);
+  const A = [xWallIn, yEave, zMax];
+  const B = [xOut, yEave, zMax];
+  const C = [xOut, yEave, zMin];
+  const D = [xWallIn, yEave, zMin];
+  const E = [xWallIn, yPeak, zMax - hipInset];
+  const F = [xWallIn, yPeak, zMin + hipInset];
+  const positions = [];
+  const uvs = [];
+  const pushTri = (p1, p2, p3, uvFn) => {
+    for (const p of [p1, p2, p3]) {
+      positions.push(p[0], p[1], p[2]);
+      const [u, v] = uvFn(p);
+      uvs.push(u, v);
+    }
+  };
+  const uvFront = (p) => [p[0] / tileSize, Math.hypot(p[1] - yEave, p[2] - zMax) / tileSize];
+  const uvBack = (p) => [p[0] / tileSize, Math.hypot(p[1] - yEave, p[2] - zMin) / tileSize];
+  const uvOuter = (p) => [p[2] / tileSize, Math.hypot(p[1] - yEave, p[0] - xOut) / tileSize];
+  if (isPosX) {
+    pushTri(A, B, E, uvFront);
+    pushTri(C, D, F, uvBack);
+    pushTri(B, C, F, uvOuter);
+    pushTri(B, F, E, uvOuter);
+  } else {
+    pushTri(B, A, E, uvFront);
+    pushTri(D, C, F, uvBack);
+    pushTri(C, B, E, uvOuter);
+    pushTri(C, E, F, uvOuter);
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+  const roofMesh = new Mesh(geo, slateMat);
+  roofMesh.castShadow = true;
+  roofMesh.receiveShadow = true;
+  group.add(roofMesh);
+  const addCapBeam = (pStart, pEnd) => {
+    const a = new Vector3(pStart[0], pStart[1] + 0.04, pStart[2]);
+    const b = new Vector3(pEnd[0], pEnd[1] + 0.04, pEnd[2]);
+    const len = a.distanceTo(b);
+    if (len < 0.05) return;
+    const beam = new Mesh(new BoxGeometry(len, 0.12, 0.16), darkMetalMat);
+    beam.position.copy(a).add(b).multiplyScalar(0.5);
+    const dir = b.clone().sub(a).normalize();
+    beam.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), dir);
+    group.add(beam);
+  };
+  addCapBeam(B, E);
+  addCapBeam(C, F);
+  addCapBeam(E, F);
+  return group;
+}
 function buildUprightHalfMoonWindow(xPos, ySill, zCenter, radius, facing, trimMat, glassMat, depth = 0.26) {
   const g = new Group();
   g.position.set(xPos, ySill, zCenter);
@@ -46173,7 +46283,7 @@ var HouseScene = class {
       });
     }
     const extPools = [
-      { entity_id: "light.front_porch", pos: [-7.8, 6.2, 16.2], radius: 14, scale: 0.75 },
+      { entity_id: "light.front_porch", pos: [-7.8, 6.1, 16.2], radius: 14, scale: 0.75 },
       { entity_id: "light.driveway_floodlight", pos: [-15.2, 8, 11.2], radius: 22, scale: 0.9 },
       { entity_id: "light.back_deck_deck_lights", pos: [13.5, 3.2, -16.8], radius: 16, scale: 0.65 },
       { entity_id: "light.backyard_switch_string_lights", pos: [32, -3.5, -26.5], radius: 32, scale: 0.85 },
@@ -46280,41 +46390,10 @@ var HouseScene = class {
       this.atticExtWalls.push(group);
     }
     const isFloor2SideGable = floor.index === 2 && isExternal && Math.abs(Math.sin(wall.angle)) > 0.7;
-    const isFloor2FrontBack = floor.index === 2 && isExternal && Math.abs(Math.cos(wall.angle)) > 0.7;
-    const dormerMinX = -12.45;
-    const dormerMaxX = 12.05;
     const addSolidSegment = (x0, x1, y0, y1) => {
       const segLen = x1 - x0;
       const segH = y1 - y0;
       if (segLen <= 0.06 || segH <= 0.06) return;
-      if (isFloor2FrontBack) {
-        const cosA = Math.cos(wall.angle);
-        const toWorldX = (localX) => wall.start[0] + localX * cosA;
-        const wx0 = toWorldX(x0);
-        const wx1 = toWorldX(x1);
-        const cuts = [x0, x1];
-        for (const boundX of [dormerMinX, dormerMaxX]) {
-          if (wx0 < boundX && wx1 > boundX || wx1 < boundX && wx0 > boundX) {
-            const localCut = (boundX - wall.start[0]) / cosA;
-            if (localCut > x0 + 0.04 && localCut < x1 - 0.04) cuts.push(localCut);
-          }
-        }
-        cuts.sort((a, b) => a - b);
-        for (let i = 0; i < cuts.length - 1; i++) {
-          const a = cuts[i];
-          const b = cuts[i + 1];
-          const len = b - a;
-          if (len <= 0.04) continue;
-          const m2 = buildWallBox(len, segH, thickness, solidMat, isExternal, true);
-          m2.position.set(a + len / 2, y0 + segH / 2, 0);
-          group.add(m2);
-          const midWX = toWorldX((a + b) / 2);
-          if (midWX < dormerMinX - 0.02 || midWX > dormerMaxX + 0.02) {
-            this.floor2CornerStubs.push(m2);
-          }
-        }
-        return;
-      }
       const m = buildWallBox(segLen, segH, thickness, solidMat, isExternal, isExternal);
       m.position.set(x0 + segLen / 2, y0 + segH / 2, 0);
       group.add(m);
@@ -46329,7 +46408,7 @@ var HouseScene = class {
     }));
     let cursor = 0;
     const isAttic = floor.index === 3;
-    const wallTop = isAttic ? 5.2 : floor.index === 0 && isExternal ? 8.32 : floor.index === 1 && isExternal ? 8.72 : floor.index === 2 && isExternal ? 8.72 : floorH;
+    const wallTop = isAttic ? 5.2 : floor.index === 0 && isExternal ? 8.32 : floor.index === 1 && isExternal ? 8.72 : floor.index === 2 && isExternal ? 8.35 : floorH;
     for (const op of openings) {
       const s = Math.max(cursor, op.dStart);
       const e = Math.min(length, op.dEnd);
@@ -46404,6 +46483,7 @@ var HouseScene = class {
           let headY = 6.7;
           let isDiamond = false;
           let skipCenterMullion = false;
+          const isLivingFrontWin = floor.index === 1 && op.area_id === "living_room";
           if (floor.index === 0) {
             sillY = 4.4;
             headY = 6.6;
@@ -46420,7 +46500,7 @@ var HouseScene = class {
             sillY = 3.6;
             headY = 6;
             isDiamond = true;
-          } else if (floor.index === 1 && op.area_id === "living_room" && opW > 4) {
+          } else if (isLivingFrontWin && opW > 4) {
             skipCenterMullion = true;
           }
           if (sillY > 0.1) addSolidSegment(s, e, 0, sillY);
@@ -46428,6 +46508,7 @@ var HouseScene = class {
           const winH = Math.max(0.8, headY - sillY);
           const frameDepth = thickness + 0.12;
           const barThick = 0.18;
+          const sideBarThick = isLivingFrontWin ? 0.22 : barThick;
           const topBar = new Mesh(
             new BoxGeometry(opW + 0.18, barThick, frameDepth),
             this.mats.trim
@@ -46439,17 +46520,48 @@ var HouseScene = class {
           );
           botBar.position.set(opMid, sillY, 0);
           const lBar = new Mesh(
-            new BoxGeometry(barThick, winH, frameDepth),
+            new BoxGeometry(sideBarThick, winH, frameDepth),
             this.mats.trim
           );
           lBar.position.set(s, sillY + winH / 2, 0);
           const rBar = new Mesh(
-            new BoxGeometry(barThick, winH, frameDepth),
+            new BoxGeometry(sideBarThick, winH, frameDepth),
             this.mats.trim
           );
           rBar.position.set(e, sillY + winH / 2, 0);
           group.add(topBar, botBar, lBar, rBar);
-          if (isDiamond) {
+          if (isLivingFrontWin) {
+            const clearW = Math.max(0.5, opW - sideBarThick);
+            const clearH = Math.max(0.5, winH - barThick);
+            if (opW > 4) {
+              const stopT = 0.06;
+              const stopD = thickness * 0.55;
+              const topStop = new Mesh(new BoxGeometry(clearW, stopT, stopD), this.mats.trim);
+              topStop.position.set(opMid, headY - barThick / 2 - stopT / 2, 0);
+              const botStop = new Mesh(new BoxGeometry(clearW, stopT, stopD), this.mats.trim);
+              botStop.position.set(opMid, sillY + barThick / 2 + stopT / 2, 0);
+              const leftStop = new Mesh(new BoxGeometry(stopT, clearH, stopD), this.mats.trim);
+              leftStop.position.set(opMid - clearW / 2 + stopT / 2, sillY + winH / 2, 0);
+              const rightStop = new Mesh(new BoxGeometry(stopT, clearH, stopD), this.mats.trim);
+              rightStop.position.set(opMid + clearW / 2 - stopT / 2, sillY + winH / 2, 0);
+              group.add(topStop, botStop, leftStop, rightStop);
+            } else {
+              const sashT = 0.11;
+              const sashD = thickness * 0.58;
+              const topSash = new Mesh(new BoxGeometry(clearW, sashT, sashD), this.mats.trim);
+              topSash.position.set(opMid, headY - barThick / 2 - sashT / 2, 0);
+              const botSash = new Mesh(new BoxGeometry(clearW, sashT, sashD), this.mats.trim);
+              botSash.position.set(opMid, sillY + barThick / 2 + sashT / 2, 0);
+              const leftSash = new Mesh(new BoxGeometry(sashT, clearH, sashD), this.mats.trim);
+              leftSash.position.set(opMid - clearW / 2 + sashT / 2, sillY + winH / 2, 0);
+              const rightSash = new Mesh(new BoxGeometry(sashT, clearH, sashD), this.mats.trim);
+              rightSash.position.set(opMid + clearW / 2 - sashT / 2, sillY + winH / 2, 0);
+              const crankX = op.dStart < 17 ? opMid + clearW / 2 - sashT * 0.9 : opMid - clearW / 2 + sashT * 0.9;
+              const crank = new Mesh(new BoxGeometry(0.08, 0.22, sashD + 0.12), this.mats.trim);
+              crank.position.set(crankX, sillY + barThick / 2 + 0.55, 0);
+              group.add(topSash, botSash, leftSash, rightSash, crank);
+            }
+          } else if (isDiamond) {
             const diagLen = Math.hypot(opW - 0.16, winH - 0.16);
             const diagAng = Math.atan2(winH - 0.16, opW - 0.16);
             const d1 = new Mesh(new BoxGeometry(diagLen, 0.08, thickness * 0.45), this.mats.trim);
@@ -47059,18 +47171,18 @@ var HouseScene = class {
    * for Floor 2 side windows.
    */
   _buildBrickGableEnd(xInner, xOuter, eaveY, breakBackZ, breakFrontZ, breakY, peakZ, peakY, isRight) {
-    const zBack = -12.35;
-    const zFront = 12.45;
+    const zBack = -12.42;
+    const zFront = 12.512;
     const depth = Math.abs(xOuter - xInner);
     const xPos = Math.min(xInner, xOuter);
     const shape = new Shape();
     shape.moveTo(-zBack, eaveY);
     shape.lineTo(-zFront, eaveY);
-    shape.lineTo(-zFront, eaveY + 1.15);
-    shape.lineTo(-breakFrontZ, breakY - 0.1);
+    shape.lineTo(-zFront, 17.4);
+    shape.lineTo(-breakFrontZ, breakY - 0.12);
     shape.lineTo(-peakZ, peakY - 0.15);
-    shape.lineTo(-breakBackZ, breakY - 0.1);
-    shape.lineTo(-zBack, eaveY + 1.15);
+    shape.lineTo(-breakBackZ, breakY - 0.12);
+    shape.lineTo(-zBack, 17.4);
     shape.closePath();
     const f2 = this.houseData.floors[2];
     if (f2) {
@@ -47114,89 +47226,106 @@ var HouseScene = class {
     const mainMinZ = -12.067;
     const mainMaxZ = 12.158;
     const mainCX = (mainMinX + mainMaxX) / 2;
+    const brickMinX = -14.779;
+    const brickMaxX = 14.387;
+    const brickMinZ = -12.42;
+    const brickMaxZ = 12.512;
+    const cornerFL = makeTiledBox(0.38, 8.72, 0.38, this.mats.brick, 3.6, true);
+    cornerFL.position.set(-14.59, 4.36, 12.32);
+    const cornerBL = makeTiledBox(0.38, 8.72, 0.38, this.mats.brick, 3.6, true);
+    cornerBL.position.set(-14.59, 4.36, -12.23);
+    const cornerBR = makeTiledBox(0.38, 8.72, 0.38, this.mats.brick, 3.6, true);
+    cornerBR.position.set(14.2, 4.36, -12.23);
+    g.add(cornerFL, cornerBL, cornerBR);
     const eaveY = 9.083;
     const soffitY = 8.75;
-    const soffitBackZ = -13.25;
-    const soffitFrontZ = 13.35;
-    const roofMinX = mainMinX - 0.65;
-    const roofMaxX = mainMaxX + 0.65;
-    const dormerMinX = -12.45;
-    const dormerMaxX = 12.05;
-    const dormerEaveBackZ = -12.75;
-    const dormerEaveFrontZ = 12.85;
+    const soffitBackZ = brickMinZ - 1.55;
+    const soffitFrontZ = brickMaxZ + 1.55;
+    const roofMinX = brickMinX - 1.45;
+    const roofMaxX = brickMaxX + 1.45;
+    const dormerRoofMinX = brickMinX - 0.9;
+    const dormerRoofMaxX = brickMaxX + 0.9;
+    const dormerEaveBackZ = brickMinZ - 1.25;
+    const dormerEaveFrontZ = brickMaxZ + 1.25;
     const peakZ = 0.05;
-    const peakY = 25.15;
-    const breakFrontZ = 6.9;
-    const breakBackZ = -6.8;
-    const breakY = 21.08;
-    const dormerTopY = 17.55;
+    const peakY = 24.65;
+    const breakFrontZ = 6.95;
+    const breakBackZ = -6.85;
+    const breakY = 20.77;
+    const dormerTopY = 16.95;
     const soffitBand = new Mesh(
       new BoxGeometry(roofMaxX - roofMinX, 0.36, soffitFrontZ - soffitBackZ),
       this.mats.trim
     );
     soffitBand.position.set(mainCX, soffitY, (soffitFrontZ + soffitBackZ) / 2);
     soffitBand.receiveShadow = true;
-    g.add(soffitBand);
-    g.add(buildRoofSlope(roofMinX, roofMaxX, soffitFrontZ, 8.85, mainMaxZ - 0.15, 10.65, 0.28, this.mats.slate, 4));
-    g.add(buildRoofSlope(roofMinX, roofMaxX, soffitBackZ, 8.85, mainMinZ + 0.15, 10.65, 0.28, this.mats.slate, 4));
+    const pentCrownFront = new Mesh(
+      new BoxGeometry(roofMaxX - roofMinX + 0.14, 0.22, 0.18),
+      this.mats.trim
+    );
+    pentCrownFront.position.set(mainCX, soffitY + 0.09, soffitFrontZ + 0.05);
+    const pentCrownBack = new Mesh(
+      new BoxGeometry(roofMaxX - roofMinX + 0.14, 0.22, 0.18),
+      this.mats.trim
+    );
+    pentCrownBack.position.set(mainCX, soffitY + 0.09, soffitBackZ - 0.05);
+    g.add(soffitBand, pentCrownFront, pentCrownBack);
+    g.add(buildRoofSlope(roofMinX, roofMaxX, soffitFrontZ, 8.95, brickMaxZ - 0.3, 10.74, 0.26, this.mats.slate, 4));
+    g.add(buildRoofSlope(roofMinX, roofMaxX, soffitBackZ, 8.95, brickMinZ + 0.3, 10.74, 0.26, this.mats.slate, 4));
     g.add(buildRoofSlope(roofMinX, roofMaxX, peakZ, peakY, breakFrontZ, breakY, 0.34, this.mats.slate, 4.2));
     g.add(buildRoofSlope(roofMinX, roofMaxX, peakZ, peakY, breakBackZ, breakY, 0.34, this.mats.slate, 4.2));
-    g.add(buildRoofSlope(dormerMinX - 0.28, dormerMaxX + 0.28, breakFrontZ, breakY, dormerEaveFrontZ, dormerTopY, 0.34, this.mats.slate, 4.2));
-    g.add(buildRoofSlope(dormerMinX - 0.28, dormerMaxX + 0.28, breakBackZ, breakY, dormerEaveBackZ, dormerTopY, 0.34, this.mats.slate, 4.2));
-    g.add(buildRoofSlope(roofMinX, dormerMinX, breakFrontZ, breakY, soffitFrontZ, 8.85, 0.32, this.mats.slate, 4));
-    g.add(buildRoofSlope(roofMinX, dormerMinX, breakBackZ, breakY, soffitBackZ, 8.85, 0.32, this.mats.slate, 4));
-    g.add(buildRoofSlope(dormerMaxX, roofMaxX, breakFrontZ, breakY, soffitFrontZ, 8.85, 0.32, this.mats.slate, 4));
-    g.add(buildRoofSlope(dormerMaxX, roofMaxX, breakBackZ, breakY, soffitBackZ, 8.85, 0.32, this.mats.slate, 4));
+    g.add(buildRoofSlope(dormerRoofMinX, dormerRoofMaxX, breakFrontZ, breakY, dormerEaveFrontZ, dormerTopY, 0.34, this.mats.slate, 4.2));
+    g.add(buildRoofSlope(dormerRoofMinX, dormerRoofMaxX, breakBackZ, breakY, dormerEaveBackZ, dormerTopY, 0.34, this.mats.slate, 4.2));
+    g.add(buildRoofSlope(roofMinX, brickMinX, breakFrontZ, breakY, soffitFrontZ, 8.95, 0.32, this.mats.slate, 4));
+    g.add(buildRoofSlope(roofMinX, brickMinX, breakBackZ, breakY, soffitBackZ, 8.95, 0.32, this.mats.slate, 4));
+    g.add(buildRoofSlope(brickMaxX, roofMaxX, breakFrontZ, breakY, soffitFrontZ, 8.95, 0.32, this.mats.slate, 4));
+    g.add(buildRoofSlope(brickMaxX, roofMaxX, breakBackZ, breakY, soffitBackZ, 8.95, 0.32, this.mats.slate, 4));
+    g.add(buildRoofSlope(roofMinX, brickMinX, peakZ, peakY - 0.22, breakFrontZ, breakY - 0.22, 0.14, this.mats.trim, 4));
+    g.add(buildRoofSlope(roofMinX, brickMinX, peakZ, peakY - 0.22, breakBackZ, breakY - 0.22, 0.14, this.mats.trim, 4));
+    g.add(buildRoofSlope(roofMinX, brickMinX, breakFrontZ, breakY - 0.22, soffitFrontZ, 8.95 - 0.22, 0.14, this.mats.trim, 4));
+    g.add(buildRoofSlope(roofMinX, brickMinX, breakBackZ, breakY - 0.22, soffitBackZ, 8.95 - 0.22, 0.14, this.mats.trim, 4));
+    g.add(buildRoofSlope(brickMaxX, roofMaxX, peakZ, peakY - 0.22, breakFrontZ, breakY - 0.22, 0.14, this.mats.trim, 4));
+    g.add(buildRoofSlope(brickMaxX, roofMaxX, peakZ, peakY - 0.22, breakBackZ, breakY - 0.22, 0.14, this.mats.trim, 4));
+    g.add(buildRoofSlope(brickMaxX, roofMaxX, breakFrontZ, breakY - 0.22, soffitFrontZ, 8.95 - 0.22, 0.14, this.mats.trim, 4));
+    g.add(buildRoofSlope(brickMaxX, roofMaxX, breakBackZ, breakY - 0.22, soffitBackZ, 8.95 - 0.22, 0.14, this.mats.trim, 4));
     for (const xEdge of [roofMinX - 0.08, roofMaxX + 0.08]) {
       g.add(buildRakeTrim(xEdge, peakZ, peakY + 0.14, breakFrontZ, breakY + 0.12, 0.28, 0.56, this.mats.trim));
-      g.add(buildRakeTrim(xEdge, breakFrontZ, breakY + 0.12, soffitFrontZ, 8.75, 0.28, 0.56, this.mats.trim));
+      g.add(buildRakeTrim(xEdge, breakFrontZ, breakY + 0.12, soffitFrontZ, 8.85, 0.28, 0.56, this.mats.trim));
       g.add(buildRakeTrim(xEdge, peakZ, peakY + 0.14, breakBackZ, breakY + 0.12, 0.28, 0.56, this.mats.trim));
-      g.add(buildRakeTrim(xEdge, breakBackZ, breakY + 0.12, soffitBackZ, 8.75, 0.28, 0.56, this.mats.trim));
+      g.add(buildRakeTrim(xEdge, breakBackZ, breakY + 0.12, soffitBackZ, 8.85, 0.28, 0.56, this.mats.trim));
     }
-    const fasciaGeo = new BoxGeometry(dormerMaxX - dormerMinX + 0.65, 0.42, 0.34);
+    const dormerFasciaW = dormerRoofMaxX - dormerRoofMinX + 0.16;
+    const dormerMidX = (dormerRoofMinX + dormerRoofMaxX) / 2;
+    const fasciaGeo = new BoxGeometry(dormerFasciaW, 0.42, 0.26);
     const fFront = new Mesh(fasciaGeo, this.mats.trim);
-    fFront.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.04, dormerEaveFrontZ);
+    fFront.position.set(dormerMidX, dormerTopY - 0.08, dormerEaveFrontZ);
     const fBack = new Mesh(fasciaGeo, this.mats.trim);
-    fBack.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.04, dormerEaveBackZ);
-    const dormerSoffitGeo = new BoxGeometry(dormerMaxX - dormerMinX + 0.65, 0.18, 1.15);
+    fBack.position.set(dormerMidX, dormerTopY - 0.08, dormerEaveBackZ);
+    const dormerSoffitGeo = new BoxGeometry(dormerFasciaW, 0.16, 1.45);
     const dsFront = new Mesh(dormerSoffitGeo, this.mats.trim);
-    dsFront.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.19, dormerEaveFrontZ - 0.42);
+    dsFront.position.set(dormerMidX, dormerTopY - 0.22, (brickMaxZ + dormerEaveFrontZ) / 2);
     const dsBack = new Mesh(dormerSoffitGeo, this.mats.trim);
-    dsBack.position.set((dormerMinX + dormerMaxX) / 2, dormerTopY - 0.19, dormerEaveBackZ + 0.42);
-    g.add(fFront, fBack, dsFront, dsBack);
+    dsBack.position.set(dormerMidX, dormerTopY - 0.22, (brickMinZ + dormerEaveBackZ) / 2);
+    const returnCapGeo = new BoxGeometry(0.22, 0.42, 1.45);
+    const rcFL = new Mesh(returnCapGeo, this.mats.trim);
+    rcFL.position.set(dormerRoofMinX, dormerTopY - 0.08, (brickMaxZ + dormerEaveFrontZ) / 2);
+    const rcFR = new Mesh(returnCapGeo, this.mats.trim);
+    rcFR.position.set(dormerRoofMaxX, dormerTopY - 0.08, (brickMaxZ + dormerEaveFrontZ) / 2);
+    const rcBL = new Mesh(returnCapGeo, this.mats.trim);
+    rcBL.position.set(dormerRoofMinX, dormerTopY - 0.08, (brickMinZ + dormerEaveBackZ) / 2);
+    const rcBR = new Mesh(returnCapGeo, this.mats.trim);
+    rcBR.position.set(dormerRoofMaxX, dormerTopY - 0.08, (brickMinZ + dormerEaveBackZ) / 2);
+    g.add(fFront, fBack, dsFront, dsBack, rcFL, rcFR, rcBL, rcBR);
     const ridgeCap = new Mesh(
       new BoxGeometry(roofMaxX - roofMinX + 0.2, 0.28, 0.52),
       this.mats.darkMetal
     );
     ridgeCap.position.set(mainCX, peakY + 0.14, peakZ);
     g.add(ridgeCap);
-    const buildCheek = (xPos, isFront) => {
-      const s = new Shape();
-      const zWall = isFront ? mainMaxZ : mainMinZ;
-      const zSlopeBot = isFront ? 11.95 : -11.85;
-      const zBreak = isFront ? breakFrontZ : breakBackZ;
-      s.moveTo(-zSlopeBot, 10.45);
-      s.lineTo(-zWall, 10.45);
-      s.lineTo(-zWall, dormerTopY + 0.05);
-      s.lineTo(-zBreak, breakY - 0.1);
-      s.closePath();
-      const cGeo = new ExtrudeGeometry(s, { depth: 0.46, bevelEnabled: false });
-      scaleShapeUVs(cGeo, 3.6);
-      const m = new Mesh(cGeo, this.mats.brick);
-      m.rotation.y = Math.PI / 2;
-      m.position.set(xPos, 0, 0);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      return m;
-    };
-    g.add(buildCheek(dormerMinX - 0.12, true));
-    g.add(buildCheek(dormerMinX - 0.12, false));
-    g.add(buildCheek(dormerMaxX - 0.34, true));
-    g.add(buildCheek(dormerMaxX - 0.34, false));
-    g.add(this._buildBrickGableEnd(mainMinX + 0.45, mainMinX - 0.02, eaveY, breakBackZ, breakFrontZ, breakY, peakZ, peakY, false));
-    g.add(this._buildBrickGableEnd(mainMaxX - 0.45, mainMaxX + 0.02, eaveY, breakBackZ, breakFrontZ, breakY, peakZ, peakY, true));
-    g.add(buildUprightHalfMoonWindow(mainMinX - 0.04, peakY - 3.6, peakZ, 1.45, -1, this.mats.trim, this.mats.glass));
-    g.add(buildUprightHalfMoonWindow(mainMaxX + 0.04, peakY - 3.6, peakZ, 1.45, 1, this.mats.trim, this.mats.glass));
+    g.add(this._buildBrickGableEnd(-14.07, brickMinX, eaveY, breakBackZ, breakFrontZ, breakY, peakZ, peakY, false));
+    g.add(this._buildBrickGableEnd(13.68, brickMaxX, eaveY, breakBackZ, breakFrontZ, breakY, peakZ, peakY, true));
+    g.add(buildUprightHalfMoonWindow(brickMinX - 0.02, peakY - 3.45, peakZ, 1.45, -1, this.mats.trim, this.mats.glass));
+    g.add(buildUprightHalfMoonWindow(brickMaxX + 0.02, peakY - 3.45, peakZ, 1.45, 1, this.mats.trim, this.mats.glass));
     const frontPitch = Math.atan2(peakY - dormerTopY, dormerEaveFrontZ - peakZ);
     const solarGroup = new Group();
     const gap = 0.16;
@@ -47234,7 +47363,7 @@ var HouseScene = class {
     }
     const midSlopeZ = (peakZ + dormerEaveFrontZ) / 2;
     const midSlopeY = (peakY + dormerTopY) / 2;
-    solarGroup.position.set(mainCX, midSlopeY + 0.22, midSlopeZ + 0.1);
+    solarGroup.position.set(mainCX, midSlopeY + 0.22, midSlopeZ + 0.08);
     solarGroup.rotation.x = frontPitch;
     g.add(solarGroup);
     const chimney = makeTiledBox(2.5, 7.6, 2, this.mats.brick, 3.2, true);
@@ -47246,83 +47375,333 @@ var HouseScene = class {
     chimneyCap.position.set(-1.3, peakY + 4.35, -1);
     g.add(chimney, chimneyCap);
     const porchX = -7.8;
-    const porchZ = mainMaxZ + 1.9;
     const porchW = 7.4;
-    const porchD = 3.9;
-    const porchFloor = makeTiledBox(porchW, 1.35, porchD, this.mats.brickStep, 3, true);
-    porchFloor.position.set(porchX, -0.52, porchZ);
+    const porchD = 4.1;
+    const porchBackZ = 12.31;
+    const porchFrontZ = 16.41;
+    const porchZ = (porchBackZ + porchFrontZ) / 2;
+    const trimInsetMat = new MeshStandardMaterial({
+      color: 14998992,
+      roughness: 0.6,
+      metalness: 0.02
+    });
+    const friezeMat = new MeshStandardMaterial({
+      color: 15262165,
+      roughness: 0.58,
+      metalness: 0.02
+    });
+    const recessShadowMat = new MeshStandardMaterial({
+      color: 13353908,
+      roughness: 0.82,
+      metalness: 0
+    });
+    const brassMat = new MeshStandardMaterial({
+      color: 12162642,
+      roughness: 0.32,
+      metalness: 0.78
+    });
+    const porchFloor = makeTiledBox(porchW + 0.35, 1.45, porchD + 0.15, this.mats.brickStep, 3, true);
+    porchFloor.position.set(porchX, 0.2 - 1.45 / 2, porchZ + 0.05);
     g.add(porchFloor);
-    const porchBody = new Mesh(
-      new BoxGeometry(porchW - 0.45, 7.55, porchD - 0.3),
-      this.mats.trim
-    );
-    porchBody.position.set(porchX, 3.92, porchZ - 0.12);
-    porchBody.castShadow = true;
-    porchBody.receiveShadow = true;
-    g.add(porchBody);
-    const pilGeo = new BoxGeometry(0.45, 7.6, 0.45);
-    const pL = new Mesh(pilGeo, this.mats.trim);
-    pL.position.set(porchX - porchW / 2 + 0.25, 3.95, porchZ + porchD / 2 - 0.22);
-    const pR = new Mesh(pilGeo, this.mats.trim);
-    pR.position.set(porchX + porchW / 2 - 0.25, 3.95, porchZ + porchD / 2 - 0.22);
-    g.add(pL, pR);
-    const frontGlassZ = porchZ + porchD / 2 - 0.2;
-    const pLeftLight = new Mesh(new BoxGeometry(1.4, 5.2, 0.16), this.mats.glass);
-    pLeftLight.position.set(porchX - 2.15, 3.7, frontGlassZ);
-    const pRightLight = new Mesh(new BoxGeometry(1.4, 5.2, 0.16), this.mats.glass);
-    pRightLight.position.set(porchX + 2.15, 3.7, frontGlassZ);
-    const pDoorLite = new Mesh(new BoxGeometry(1.75, 2.2, 0.18), this.mats.glass);
-    pDoorLite.position.set(porchX, 4.45, frontGlassZ);
-    const pTransom = new Mesh(new BoxGeometry(5.6, 0.8, 0.16), this.mats.glass);
-    pTransom.position.set(porchX, 6.75, frontGlassZ);
-    g.add(pLeftLight, pRightLight, pDoorLite, pTransom);
-    for (const sideSign of [-1, 1]) {
-      const sx = porchX + sideSign * (porchW / 2 - 0.22);
-      const sidePane = new Mesh(new BoxGeometry(0.16, 4.8, 2.6), this.mats.glass);
-      sidePane.position.set(sx, 4.2, porchZ - 0.05);
-      const sideTransom = new Mesh(new BoxGeometry(0.16, 0.72, 2.6), this.mats.glass);
-      sideTransom.position.set(sx, 6.85, porchZ - 0.05);
-      g.add(sidePane, sideTransom);
+    for (const sSign of [-1, 1]) {
+      const cwX = porchX + sSign * (porchW / 2 - 0.55);
+      const cheekWall = makeTiledBox(1.45, 1.55, 2.55, this.mats.brickStep, 3, true);
+      cheekWall.position.set(cwX, 0.2 - 1.55 / 2 + 0.12, porchFrontZ + 1.25);
+      const cheekCap = new Mesh(new BoxGeometry(1.55, 0.12, 2.65), this.mats.concrete);
+      cheekCap.position.set(cwX, 0.38, porchFrontZ + 1.25);
+      cheekCap.receiveShadow = true;
+      g.add(cheekWall, cheekCap);
     }
-    const pedShape = new Shape();
-    pedShape.moveTo(-porchW / 2 - 0.65, 0);
-    pedShape.lineTo(0, 2.25);
-    pedShape.lineTo(porchW / 2 + 0.65, 0);
-    pedShape.closePath();
-    const pedMesh = new Mesh(
-      new ExtrudeGeometry(pedShape, { depth: porchD + 0.75, bevelEnabled: false }),
-      this.mats.trim
-    );
-    pedMesh.position.set(porchX, 7.65, mainMaxZ - 0.1);
-    pedMesh.castShadow = true;
-    g.add(pedMesh);
-    const pedSlopeLen = Math.hypot(porchW / 2 + 0.78, 2.35);
-    const pedAngle = Math.atan2(2.35, porchW / 2 + 0.78);
-    const pRoofGeo = new BoxGeometry(pedSlopeLen, 0.22, porchD + 0.95);
-    const pRoofL = new Mesh(pRoofGeo, this.mats.slate);
-    pRoofL.position.set(porchX - (porchW / 4 + 0.36), 7.65 + 1.24, porchZ + 0.15);
-    pRoofL.rotation.z = pedAngle;
-    const pRoofR = new Mesh(pRoofGeo, this.mats.slate);
-    pRoofR.position.set(porchX + (porchW / 4 + 0.36), 7.65 + 1.24, porchZ + 0.15);
-    pRoofR.rotation.z = -pedAngle;
-    g.add(pRoofL, pRoofR);
     for (let s = 0; s < 3; s++) {
       const step = makeTiledBox(4.4, 0.45, 0.95, this.mats.brickStep, 3, false);
-      step.position.set(porchX, -0.35 - s * 0.35, porchZ + porchD / 2 + 0.45 + s * 0.85);
+      step.position.set(porchX, -0.18 - s * 0.38, porchFrontZ + 0.45 + s * 0.85);
       g.add(step);
     }
-    const playRoof = new Mesh(new BoxGeometry(9.9, 0.55, 15.1), this.mats.trim);
-    playRoof.position.set(18.75, 8.7, 5.2);
-    playRoof.castShadow = true;
-    playRoof.receiveShadow = true;
-    const playCap = new Mesh(new BoxGeometry(9.3, 0.22, 14.5), this.mats.slate);
-    playCap.position.set(18.75, 9.07, 5.2);
-    g.add(playRoof, playCap);
-    const leftWingRoof = new Mesh(new BoxGeometry(6.9, 0.5, 13.4), this.mats.trim);
-    leftWingRoof.position.set(-17.7, 8.68, -4.4);
-    leftWingRoof.castShadow = true;
-    leftWingRoof.receiveShadow = true;
-    g.add(leftWingRoof);
+    for (const sSign of [-1, 1]) {
+      const colX = porchX + sSign * (porchW / 2 - 0.32);
+      const colZ = porchFrontZ - 0.25;
+      const plinth = new Mesh(new BoxGeometry(0.68, 0.35, 0.68), this.mats.trim);
+      plinth.position.set(colX, 0.375, colZ);
+      plinth.castShadow = true;
+      const lowerTorus = new Mesh(new CylinderGeometry(0.28, 0.32, 0.14, 14), this.mats.trim);
+      lowerTorus.position.set(colX, 0.62, colZ);
+      const shaft = new Mesh(new CylinderGeometry(0.22, 0.27, 6.2, 14), this.mats.trim);
+      shaft.position.set(colX, 3.79, colZ);
+      shaft.castShadow = true;
+      shaft.receiveShadow = true;
+      const neckRing = new Mesh(new CylinderGeometry(0.26, 0.23, 0.12, 14), this.mats.trim);
+      neckRing.position.set(colX, 6.95, colZ);
+      const abacus = new Mesh(new BoxGeometry(0.66, 0.24, 0.66), this.mats.trim);
+      abacus.position.set(colX, 7.13, colZ);
+      abacus.castShadow = true;
+      g.add(plinth, lowerTorus, shaft, neckRing, abacus);
+      const rearPil = new Mesh(new BoxGeometry(0.42, 7.05, 0.42), this.mats.trim);
+      rearPil.position.set(colX, 3.725, porchBackZ + 0.38);
+      rearPil.receiveShadow = true;
+      g.add(rearPil);
+    }
+    const addPorchGlazedBay = (width, rotY, x, z, isSide = false) => {
+      const bg = new Group();
+      bg.position.set(x, 0, z);
+      bg.rotation.y = rotY;
+      const frameD = 0.22;
+      const bar = 0.08;
+      const wainH = 2.05;
+      const wainCenterY = 1.275;
+      const wainOuter = new Mesh(new BoxGeometry(width, wainH, frameD), this.mats.trim);
+      wainOuter.position.set(0, wainCenterY, 0);
+      const wainRecess = new Mesh(new BoxGeometry(width - 0.34, wainH - 0.42, 0.05), trimInsetMat);
+      wainRecess.position.set(0, wainCenterY, frameD / 2 + 5e-3);
+      const wainRaised = new Mesh(new BoxGeometry(width - 0.56, wainH - 0.68, 0.07), this.mats.trim);
+      wainRaised.position.set(0, wainCenterY, frameD / 2 + 0.015);
+      const wainSill = new Mesh(new BoxGeometry(width + 0.06, 0.09, frameD + 0.14), this.mats.trim);
+      wainSill.position.set(0, 2.32, 0.03);
+      bg.add(wainOuter, wainRecess, wainRaised, wainSill);
+      const winBot = 2.35;
+      const winTop = 6;
+      const winH = winTop - winBot;
+      const winCY = (winBot + winTop) / 2;
+      const glassPane = new Mesh(new BoxGeometry(width - 0.14, winH - 0.08, 0.06), this.mats.glass);
+      glassPane.position.set(0, winCY, -0.02);
+      bg.add(glassPane);
+      const sL = new Mesh(new BoxGeometry(bar, winH, frameD), this.mats.trim);
+      sL.position.set(-width / 2 + bar / 2, winCY, 0);
+      const sR = new Mesh(new BoxGeometry(bar, winH, frameD), this.mats.trim);
+      sR.position.set(width / 2 - bar / 2, winCY, 0);
+      bg.add(sL, sR);
+      const vMunt = new Mesh(new BoxGeometry(0.055, winH, 0.11), this.mats.trim);
+      vMunt.position.set(0, winCY, 0.01);
+      bg.add(vMunt);
+      for (const frac of [0.25, 0.5, 0.75]) {
+        const hMunt = new Mesh(new BoxGeometry(width - bar, 0.055, 0.11), this.mats.trim);
+        hMunt.position.set(0, winBot + winH * frac, 0.01);
+        bg.add(hMunt);
+      }
+      const tHeader = new Mesh(new BoxGeometry(width + 0.04, 0.32, frameD + 0.04), this.mats.trim);
+      tHeader.position.set(0, 6.16, 0.01);
+      bg.add(tHeader);
+      const trBot = 6.32;
+      const trTop = 7.12;
+      const trH = trTop - trBot;
+      const trCY = (trBot + trTop) / 2;
+      const trGlass = new Mesh(new BoxGeometry(width - 0.12, trH - 0.06, 0.06), this.mats.glass);
+      trGlass.position.set(0, trCY, -0.02);
+      const trTopBar = new Mesh(new BoxGeometry(width + 0.04, 0.12, frameD), this.mats.trim);
+      trTopBar.position.set(0, trTop + 0.04, 0);
+      const trL = new Mesh(new BoxGeometry(bar, trH, frameD), this.mats.trim);
+      trL.position.set(-width / 2 + bar / 2, trCY, 0);
+      const trR = new Mesh(new BoxGeometry(bar, trH, frameD), this.mats.trim);
+      trR.position.set(width / 2 - bar / 2, trCY, 0);
+      bg.add(trGlass, trTopBar, trL, trR);
+      for (const frac of [1 / 3, 2 / 3]) {
+        const vm = new Mesh(new BoxGeometry(0.055, trH, 0.11), this.mats.trim);
+        vm.position.set(-width / 2 + width * frac, trCY, 0.01);
+        bg.add(vm);
+      }
+      if (isSide) {
+        const botRail = new Mesh(new BoxGeometry(width, 0.14, frameD), this.mats.trim);
+        botRail.position.set(0, 0.27, 0);
+        bg.add(botRail);
+      }
+      g.add(bg);
+    };
+    const frontWallZ = porchFrontZ - 0.24;
+    addPorchGlazedBay(1.55, 0, porchX - 2.12, frontWallZ, false);
+    addPorchGlazedBay(1.55, 0, porchX + 2.12, frontWallZ, false);
+    const doorOpenW = 2.65;
+    const alcoveD = 0.78;
+    const alcoveMidZ = porchFrontZ - 0.56;
+    const revL = new Mesh(new BoxGeometry(0.14, 5.75, alcoveD), recessShadowMat);
+    revL.position.set(porchX - doorOpenW / 2 + 0.07, 3.075, alcoveMidZ);
+    const revR = new Mesh(new BoxGeometry(0.14, 5.75, alcoveD), recessShadowMat);
+    revR.position.set(porchX + doorOpenW / 2 - 0.07, 3.075, alcoveMidZ);
+    const revCeil = new Mesh(new BoxGeometry(doorOpenW, 0.16, alcoveD + 0.1), recessShadowMat);
+    revCeil.position.set(porchX, 5.92, alcoveMidZ);
+    g.add(revL, revR, revCeil);
+    const backWall = new Mesh(new BoxGeometry(porchW - 0.65, 7.05, 0.24), this.mats.trim);
+    backWall.position.set(porchX, 3.725, porchFrontZ - 0.92);
+    g.add(backWall);
+    const doorZ = porchFrontZ - 0.8;
+    const doorLeaf = new Mesh(new BoxGeometry(2.15, 5.55, 0.12), this.mats.trim);
+    doorLeaf.position.set(porchX, 2.975, doorZ);
+    const doorFrameL = new Mesh(new BoxGeometry(0.14, 5.68, 0.18), this.mats.trim);
+    doorFrameL.position.set(porchX - 1.12, 3.04, doorZ + 0.04);
+    const doorFrameR = new Mesh(new BoxGeometry(0.14, 5.68, 0.18), this.mats.trim);
+    doorFrameR.position.set(porchX + 1.12, 3.04, doorZ + 0.04);
+    const doorLite = new Mesh(new BoxGeometry(1.15, 1.85, 0.14), this.mats.glass);
+    doorLite.position.set(porchX, 4.42, doorZ + 0.01);
+    for (const pxOff of [-0.46, 0.46]) {
+      const pRec = new Mesh(new BoxGeometry(0.68, 1.65, 0.04), trimInsetMat);
+      pRec.position.set(porchX + pxOff, 1.55, doorZ + 0.07);
+      const pRaise = new Mesh(new BoxGeometry(0.48, 1.35, 0.06), this.mats.trim);
+      pRaise.position.set(porchX + pxOff, 1.55, doorZ + 0.08);
+      g.add(pRec, pRaise);
+    }
+    const doorknob = new Mesh(new SphereGeometry(0.085, 10, 10), brassMat);
+    doorknob.position.set(porchX + 0.84, 2.65, doorZ + 0.13);
+    g.add(doorLeaf, doorFrameL, doorFrameR, doorLite, doorknob);
+    const doorHeader = new Mesh(new BoxGeometry(doorOpenW + 0.16, 0.37, 0.26), this.mats.trim);
+    doorHeader.position.set(porchX, 6.135, porchFrontZ - 0.24);
+    const numMat = new MeshStandardMaterial({
+      map: this.textures.houseNumber20,
+      roughness: 0.45,
+      metalness: 0.02
+    });
+    const numPlaque = new Mesh(new BoxGeometry(0.95, 0.34, 0.04), numMat);
+    numPlaque.position.set(porchX, 6.135, porchFrontZ - 0.09);
+    g.add(doorHeader, numPlaque);
+    const dTrGlass = new Mesh(new BoxGeometry(doorOpenW - 0.12, 0.74, 0.06), this.mats.glass);
+    dTrGlass.position.set(porchX, 6.72, porchFrontZ - 0.26);
+    const dTrTop = new Mesh(new BoxGeometry(doorOpenW + 0.16, 0.14, 0.24), this.mats.trim);
+    dTrTop.position.set(porchX, 7.14, porchFrontZ - 0.24);
+    g.add(dTrGlass, dTrTop);
+    for (const frac of [0.25, 0.5, 0.75]) {
+      const vm = new Mesh(new BoxGeometry(0.055, 0.8, 0.12), this.mats.trim);
+      vm.position.set(porchX - doorOpenW / 2 + doorOpenW * frac, 6.72, porchFrontZ - 0.22);
+      g.add(vm);
+    }
+    const sideZStart = porchBackZ + 0.45;
+    const sideZEnd = porchFrontZ - 0.65;
+    const sideSpan = sideZEnd - sideZStart;
+    const bayD = (sideSpan - 0.16) / 2;
+    const sideMidZ = (sideZStart + sideZEnd) / 2;
+    for (const sideSign of [-1, 1]) {
+      const sx = porchX + sideSign * (porchW / 2 - 0.3);
+      const rotY = sideSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+      addPorchGlazedBay(bayD, rotY, sx, sideZStart + bayD / 2, true);
+      addPorchGlazedBay(bayD, rotY, sx, sideZEnd - bayD / 2, true);
+      const midPost = new Mesh(new BoxGeometry(0.24, 7, 0.18), this.mats.trim);
+      midPost.position.set(sx, 3.7, sideMidZ);
+      g.add(midPost);
+    }
+    const architrave = new Mesh(
+      new BoxGeometry(porchW + 0.25, 0.2, porchD + 0.2),
+      this.mats.trim
+    );
+    architrave.position.set(porchX, 7.35, porchZ + 0.04);
+    const frieze = new Mesh(
+      new BoxGeometry(porchW + 0.12, 0.37, porchD + 0.08),
+      friezeMat
+    );
+    frieze.position.set(porchX, 7.635, porchZ + 0.04);
+    const bedMould = new Mesh(
+      new BoxGeometry(porchW + 0.55, 0.12, porchD + 0.45),
+      this.mats.trim
+    );
+    bedMould.position.set(porchX, 7.88, porchZ + 0.14);
+    const crownCornice = new Mesh(
+      new BoxGeometry(porchW + 0.95, 0.26, porchD + 0.78),
+      this.mats.trim
+    );
+    crownCornice.position.set(porchX, 8.07, porchZ + 0.24);
+    crownCornice.castShadow = true;
+    crownCornice.receiveShadow = true;
+    g.add(architrave, frieze, bedMould, crownCornice);
+    const pedHalfW = porchW / 2 + 0.375;
+    const pedPeakH = 2.1;
+    const pedBackZ = porchBackZ;
+    const pedFrontZ = porchFrontZ + 0.25;
+    const pedShape = new Shape();
+    pedShape.moveTo(-pedHalfW, 0);
+    pedShape.lineTo(0, pedPeakH);
+    pedShape.lineTo(pedHalfW, 0);
+    pedShape.closePath();
+    const pedMesh = new Mesh(
+      new ExtrudeGeometry(pedShape, { depth: pedFrontZ - pedBackZ, bevelEnabled: false }),
+      this.mats.trim
+    );
+    pedMesh.position.set(porchX, 8.2, pedBackZ);
+    pedMesh.castShadow = true;
+    g.add(pedMesh);
+    const tymInsetW = pedHalfW - 0.85;
+    const tymInsetH = pedPeakH - 0.62;
+    const tymShape = new Shape();
+    tymShape.moveTo(-tymInsetW, 0.22);
+    tymShape.lineTo(0, 0.22 + tymInsetH);
+    tymShape.lineTo(tymInsetW, 0.22);
+    tymShape.closePath();
+    const tymMesh = new Mesh(
+      new ExtrudeGeometry(tymShape, { depth: 0.06, bevelEnabled: false }),
+      trimInsetMat
+    );
+    tymMesh.position.set(porchX, 8.2, pedFrontZ + 0.01);
+    g.add(tymMesh);
+    const tieBeam = new Mesh(
+      new BoxGeometry(pedHalfW * 2 + 0.25, 0.24, 0.22),
+      this.mats.trim
+    );
+    tieBeam.position.set(porchX, 8.32, pedFrontZ + 0.14);
+    tieBeam.castShadow = true;
+    g.add(tieBeam);
+    const rakeLen = Math.hypot(pedHalfW + 0.26, pedPeakH + 0.1);
+    const rakeAngle = Math.atan2(pedPeakH + 0.1, pedHalfW + 0.26);
+    for (const rSign of [-1, 1]) {
+      const rakeBeam = new Mesh(new BoxGeometry(rakeLen, 0.26, 0.26), this.mats.trim);
+      rakeBeam.position.set(porchX + rSign * (pedHalfW / 2 + 0.06), 8.2 + pedPeakH / 2 + 0.08, pedFrontZ + 0.18);
+      rakeBeam.rotation.z = -rSign * rakeAngle;
+      rakeBeam.castShadow = true;
+      g.add(rakeBeam);
+    }
+    const pRoofD = porchFrontZ + 0.55 - (porchBackZ - 0.1);
+    const pRoofZ = (porchFrontZ + 0.55 + porchBackZ - 0.1) / 2;
+    const pRoofSlopeLen = Math.hypot(pedHalfW + 0.35, pedPeakH + 0.16);
+    const pRoofAngle = Math.atan2(pedPeakH + 0.16, pedHalfW + 0.35);
+    const pRoofGeo = new BoxGeometry(pRoofSlopeLen, 0.22, pRoofD);
+    tileBoxUVs(pRoofGeo, pRoofSlopeLen, 0.22, pRoofD, 3.6);
+    const pRoofL = new Mesh(pRoofGeo, this.mats.slate);
+    pRoofL.position.set(porchX - (pedHalfW / 2 + 0.12), 8.2 + pedPeakH / 2 + 0.22, pRoofZ);
+    pRoofL.rotation.z = pRoofAngle;
+    pRoofL.castShadow = true;
+    pRoofL.receiveShadow = true;
+    const pRoofR = new Mesh(pRoofGeo, this.mats.slate);
+    pRoofR.position.set(porchX + (pedHalfW / 2 + 0.12), 8.2 + pedPeakH / 2 + 0.22, pRoofZ);
+    pRoofR.rotation.z = -pRoofAngle;
+    pRoofR.castShadow = true;
+    pRoofR.receiveShadow = true;
+    const pRidgeCap = new Mesh(new BoxGeometry(0.28, 0.18, pRoofD + 0.08), this.mats.darkMetal);
+    pRidgeCap.position.set(porchX, 8.2 + pedPeakH + 0.3, pRoofZ);
+    g.add(pRoofL, pRoofR, pRidgeCap);
+    g.add(
+      buildAttachedHipRoof({
+        xWall: brickMaxX,
+        // 14.387 (tucks 0.25 into main house wall)
+        xOut: 23.245 + 1,
+        // 24.245 (~12" overhang past playroom outer brick)
+        zMin: -2.054 - 1,
+        // -3.054 (~12" overhang at back)
+        zMax: 13.2,
+        // tucks cleanly behind main house pent-roof eave (14.062)
+        yEave: 8.7,
+        // slightly lower fascia matching front2.jpg, avoids bargeboard clipping
+        yPeak: 11.1,
+        // cleanly below Floor 2 right window sills (11.68)
+        hipInset: 4.5,
+        fasciaH: 0.44,
+        trimMat: this.mats.trim,
+        slateMat: this.mats.slate,
+        darkMetalMat: this.mats.darkMetal
+      })
+    );
+    g.add(
+      buildAttachedHipRoof({
+        xWall: brickMinX,
+        // -14.779 (tucks 0.25 into main house wall)
+        xOut: -21.014 - 1,
+        // -22.014 (~12" overhang past mudroom/bath outer wall)
+        zMin: -11.004 - 1,
+        // -12.004 (~12" overhang at back)
+        zMax: 2.179 + 1,
+        // +3.179 (~12" overhang over mudroom entry door)
+        yEave: 8.92,
+        yPeak: 11.2,
+        // cleanly below Floor 2 left window sills (11.68)
+        hipInset: 4,
+        fasciaH: 0.44,
+        trimMat: this.mats.trim,
+        slateMat: this.mats.slate,
+        darkMetalMat: this.mats.darkMetal
+      })
+    );
     for (let s = 0; s < 2; s++) {
       const mStep = new Mesh(new BoxGeometry(4.4, 0.5, 1), this.mats.trim);
       mStep.position.set(-18, -0.3 - s * 0.45, 2.4 + s * 0.9);
@@ -47430,7 +47809,7 @@ var HouseScene = class {
       }
       return { mesh: m, mat, glowMat };
     };
-    const porchBulb = mkBulb(porchX, 6.2, porchZ + 1.9, 0.32, 16766346, 6.5);
+    const porchBulb = mkBulb(porchX, 5.82, porchZ + 1.7, 0.32, 16766346, 6.5);
     this.exteriorLights.push({
       entity_id: "light.front_porch",
       mats: [porchBulb.mat],
@@ -47576,28 +47955,28 @@ var HouseScene = class {
       [
         {
           pts: [
-            [-21.05, 8.42, -10.9],
-            [-21.05, 8.42, 2.2],
-            [-14.4, 8.42, 2.2]
+            [-21.75, 8.42, -11.7],
+            [-21.75, 8.42, 2.9],
+            [-14.8, 8.42, 2.9]
           ],
           spacing: 2.6
         },
         {
           pts: [
-            [-14.88, 9, -12.8],
-            [-14.88, 20.85, -6.8],
-            [-14.88, 24.85, 0.05],
-            [-14.88, 20.85, 6.9],
-            [-14.88, 9, 13]
+            [-15.7, 8.9, -13.6],
+            [-15.7, 20.5, -6.85],
+            [-15.7, 24.35, 0.05],
+            [-15.7, 20.5, 6.95],
+            [-15.7, 8.9, 13.7]
           ],
           spacing: 2.6
         },
         {
           pts: [
-            [-14.8, 8.52, 13.2],
-            [-11.55, 8.52, 13.2],
-            [-11.55, 7.62, 16.05],
-            [-4.05, 7.62, 16.05]
+            [-15.7, 8.52, 13.85],
+            [-11.8, 8.52, 13.85],
+            [-11.8, 7.8, 16.65],
+            [-3.8, 7.8, 16.65]
           ],
           spacing: 2.2
         }
@@ -47611,26 +47990,26 @@ var HouseScene = class {
       [
         {
           pts: [
-            [-4.05, 8.52, 13.2],
-            [14.1, 8.52, 13.2]
+            [-3.8, 8.52, 13.85],
+            [14.5, 8.52, 13.85]
           ],
           spacing: 2.6
         },
         {
           pts: [
-            [14.1, 8.32, 12.75],
-            [23.65, 8.32, 12.75],
-            [23.65, 8.32, -2.2]
+            [14.5, 8.22, 13],
+            [23.95, 8.22, 13],
+            [23.95, 8.22, -2.75]
           ],
           spacing: 2.6
         },
         {
           pts: [
-            [14.48, 9, 13],
-            [14.48, 20.85, 6.9],
-            [14.48, 24.85, 0.05],
-            [14.48, 20.85, -6.8],
-            [14.48, 9, -12.8]
+            [15.3, 8.9, 13.7],
+            [15.3, 20.5, 6.95],
+            [15.3, 24.35, 0.05],
+            [15.3, 20.5, -6.85],
+            [15.3, 8.9, -13.6]
           ],
           spacing: 2.6
         }
@@ -47640,7 +48019,7 @@ var HouseScene = class {
       "light.light_string_right_side",
       permLightMeta
     );
-    const dwBulb = mkBulb(mainMinX - 0.5, 8, mainMaxZ - 1.2, 0.24, 15660799, 5.5);
+    const dwBulb = mkBulb(-15.1, 8, 11.2, 0.24, 15660799, 5.5);
     this.exteriorLights.push({ entity_id: "light.driveway_floodlight", mats: [dwBulb.mat], glows: [dwBulb.glowMat] });
     const deckBulbs = [
       mkBulb(4.5, 2.85, -17.45, 0.2, 16768160, 3.2),
@@ -48366,8 +48745,8 @@ var HouseScene = class {
   }
   _buildCameraPins() {
     const realCams = [
-      { entity_id: "camera.front_porch", label: "Front Porch", pos: [-7.8, 6.8, 15.8] },
-      { entity_id: "camera.driveway", label: "Driveway", pos: [-14.6, 8.3, 12.1] },
+      { entity_id: "camera.front_porch", label: "Front Porch", pos: [-7.8, 7.05, 16.55] },
+      { entity_id: "camera.driveway", label: "Driveway", pos: [-15, 8.3, 12.1] },
       { entity_id: "camera.backyard", label: "Backyard", pos: [22.7, 8.2, -3.5] }
     ];
     for (const c of realCams) {
@@ -48921,7 +49300,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "1.8.0";
+var CARD_VERSION = "1.9.0";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );

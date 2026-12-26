@@ -384,6 +384,33 @@ function createSpanFaceTexture() {
   return tex;
 }
 
+function createHouseNumberTexture(text = "20") {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#f2ece1";
+  ctx.fillRect(0, 0, 128, 64);
+
+  // Subtle horizontal moulding edge lines
+  ctx.fillStyle = "#d8d0c3";
+  ctx.fillRect(0, 0, 128, 4);
+  ctx.fillRect(0, 60, 128, 4);
+
+  // Centered dark charcoal house numerals
+  ctx.fillStyle = "#22252a";
+  ctx.font = "bold 38px Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 64, 34);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  if ("SRGBColorSpace" in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createTextureLibrary() {
   return {
     brick: createBrickTexture(1, 1),
@@ -407,5 +434,6 @@ export function createTextureLibrary() {
     lightGlow: createLightGlowTexture(),
     powerwallFace: createPowerwallFaceTexture(),
     spanFace: createSpanFaceTexture(),
+    houseNumber20: createHouseNumberTexture("20"),
   };
 }
