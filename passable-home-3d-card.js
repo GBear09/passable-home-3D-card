@@ -45722,11 +45722,11 @@ if (hmActive) {
 
 // src/vehicles-and-env.js
 var DRIVEWAY_STALLS = Object.freeze({
-  inner_charger: { x: -21.4, y: -1.08, z: 12.4, rotY: Math.PI },
-  // centered on gravel facing mudroom steps
-  outer_shed: { x: -26.8, y: -1.08, z: -1.5, rotY: 0 },
-  // backed-in facing street near shed
-  front_street: { x: -26.8, y: -1.08, z: 16.2, rotY: 0 }
+  inner_charger: { x: -20, y: -1.08, z: 12.6, rotY: Math.PI },
+  // EV9 nose-in near mudroom/SPAN Drive
+  outer_shed: { x: -29.4, y: -1.08, z: -1.5, rotY: 0 },
+  // Tacoma backed-in near shed (~3.1ft from EV9, ~2.1ft from fence)
+  front_street: { x: -29.4, y: -1.08, z: 16.2, rotY: 0 }
   // optional tandem front spot
 });
 var SPAN_CHARGER_PORT = new Vector3(-20.96, 2.85, 0.65);
@@ -46524,8 +46524,8 @@ function buildCameraFovCones(parent, quality = "auto") {
       groundQuad: [
         [-17.6, -1, 18.2],
         [-17.6, -1, 1.8],
-        [-30.6, -1, -11.5],
-        [-30.8, -1, 22.8]
+        [-34.3, -1, -11.5],
+        [-34.4, -1, 22.8]
       ],
       motionEntities: [
         "binary_sensor.driveway_person_occupancy",
@@ -50035,12 +50035,12 @@ var HouseScene = class {
       color: 12762806,
       roughness: 0.88
     });
-    const driveway = new Mesh(new BoxGeometry(15.5, 0.2, 36.4), dwMat);
-    driveway.position.set(-23.2, -1.18, 6.2);
+    const driveway = new Mesh(new BoxGeometry(19.1, 0.2, 36.4), dwMat);
+    driveway.position.set(-25, -1.18, 6.2);
     driveway.receiveShadow = true;
     g.add(driveway);
     const leftFence = new Mesh(new BoxGeometry(0.28, 4.5, 28.3), this.mats.trim);
-    leftFence.position.set(-31.1, 1.05, 2.35);
+    leftFence.position.set(-34.6, 1.05, 2.35);
     leftFence.castShadow = !isLow;
     leftFence.receiveShadow = true;
     g.add(leftFence);
@@ -50053,7 +50053,7 @@ var HouseScene = class {
       lid.position.set(bx, 1.92, -11.5);
       g.add(bin, lid);
     }
-    const shedX = -26.8;
+    const shedX = -29.4;
     const shedW = 8;
     const shedFrontZ = -12.07;
     const shedBackZ = -22.07;
@@ -50105,10 +50105,10 @@ var HouseScene = class {
     g.add(dwShed, dwShedRim, shedFascia, shedRoofTop, dwShedDoorFrame, dwShedDoor);
     const shedPostGeo = new BoxGeometry(0.5, 7.3, 0.5);
     for (const [px2, pz2] of [
-      [-30.4, -12.45],
-      [-23.2, -12.45],
-      [-30.4, -21.65],
-      [-23.2, -21.65]
+      [-33, -12.45],
+      [-25.8, -12.45],
+      [-33, -21.65],
+      [-25.8, -21.65]
     ]) {
       const post = new Mesh(shedPostGeo, this.mats.wood);
       post.position.set(px2, -4.75, pz2);
@@ -50483,7 +50483,7 @@ var HouseScene = class {
       g.add(m);
       this.interactiveMeshes.push(m);
     };
-    addOutdoorHit("driveway", "Driveway", 15.5, 34, -23.2, -1.04, 6.2);
+    addOutdoorHit("driveway", "Driveway", 19.1, 34, -25, -1.04, 6.2);
     addOutdoorHit("backyard", "Backyard", 56, 36, 18, -8, -30.5);
     addOutdoorHit("front_porch", "Front Porch", 10, 12, -7.8, 0.25, 18.5);
     this._compass = buildCompassAndSunArc(
@@ -50815,7 +50815,7 @@ var HouseScene = class {
   }
   getRoomCameraPreset(areaId, view, isDesktopSidePanel = true, aspect2 = 1.6) {
     const outdoorBounds = {
-      driveway: { cx: -23.2, cz: 6.2, w: 16, d: 34, y: -1 },
+      driveway: { cx: -25, cz: 6.2, w: 20, d: 34, y: -1 },
       backyard: { cx: 18, cz: -30.5, w: 48, d: 34, y: -8 },
       front_porch: { cx: -7.8, cz: 16.5, w: 10, d: 12, y: 2 }
     };
@@ -51523,7 +51523,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "2.0.1";
+var CARD_VERSION = "2.0.2";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );

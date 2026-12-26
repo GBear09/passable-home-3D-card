@@ -1,9 +1,9 @@
 import * as THREE from "three";
 
 export const DRIVEWAY_STALLS = Object.freeze({
-  inner_charger: { x: -21.4, y: -1.08, z: 12.4, rotY: Math.PI }, // centered on gravel facing mudroom steps
-  outer_shed: { x: -26.8, y: -1.08, z: -1.5, rotY: 0 },        // backed-in facing street near shed
-  front_street: { x: -26.8, y: -1.08, z: 16.2, rotY: 0 },     // optional tandem front spot
+  inner_charger: { x: -20.0, y: -1.08, z: 12.6, rotY: Math.PI }, // EV9 nose-in near mudroom/SPAN Drive
+  outer_shed: { x: -29.4, y: -1.08, z: -1.5, rotY: 0 },         // Tacoma backed-in near shed (~3.1ft from EV9, ~2.1ft from fence)
+  front_street: { x: -29.4, y: -1.08, z: 16.2, rotY: 0 },      // optional tandem front spot
 });
 
 export const SPAN_CHARGER_PORT = new THREE.Vector3(-20.96, 2.85, 0.65);
@@ -959,8 +959,8 @@ export function buildCameraFovCones(parent, quality = "auto") {
       groundQuad: [
         [-17.6, -1.0, 18.2],
         [-17.6, -1.0, 1.8],
-        [-30.6, -1.0, -11.5],
-        [-30.8, -1.0, 22.8],
+        [-34.3, -1.0, -11.5],
+        [-34.4, -1.0, 22.8],
       ],
       motionEntities: [
         "binary_sensor.driveway_person_occupancy",
