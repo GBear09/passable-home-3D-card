@@ -1,6 +1,6 @@
 /**
  * Passable Home 3D Card
- * Version: 2.0.8
+ * Version: 2.0.9
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
@@ -15,7 +15,7 @@ import interiorOverrides from "./interior-overrides.json";
 import { HouseScene, HOUSE_MEDIA_ANCHORS } from "./scene-builder.js";
 import { formatMinutes12h } from "./vehicles-and-env.js";
 
-const CARD_VERSION = "2.0.8";
+const CARD_VERSION = "2.0.9";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -149,6 +149,12 @@ class PassableHome3DCard extends LitElement {
     this._downPos = { x: 0, y: 0 };
     this._rafId = null;
     this._animTimer = null;
+    this._isInteracting = false;
+    this._pointerActive = false;
+    this._settleTimer = null;
+    this._activeDpr = 0;
+    this._skyBgCache = null;
+    this._skyBgMood = "";
     this._camAnim = null;
     this._resizeObserver = null;
     this._needsRender = false;
@@ -232,7 +238,10 @@ class PassableHome3DCard extends LitElement {
       quality,
       render_scale: renderScale,
       bottom_offset: bottomOffset,
-      animate_lights: config.animate_lights !== false,
+      animate_lights:
+        config.animate_lights !== undefined
+          ? Boolean(config.animate_lights)
+          : quality !== "low",
       string_light_colors: config.string_light_colors || null,
       show_labels: config.show_labels !== false,
       show_heatmap: Boolean(config.show_heatmap),
@@ -342,6 +351,18 @@ class PassableHome3DCard extends LitElement {
       clearInterval(this._kioskTimer);
       this._kioskTimer = null;
     }
+    if (this._settleTimer) {
+      clearTimeout(this._settleTimer);
+      this._settleTimer = null;
+    }
+    this._isInteracting = false;
+    this._pointerActive = false;
+    this._activeDpr = 0;
+    if (this._skyBgCache) {
+      Object.values(this._skyBgCache).forEach((t) => t?.dispose?.());
+      this._skyBgCache = null;
+    }
+    this._skyBgMood = "";
     const container = this.renderRoot?.querySelector(".canvas-stage");
     if (container) container.innerHTML = "";
   }
@@ -391,6 +412,65 @@ class PassableHome3DCard extends LitElement {
     }
   }
 
+  _applyLowSkyBackground(isNight, isDusk) {
+    if (this._config.quality !== "low" || !this._scene) return;
+    const mood = isNight ? "night" : isDusk ? "dusk" : "day";
+    if (this._skyBgMood === mood && this._scene.background) return;
+    this._skyBgMood = mood;
+    if (!this._skyBgCache) {
+      const makeGrad = (c0, c1, c2) => {
+        const cv = document.createElement("canvas");
+        cv.width = 1;
+        cv.height = 64;
+        const ctx = cv.getContext("2d");
+        const grad = ctx.createLinearGradient(0, 0, 0, 64);
+        grad.addColorStop(0, c0);
+        grad.addColorStop(0.58, c1);
+        grad.addColorStop(1, c2);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1, 64);
+        const tex = new THREE.CanvasTexture(cv);
+        if ("SRGBColorSpace" in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        return tex;
+      };
+      this._skyBgCache = {
+        day: makeGrad("#cfe5ff", "#e6f0fa", "#d5e2d0"),
+        dusk: makeGrad("#314169", "#8b6a7a", "#e3a27a"),
+        night: makeGrad("#0c1426", "#162238", "#1a2433"),
+      };
+    }
+    this._scene.background = this._skyBgCache[mood];
+  }
+
+  _setInteracting(active) {
+    if (this._config.quality !== "low" || !this._renderer) return;
+    if (active) {
+      if (this._settleTimer) {
+        clearTimeout(this._settleTimer);
+        this._settleTimer = null;
+      }
+      if (!this._isInteracting) {
+        this._isInteracting = true;
+        if (this._lastW >= 10 && this._lastH >= 10) {
+          this._applyPixelRatio(this._lastW, this._lastH);
+          this._renderer.setSize(this._lastW, this._lastH, false);
+        }
+      }
+    } else if (this._isInteracting && !this._pointerActive && !this._settleTimer) {
+      this._settleTimer = setTimeout(() => {
+        this._settleTimer = null;
+        if (this._pointerActive || !this._renderer) return;
+        this._isInteracting = false;
+        if (this._lastW >= 10 && this._lastH >= 10) {
+          this._applyPixelRatio(this._lastW, this._lastH);
+          this._renderer.setSize(this._lastW, this._lastH, false);
+        }
+        this._requestRender();
+      }, 160);
+    }
+  }
+
   _applyPixelRatio(w, h) {
     if (!this._renderer) return;
     const dpr = window.devicePixelRatio || 1;
@@ -398,7 +478,8 @@ class PassableHome3DCard extends LitElement {
     const scale = this._config.render_scale || (isLow ? 0.68 : 1.0);
     let targetDpr;
     if (isLow) {
-      targetDpr = Math.min(dpr, 1) * scale;
+      const dragScale = Math.max(0.35, Math.min(0.45, scale * 0.62));
+      targetDpr = Math.min(dpr, 1) * (this._isInteracting ? dragScale : scale);
     } else if (this._config.quality === "high") {
       targetDpr = Math.min(dpr, 2) * scale;
     } else {
@@ -406,7 +487,10 @@ class PassableHome3DCard extends LitElement {
       const budgetDpr = Math.sqrt(1650000 / Math.max(1, w * h));
       targetDpr = Math.max(0.85, Math.min(dpr, 1.5, budgetDpr)) * scale;
     }
-    this._renderer.setPixelRatio(targetDpr);
+    if (Math.abs(targetDpr - (this._activeDpr || 0)) > 0.005) {
+      this._activeDpr = targetDpr;
+      this._renderer.setPixelRatio(targetDpr);
+    }
   }
 
   _markShadowsDirty() {
@@ -523,7 +607,8 @@ class PassableHome3DCard extends LitElement {
 
       const renderer = new THREE.WebGLRenderer({
         antialias: !isLow,
-        alpha: true,
+        alpha: !isLow,
+        stencil: false,
         precision: isLow ? "mediump" : "highp",
         powerPreference: "high-performance",
       });
@@ -554,10 +639,18 @@ class PassableHome3DCard extends LitElement {
 
       const controls = new OrbitControls(camera, renderer.domElement);
       controls.enableDamping = true;
-      controls.dampingFactor = isLow ? 0.14 : 0.08;
+      controls.dampingFactor = isLow ? 0.2 : 0.08;
       controls.maxPolarAngle = Math.PI * 0.49;
       controls.minDistance = 10;
       controls.maxDistance = 210;
+      controls.addEventListener("start", () => {
+        this._pointerActive = true;
+        this._setInteracting(true);
+      });
+      controls.addEventListener("end", () => {
+        this._pointerActive = false;
+        this._setInteracting(false);
+      });
       controls.addEventListener("change", () => {
         this._requestRender();
       });
@@ -587,6 +680,7 @@ class PassableHome3DCard extends LitElement {
       this._renderer = renderer;
       this._controls = controls;
       this._house = house;
+      this._applyLowSkyBackground(false, false);
       this._trackedEntityIds = this._collectTrackedEntityIds(house);
 
       // Pointer click vs orbit drag detection
@@ -595,7 +689,14 @@ class PassableHome3DCard extends LitElement {
         this._downPos = { x: e.clientX, y: e.clientY };
         this._markInteraction();
       });
-      dom.addEventListener("wheel", () => this._markInteraction(), { passive: true });
+      dom.addEventListener(
+        "wheel",
+        () => {
+          this._markInteraction();
+          this._setInteracting(true);
+        },
+        { passive: true }
+      );
       // Use the synthesized `click` (not pointerup) so touch taps don't leave a ghost click
       // that lands on the freshly-opened popup backdrop and instantly closes it.
       dom.addEventListener("click", (e) => {
@@ -701,6 +802,7 @@ class PassableHome3DCard extends LitElement {
         fromLook: this._controls.target.clone(),
         toLook: targetLook,
       };
+      this._setInteracting(true);
       this._requestRender();
     }
   }
@@ -748,6 +850,7 @@ class PassableHome3DCard extends LitElement {
     if (this._scene && env) {
       this.toggleAttribute("data-night", Boolean(env.isNight));
       this.toggleAttribute("data-dusk", Boolean(env.isDusk));
+      this._applyLowSkyBackground(Boolean(env.isNight), Boolean(env.isDusk));
     }
     const states = this.hass?.states || {};
     let openWinSig = "";
@@ -844,6 +947,17 @@ class PassableHome3DCard extends LitElement {
       this._updateProjectedLabels();
       this._updateProjectedMedia();
       this._updateCompassDial();
+    }
+
+    if (
+      isLow &&
+      this._isInteracting &&
+      !this._pointerActive &&
+      !this._camAnim &&
+      !dampingChanged &&
+      !floorsMoving
+    ) {
+      this._setInteracting(false);
     }
 
     this._isRenderingFrame = false;

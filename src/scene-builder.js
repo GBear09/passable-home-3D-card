@@ -512,7 +512,7 @@ export class HouseScene {
     this.overrides = interiorOverrides || {};
     this.options = options;
 
-    this.textures = createTextureLibrary();
+    this.textures = createTextureLibrary({ isLow: options.quality === "low" });
     this.furnPalette = createFurniturePalette(this.textures);
     this.root = new THREE.Group();
     this.houseGroup = new THREE.Group();
@@ -623,6 +623,9 @@ export class HouseScene {
     this._buildExteriorArchitecture();
     this._buildSiteAndBackyard();
     this._buildCameraPins();
+    if (this.options.quality === "low") {
+      this._downgradeMaterialsForLowQuality();
+    }
     this._mergeStaticMeshes();
     this._initFadeBindings();
   }
@@ -1057,12 +1060,108 @@ export class HouseScene {
     }
   }
 
+  _downgradeMaterialsForLowQuality() {
+    const converted = new Map();
+    const convertMat = (m) => {
+      if (!m || (!m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial)) return m;
+      if (converted.has(m)) return converted.get(m);
+      const lam = new THREE.MeshLambertMaterial({
+        color: m.color ? m.color.clone() : 0xffffff,
+        map: m.map || null,
+        emissive: m.emissive ? m.emissive.clone() : 0x000000,
+        emissiveIntensity: m.emissiveIntensity ?? 1,
+        transparent: Boolean(m.transparent),
+        opacity: m.opacity ?? 1,
+        side: m.side ?? THREE.FrontSide,
+        depthWrite: m.depthWrite !== false,
+        polygonOffset: Boolean(m.polygonOffset),
+        polygonOffsetFactor: m.polygonOffsetFactor ?? 0,
+        polygonOffsetUnits: m.polygonOffsetUnits ?? 0,
+        flatShading: Boolean(m.flatShading),
+        vertexColors: Boolean(m.vertexColors),
+        toneMapped: m.toneMapped !== false,
+        alphaTest: m.alphaTest ?? 0,
+      });
+      const hmArgs = m.userData?._heatmapArgs;
+      if (hmArgs) {
+        patchMaterialWithHeatmap(lam, hmArgs.sharedUniforms, hmArgs.floorUniforms, {
+          ...hmArgs.surfaceConfig,
+          enableFloorFade: false,
+        });
+      }
+      converted.set(m, lam);
+      return lam;
+    };
+
+    const remap = (m) => (m && converted.get(m)) || m;
+
+    this.root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      if (Array.isArray(obj.material)) {
+        obj.material = obj.material.map(convertMat);
+      } else {
+        obj.material = convertMat(obj.material);
+      }
+    });
+
+    if (this.mats) {
+      for (const k of Object.keys(this.mats)) {
+        this.mats[k] = remap(this.mats[k]);
+      }
+    }
+    this._groundMat = remap(this._groundMat);
+    this.porchGlassMat = remap(this.porchGlassMat);
+    for (const fx of this.lightFixtures || []) {
+      if (fx.bulbMat) fx.bulbMat = remap(fx.bulbMat);
+    }
+    for (const ext of this.exteriorLights || []) {
+      if (Array.isArray(ext.mats)) ext.mats = ext.mats.map(remap);
+    }
+    for (const wg of this.windowGlows || []) {
+      wg.glassMat = remap(wg.glassMat);
+    }
+    for (const sw of this.sensorWindows || []) {
+      sw.glassMat = remap(sw.glassMat);
+    }
+    for (const di of this.doorIndicators || []) {
+      di.indicatorMat = remap(di.indicatorMat);
+    }
+    for (const ac of this.acFans || []) {
+      ac.mat = remap(ac.mat);
+    }
+    for (const dev of this.deviceIndicators || []) {
+      dev.mat = remap(dev.mat);
+    }
+    for (const sp of this.speakerIndicators || []) {
+      sp.mat = remap(sp.mat);
+    }
+    for (const pin of this.sensorPins || []) {
+      pin.sphereMat = remap(pin.sphereMat);
+    }
+    if (this._robotRig?.ringMat) {
+      this._robotRig.ringMat = remap(this._robotRig.ringMat);
+    }
+    const ev9 = this._vehicles?.ev9;
+    if (ev9) {
+      if (ev9.cabinGlowMat) ev9.cabinGlowMat = remap(ev9.cabinGlowMat);
+      if (ev9.portLedMat) ev9.portLedMat = remap(ev9.portLedMat);
+      if (ev9.drlMat) ev9.drlMat = remap(ev9.drlMat);
+      if (ev9.amberMat) ev9.amberMat = remap(ev9.amberMat);
+      if (ev9.tailMat) ev9.tailMat = remap(ev9.tailMat);
+    }
+
+    for (const oldMat of converted.keys()) {
+      oldMat.dispose();
+    }
+  }
+
   _initFadeBindings() {
+    const useFade = this.options.quality !== "low";
     this._groupTransitions = [];
     for (let i = 0; i < this.floorGroups.length; i++) {
       const fg = this.floorGroups[i];
       const u = this._getFloorHeatmapUniforms(i);
-      this._bindGroupFadeMaterials(fg, u);
+      if (useFade) this._bindGroupFadeMaterials(fg, u);
       this._groupTransitions.push({
         key: `floor_${i}`,
         group: fg,
@@ -1074,7 +1173,7 @@ export class HouseScene {
         trueFloorY: this.houseData.floors[i]?.floorY || 0,
       });
     }
-    this._bindGroupFadeMaterials(this.exteriorGroup, this.extFadeUniforms);
+    if (useFade) this._bindGroupFadeMaterials(this.exteriorGroup, this.extFadeUniforms);
     this._groupTransitions.push({
       key: "exterior",
       group: this.exteriorGroup,
@@ -1085,7 +1184,7 @@ export class HouseScene {
       tfade: 1,
       trueFloorY: 0,
     });
-    this._bindGroupFadeMaterials(this.siteGroup, this.siteFadeUniforms);
+    if (useFade) this._bindGroupFadeMaterials(this.siteGroup, this.siteFadeUniforms);
     this._groupTransitions.push({
       key: "site",
       group: this.siteGroup,
@@ -1105,7 +1204,7 @@ export class HouseScene {
         mat,
         this.heatmapUniforms,
         this._getFloorHeatmapUniforms(floorIndex),
-        { albedoMix: 0.5, emissiveGain: 0.36 }
+        { albedoMix: 0.5, emissiveGain: 0.36, enableFloorFade: this.options.quality !== "low" }
       );
       this._floorDrywallMats.set(floorIndex, mat);
     }
@@ -1124,7 +1223,7 @@ export class HouseScene {
         mat,
         this.heatmapUniforms,
         this._getFloorHeatmapUniforms(floorIndex),
-        { albedoMix: 0.5, emissiveGain: 0.36 }
+        { albedoMix: 0.5, emissiveGain: 0.36, enableFloorFade: this.options.quality !== "low" }
       );
       this._roomWallMatCache.set(key, mat);
     }
@@ -1251,12 +1350,16 @@ export class HouseScene {
     this.sunLight.shadow.bias = -0.0006;
     this.root.add(this.sunLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xc2d4f0, 0.48);
-    this.fillLight.position.set(-28, 22, -26);
-    this.root.add(this.fillLight);
+    if (this.options.quality === "low") {
+      this.fillLight = null;
+    } else {
+      this.fillLight = new THREE.DirectionalLight(0xc2d4f0, 0.48);
+      this.fillLight.position.set(-28, 22, -26);
+      this.root.add(this.fillLight);
+    }
 
     // Pre-allocated fixed PointLight pool (zero dynamic shader recompiles, RPi 4 friendly!)
-    const poolSize = this.options.quality === "low" ? 4 : this.options.quality === "high" ? 12 : 9;
+    const poolSize = this.options.quality === "low" ? 2 : this.options.quality === "high" ? 12 : 9;
     for (let i = 0; i < poolSize; i++) {
       const pl = new THREE.PointLight(0xffe0b2, 0, 20, 1.65);
       pl.castShadow = false;
@@ -1298,7 +1401,7 @@ export class HouseScene {
       mat,
       this.heatmapUniforms,
       this._getFloorHeatmapUniforms(floorIndex),
-      { albedoMix: 0.62, emissiveGain: 0.56 }
+      { albedoMix: 0.62, emissiveGain: 0.56, enableFloorFade: this.options.quality !== "low" }
     );
     return mat;
   }
@@ -4245,8 +4348,11 @@ export class HouseScene {
       return y;
     };
 
-    // 1. Sloped front-to-back terrain (168x156 ft, higher subdivision for clean retaining wall & mulch contours)
-    const groundGeo = new THREE.PlaneGeometry(168, 156, 96, 88);
+    // 1. Sloped front-to-back terrain (168x156 ft; half subdivision on low quality for Pi 4)
+    const groundGeo =
+      isLow
+        ? new THREE.PlaneGeometry(168, 156, 48, 44)
+        : new THREE.PlaneGeometry(168, 156, 96, 88);
     groundGeo.rotateX(-Math.PI / 2);
     groundGeo.translate(8, 0, -18);
     const pos = groundGeo.attributes.position;
@@ -5716,7 +5822,7 @@ export class HouseScene {
 
     // 1 InstancedMesh for ALL trunks, limbs & winter branches (1 draw call!)
     const branchInst = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.32, 0.52, 1.0, 7),
+      new THREE.CylinderGeometry(0.32, 0.52, 1.0, isLow ? 5 : 7),
       barkMat,
       branchMatrices.length
     );
@@ -5728,7 +5834,7 @@ export class HouseScene {
 
     // 1 InstancedMesh for ALL leafy canopies (1 draw call; hidden in winter!)
     const canopyInst = new THREE.InstancedMesh(
-      new THREE.DodecahedronGeometry(1.0, 1),
+      new THREE.DodecahedronGeometry(1.0, isLow ? 0 : 1),
       canopyMat,
       canopyTransforms.length
     );
@@ -5870,15 +5976,16 @@ export class HouseScene {
         }
       }
 
+      const visThreshold = this.options.quality === "low" ? 0.25 : 0.02;
       if (!animate) {
         tr.y = tr.ty;
         tr.fade = tr.tfade;
         tr.group.position.y = tr.y;
-        tr.group.visible = tr.fade > 0.02;
+        tr.group.visible = tr.fade > visThreshold;
         if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
         if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
       } else {
-        if (tr.tfade > 0.02 && !tr.group.visible) {
+        if (tr.tfade > visThreshold && !tr.group.visible) {
           tr.group.visible = true;
         }
       }
@@ -5896,6 +6003,7 @@ export class HouseScene {
    */
   stepFloorTransitions(dtMs) {
     let moving = false;
+    const visThreshold = this.options.quality === "low" ? 0.25 : 0.02;
     const k = 1 - Math.exp(-Math.max(1, Math.min(80, dtMs)) / FLOOR_TAU);
     for (const tr of this._groupTransitions) {
       const dy = tr.ty - tr.y;
@@ -5905,7 +6013,7 @@ export class HouseScene {
           tr.y = tr.ty;
           tr.fade = tr.tfade;
           tr.group.position.y = tr.y;
-          tr.group.visible = tr.fade > 0.02;
+          tr.group.visible = tr.fade > visThreshold;
           if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
           if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
         }
@@ -5914,7 +6022,7 @@ export class HouseScene {
       tr.y += dy * k;
       tr.fade += df * k;
       tr.group.position.y = tr.y;
-      tr.group.visible = tr.fade > 0.02;
+      tr.group.visible = tr.fade > visThreshold;
       if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
       if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
       moving = true;
@@ -6286,10 +6394,11 @@ export class HouseScene {
 
   hasContinuousExteriorAnim() {
     if (this.currentView !== "exterior" && this.currentView !== "back") return false;
+    const allowSolarAnim = this.options.quality !== "low";
     return Boolean(
       this.isAnimating ||
       this._evCharging ||
-      (this._solarRatio > 0.02 && !this._lastSunInfo.isNight) ||
+      (allowSolarAnim && this._solarRatio > 0.02 && !this._lastSunInfo.isNight) ||
       this._cameraAlertActive ||
       this._weather?.isAnimating()
     );
@@ -6361,38 +6470,39 @@ export class HouseScene {
       : this._weatherKind === "cloudy" ? 0.8
       : 1.0;
 
+    const isLowQ = this.options.quality === "low";
     if (isNight) {
       if (isExt) {
         // Dark night exterior baseline matching Photos 1 & 5 so floods/strings read with real contrast
         this.sunLight.intensity = 0.08;
         this.sunLight.color.setHex(0x7c96c8);
-        this.hemiLight.intensity = 0.14;
+        this.hemiLight.intensity = isLowQ ? 0.16 : 0.14;
         this.hemiLight.color.setHex(0x1b2640);
         this.hemiLight.groundColor.setHex(0x090c12);
-        this.fillLight.intensity = 0.05;
+        if (this.fillLight) this.fillLight.intensity = 0.05;
       } else {
         // Dramatic nighttime cutaway contrast: unlit rooms stay dark, lit rooms shine vividly!
         this.sunLight.intensity = 0.08;
         this.sunLight.color.setHex(0x6b84b8);
-        this.hemiLight.intensity = 0.12;
+        this.hemiLight.intensity = isLowQ ? 0.14 : 0.12;
         this.hemiLight.color.setHex(0x1b2438);
         this.hemiLight.groundColor.setHex(0x0a0d14);
-        this.fillLight.intensity = 0.06;
+        if (this.fillLight) this.fillLight.intensity = 0.06;
       }
     } else if (isDusk) {
       this.sunLight.intensity = (isExt ? 1.0 : 0.72) * weatherDim;
       this.sunLight.color.setHex(0xffa968);
-      this.hemiLight.intensity = isExt ? 0.62 : 0.42;
+      this.hemiLight.intensity = (isExt ? 0.62 : 0.42) + (isLowQ ? 0.08 : 0);
       this.hemiLight.color.setHex(0x8899c4);
       this.hemiLight.groundColor.setHex(0x3a3232);
-      this.fillLight.intensity = 0.28;
+      if (this.fillLight) this.fillLight.intensity = 0.28;
     } else {
       this.sunLight.intensity = 1.55 * weatherDim;
       this.sunLight.color.setHex(this._weatherKind === "cloudy" ? 0xeef2f6 : 0xfff5e4);
-      this.hemiLight.intensity = 0.96;
+      this.hemiLight.intensity = isLowQ ? 1.08 : 0.96;
       this.hemiLight.color.setHex(0xdcebff);
       this.hemiLight.groundColor.setHex(0x586352);
-      this.fillLight.intensity = 0.46;
+      if (this.fillLight) this.fillLight.intensity = 0.46;
     }
 
     // 1. Compute per-room light blend & brightness (for exterior window night glow + heatmap)

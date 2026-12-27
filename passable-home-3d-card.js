@@ -43211,13 +43211,15 @@ function getCachedCanvas(key, builderFn) {
   }
   return canvas;
 }
-function makeCanvas(w, h) {
+function makeCanvas(w, h, scale = 1) {
   const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  return { canvas, ctx: canvas.getContext("2d") };
+  canvas.width = Math.max(16, Math.round(w * scale));
+  canvas.height = Math.max(16, Math.round(h * scale));
+  const ctx = canvas.getContext("2d");
+  if (scale !== 1 && ctx?.scale) ctx.scale(scale, scale);
+  return { canvas, ctx };
 }
-function finalizeTexture(canvas, repeatX = 1, repeatY = 1, srgb = true) {
+function finalizeTexture(canvas, repeatX = 1, repeatY = 1, srgb = true, isLow = false) {
   const tex = new CanvasTexture(canvas);
   tex.wrapS = RepeatWrapping;
   tex.wrapT = RepeatWrapping;
@@ -43225,7 +43227,8 @@ function finalizeTexture(canvas, repeatX = 1, repeatY = 1, srgb = true) {
   if (srgb && "SRGBColorSpace" in three_module_exports) {
     tex.colorSpace = SRGBColorSpace;
   }
-  tex.anisotropy = 4;
+  tex.anisotropy = isLow ? 1 : 4;
+  if (isLow) tex.minFilter = LinearMipmapNearestFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -43233,9 +43236,9 @@ function hash2D(x, y) {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
   return s - Math.floor(s);
 }
-function createBrickTexture(repeatX = 1, repeatY = 1) {
-  const canvas = getCachedCanvas("brick", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createBrickTexture(repeatX = 1, repeatY = 1, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:brick" : "brick", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#b9b0a6";
     ctx.fillRect(0, 0, 256, 256);
     const rows = 12;
@@ -43268,11 +43271,11 @@ function createBrickTexture(repeatX = 1, repeatY = 1) {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createSlateRoofTexture(repeatX = 3, repeatY = 2) {
-  const canvas = getCachedCanvas("slate", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createSlateRoofTexture(repeatX = 3, repeatY = 2, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:slate" : "slate", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#2b323b";
     ctx.fillRect(0, 0, 256, 256);
     const rows = 10;
@@ -43293,11 +43296,11 @@ function createSlateRoofTexture(repeatX = 3, repeatY = 2) {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createClapboardTexture(repeatX = 1, repeatY = 1) {
-  const canvas = getCachedCanvas("clapboard", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createClapboardTexture(repeatX = 1, repeatY = 1, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:clapboard" : "clapboard", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     const planks = 14;
     const plankH = 256 / planks;
     for (let i = 0; i < planks; i++) {
@@ -43312,11 +43315,11 @@ function createClapboardTexture(repeatX = 1, repeatY = 1) {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createConcreteTexture(repeatX = 2, repeatY = 2) {
-  const canvas = getCachedCanvas("concrete", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createConcreteTexture(repeatX = 2, repeatY = 2, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:concrete" : "concrete", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#8a8a84";
     ctx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 900; i++) {
@@ -43329,11 +43332,11 @@ function createConcreteTexture(repeatX = 2, repeatY = 2) {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createHardwoodTexture(repeatX = 2, repeatY = 2, mode = "oak") {
-  const canvas = getCachedCanvas(`hardwood:${mode}`, () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createHardwoodTexture(repeatX = 2, repeatY = 2, mode = "oak", isLow = false) {
+  const canvas = getCachedCanvas(isLow ? `low:hardwood:${mode}` : `hardwood:${mode}`, () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     const planks = 10;
     const plankH = 256 / planks;
     for (let i = 0; i < planks; i++) {
@@ -43366,11 +43369,11 @@ function createHardwoodTexture(repeatX = 2, repeatY = 2, mode = "oak") {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createTileTexture(repeatX = 3, repeatY = 3, tone = "light") {
-  const canvas = getCachedCanvas(`tile:${tone}`, () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createTileTexture(repeatX = 3, repeatY = 3, tone = "light", isLow = false) {
+  const canvas = getCachedCanvas(isLow ? `low:tile:${tone}` : `tile:${tone}`, () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     let bg = "#d8d4cc";
     let grout = "#b8b2a8";
     let n = 4;
@@ -43410,11 +43413,11 @@ function createTileTexture(repeatX = 3, repeatY = 3, tone = "light") {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createCarpetTexture(repeatX = 3, repeatY = 3, tone = "cream") {
-  const canvas = getCachedCanvas(`carpet:${tone}`, () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createCarpetTexture(repeatX = 3, repeatY = 3, tone = "cream", isLow = false) {
+  const canvas = getCachedCanvas(isLow ? `low:carpet:${tone}` : `carpet:${tone}`, () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = tone === "charcoal" ? "#4e5053" : "#d8d1c4";
     ctx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 2400; i++) {
@@ -43432,11 +43435,11 @@ function createCarpetTexture(repeatX = 3, repeatY = 3, tone = "cream") {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createGraniteTexture(repeatX = 2, repeatY = 2) {
-  const canvas = getCachedCanvas("granite", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createGraniteTexture(repeatX = 2, repeatY = 2, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:granite" : "granite", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#222427";
     ctx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 1600; i++) {
@@ -43449,11 +43452,11 @@ function createGraniteTexture(repeatX = 2, repeatY = 2) {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createGrassTexture(repeatX = 6, repeatY = 6) {
-  const canvas = getCachedCanvas("grass", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createGrassTexture(repeatX = 6, repeatY = 6, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:grass" : "grass", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#5b8045";
     ctx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 1400; i++) {
@@ -43465,11 +43468,11 @@ function createGrassTexture(repeatX = 6, repeatY = 6) {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createGravelTexture(repeatX = 3, repeatY = 5) {
-  const canvas = getCachedCanvas("gravel", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createGravelTexture(repeatX = 3, repeatY = 5, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:gravel" : "gravel", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#9d9e9b";
     ctx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 1800; i++) {
@@ -43482,11 +43485,11 @@ function createGravelTexture(repeatX = 3, repeatY = 5) {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createWoodTexture(repeatX = 1, repeatY = 1) {
-  const canvas = getCachedCanvas("wood", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createWoodTexture(repeatX = 1, repeatY = 1, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:wood" : "wood", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     const planks = 8;
     const w = 256 / planks;
     for (let i = 0; i < planks; i++) {
@@ -43501,15 +43504,12 @@ function createWoodTexture(repeatX = 1, repeatY = 1) {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createLightGlowTexture() {
-  const canvas = getCachedCanvas("lightGlow", () => {
+function createLightGlowTexture(isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:lightGlow" : "lightGlow", () => {
     const size = 128;
-    const canvas2 = document.createElement("canvas");
-    canvas2.width = size;
-    canvas2.height = size;
-    const ctx = canvas2.getContext("2d");
+    const { canvas: canvas2, ctx } = makeCanvas(size, size, isLow ? 0.5 : 1);
     const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
     grad.addColorStop(0, "rgba(255, 255, 255, 1.0)");
     grad.addColorStop(0.22, "rgba(255, 255, 255, 0.72)");
@@ -43523,14 +43523,11 @@ function createLightGlowTexture() {
   tex.needsUpdate = true;
   return tex;
 }
-function createFloodStarburstTexture() {
-  const canvas = getCachedCanvas("floodStarburst", () => {
+function createFloodStarburstTexture(isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:floodStarburst" : "floodStarburst", () => {
     const size = 256;
     const half = size / 2;
-    const canvas2 = document.createElement("canvas");
-    canvas2.width = size;
-    canvas2.height = size;
-    const ctx = canvas2.getContext("2d");
+    const { canvas: canvas2, ctx } = makeCanvas(size, size, isLow ? 0.5 : 1);
     const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
     grad.addColorStop(0, "rgba(255, 255, 255, 1.0)");
     grad.addColorStop(0.12, "rgba(245, 250, 255, 0.65)");
@@ -43565,12 +43562,9 @@ function createFloodStarburstTexture() {
   tex.needsUpdate = true;
   return tex;
 }
-function createPowerwallFaceTexture() {
-  const canvas = getCachedCanvas("powerwallFace", () => {
-    const canvas2 = document.createElement("canvas");
-    canvas2.width = 256;
-    canvas2.height = 512;
-    const ctx = canvas2.getContext("2d");
+function createPowerwallFaceTexture(isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:powerwallFace" : "powerwallFace", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 512, isLow ? 0.5 : 1);
     const grad = ctx.createLinearGradient(0, 0, 256, 0);
     grad.addColorStop(0, "#eef1f4");
     grad.addColorStop(0.06, "#f8f9fb");
@@ -43609,12 +43603,9 @@ function createPowerwallFaceTexture() {
   tex.needsUpdate = true;
   return tex;
 }
-function createSpanFaceTexture() {
-  const canvas = getCachedCanvas("spanFace", () => {
-    const canvas2 = document.createElement("canvas");
-    canvas2.width = 192;
-    canvas2.height = 384;
-    const ctx = canvas2.getContext("2d");
+function createSpanFaceTexture(isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:spanFace" : "spanFace", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(192, 384, isLow ? 0.5 : 1);
     ctx.fillStyle = "#f2f4f7";
     ctx.fillRect(0, 0, 192, 384);
     ctx.strokeStyle = "#d0d5dd";
@@ -43634,12 +43625,9 @@ function createSpanFaceTexture() {
   tex.needsUpdate = true;
   return tex;
 }
-function createHouseNumberTexture(text = "20") {
-  const canvas = getCachedCanvas(`houseNumber:${text}`, () => {
-    const canvas2 = document.createElement("canvas");
-    canvas2.width = 128;
-    canvas2.height = 64;
-    const ctx = canvas2.getContext("2d");
+function createHouseNumberTexture(text = "20", isLow = false) {
+  const canvas = getCachedCanvas(isLow ? `low:houseNumber:${text}` : `houseNumber:${text}`, () => {
+    const { canvas: canvas2, ctx } = makeCanvas(128, 64, isLow ? 0.5 : 1);
     ctx.fillStyle = "#f2ece1";
     ctx.fillRect(0, 0, 128, 64);
     ctx.fillStyle = "#d8d0c3";
@@ -43657,9 +43645,9 @@ function createHouseNumberTexture(text = "20") {
   tex.needsUpdate = true;
   return tex;
 }
-function createPeaGravelTexture(repeatX = 4, repeatY = 4) {
-  const canvas = getCachedCanvas("peaGravel", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createPeaGravelTexture(repeatX = 4, repeatY = 4, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:peaGravel" : "peaGravel", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#b5afa4";
     ctx.fillRect(0, 0, 256, 256);
     const colors = ["#c8bc9e", "#d3c8b4", "#a8a7a3", "#7d776e", "#bfb5a0", "#9c968b"];
@@ -43683,11 +43671,11 @@ function createPeaGravelTexture(repeatX = 4, repeatY = 4) {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createMulchTexture(repeatX = 4, repeatY = 4) {
-  const canvas = getCachedCanvas("mulch", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createMulchTexture(repeatX = 4, repeatY = 4, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:mulch" : "mulch", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#6e5338";
     ctx.fillRect(0, 0, 256, 256);
     const chipColors = ["#b99364", "#caa676", "#9a734a", "#d7ba8c", "#805c3b", "#c19b6c"];
@@ -43708,11 +43696,11 @@ function createMulchTexture(repeatX = 4, repeatY = 4) {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createHemlockTimberTexture(repeatX = 2, repeatY = 1) {
-  const canvas = getCachedCanvas("hemlockTimber", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 128);
+function createHemlockTimberTexture(repeatX = 2, repeatY = 1, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:hemlockTimber" : "hemlockTimber", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 128, isLow ? 0.5 : 1);
     ctx.fillStyle = "#bfa57e";
     ctx.fillRect(0, 0, 256, 128);
     for (let i = 0; i < 70; i++) {
@@ -43744,11 +43732,11 @@ function createHemlockTimberTexture(repeatX = 2, repeatY = 1) {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createRetainingWallBlockTexture(repeatX = 3, repeatY = 1) {
-  const canvas = getCachedCanvas("retainingBlock", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 128);
+function createRetainingWallBlockTexture(repeatX = 3, repeatY = 1, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:retainingBlock" : "retainingBlock", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 128, isLow ? 0.5 : 1);
     ctx.fillStyle = "#b2a796";
     ctx.fillRect(0, 0, 256, 128);
     for (let i = 0; i < 420; i++) {
@@ -43780,11 +43768,11 @@ function createRetainingWallBlockTexture(repeatX = 3, repeatY = 1) {
     ctx.fillRect(0, 5, 256, 4);
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createPaverWalkwayTexture(repeatX = 2, repeatY = 8) {
-  const canvas = getCachedCanvas("paverWalkway", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+function createPaverWalkwayTexture(repeatX = 2, repeatY = 8, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:paverWalkway" : "paverWalkway", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#5b5954";
     ctx.fillRect(0, 0, 256, 256);
     const tones = ["#9c9992", "#a8a49c", "#8e8b85", "#a19d96", "#95928c"];
@@ -43824,11 +43812,11 @@ function createPaverWalkwayTexture(repeatX = 2, repeatY = 8) {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createTrampolineMatTexture() {
-  const canvas = getCachedCanvas("trampolineMat", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(512, 512);
+function createTrampolineMatTexture(isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:trampolineMat" : "trampolineMat", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(512, 512, isLow ? 0.5 : 1);
     ctx.fillStyle = "#15171a";
     ctx.fillRect(0, 0, 512, 512);
     ctx.fillStyle = "rgba(255,255,255,0.035)";
@@ -43858,14 +43846,14 @@ function createTrampolineMatTexture() {
     ctx.restore();
     return canvas2;
   });
-  const tex = finalizeTexture(canvas, 1, 1, true);
+  const tex = finalizeTexture(canvas, 1, 1, true, isLow);
   tex.wrapS = ClampToEdgeWrapping;
   tex.wrapT = ClampToEdgeWrapping;
   return tex;
 }
-function createTrampolineNetTexture(repeatX = 18, repeatY = 4) {
-  const canvas = getCachedCanvas("trampolineNet", () => {
-    const { canvas: canvas2, ctx } = makeCanvas(128, 128);
+function createTrampolineNetTexture(repeatX = 18, repeatY = 4, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:trampolineNet" : "trampolineNet", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(128, 128, isLow ? 0.5 : 1);
     ctx.clearRect(0, 0, 128, 128);
     ctx.strokeStyle = "rgba(16, 18, 22, 0.85)";
     ctx.lineWidth = 2.2;
@@ -43882,40 +43870,40 @@ function createTrampolineNetTexture(repeatX = 18, repeatY = 4) {
     }
     return canvas2;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
-function createTextureLibrary() {
+function createTextureLibrary({ isLow = false } = {}) {
   return {
-    brick: createBrickTexture(1, 1),
-    slate: createSlateRoofTexture(3, 2),
-    clapboard: createClapboardTexture(1, 1),
-    concrete: createConcreteTexture(2, 2),
-    hardwood: createHardwoodTexture(2, 2, "oak"),
-    walnutWood: createHardwoodTexture(2, 2, "walnut"),
-    butcherBlock: createHardwoodTexture(1, 1, "butcher"),
-    darkGranite: createGraniteTexture(2, 2),
-    tileLight: createTileTexture(2, 2, "light"),
-    tileBath: createTileTexture(2, 2, "bath"),
-    slateDarkTile: createTileTexture(2, 2, "slateDark"),
-    darkSquareTile: createTileTexture(2, 2, "darkSquare"),
-    whiteMosaicTile: createTileTexture(2, 2, "whiteMosaic"),
-    carpetCream: createCarpetTexture(3, 3, "cream"),
-    carpetCharcoal: createCarpetTexture(3, 3, "charcoal"),
-    grass: createGrassTexture(6, 6),
-    gravel: createGravelTexture(3, 5),
-    peaGravel: createPeaGravelTexture(4, 4),
-    mulch: createMulchTexture(4, 4),
-    hemlockTimber: createHemlockTimberTexture(2, 1),
-    retainingBlock: createRetainingWallBlockTexture(3, 1),
-    paverWalkway: createPaverWalkwayTexture(1, 6),
-    trampolineMat: createTrampolineMatTexture(),
-    trampolineNet: createTrampolineNetTexture(18, 4),
-    wood: createWoodTexture(1, 1),
-    lightGlow: createLightGlowTexture(),
-    floodStarburst: createFloodStarburstTexture(),
-    powerwallFace: createPowerwallFaceTexture(),
-    spanFace: createSpanFaceTexture(),
-    houseNumber20: createHouseNumberTexture("20")
+    brick: createBrickTexture(1, 1, isLow),
+    slate: createSlateRoofTexture(3, 2, isLow),
+    clapboard: createClapboardTexture(1, 1, isLow),
+    concrete: createConcreteTexture(2, 2, isLow),
+    hardwood: createHardwoodTexture(2, 2, "oak", isLow),
+    walnutWood: createHardwoodTexture(2, 2, "walnut", isLow),
+    butcherBlock: createHardwoodTexture(1, 1, "butcher", isLow),
+    darkGranite: createGraniteTexture(2, 2, isLow),
+    tileLight: createTileTexture(2, 2, "light", isLow),
+    tileBath: createTileTexture(2, 2, "bath", isLow),
+    slateDarkTile: createTileTexture(2, 2, "slateDark", isLow),
+    darkSquareTile: createTileTexture(2, 2, "darkSquare", isLow),
+    whiteMosaicTile: createTileTexture(2, 2, "whiteMosaic", isLow),
+    carpetCream: createCarpetTexture(3, 3, "cream", isLow),
+    carpetCharcoal: createCarpetTexture(3, 3, "charcoal", isLow),
+    grass: createGrassTexture(6, 6, isLow),
+    gravel: createGravelTexture(3, 5, isLow),
+    peaGravel: createPeaGravelTexture(4, 4, isLow),
+    mulch: createMulchTexture(4, 4, isLow),
+    hemlockTimber: createHemlockTimberTexture(2, 1, isLow),
+    retainingBlock: createRetainingWallBlockTexture(3, 1, isLow),
+    paverWalkway: createPaverWalkwayTexture(1, 6, isLow),
+    trampolineMat: createTrampolineMatTexture(isLow),
+    trampolineNet: createTrampolineNetTexture(18, 4, isLow),
+    wood: createWoodTexture(1, 1, isLow),
+    lightGlow: createLightGlowTexture(isLow),
+    floodStarburst: createFloodStarburstTexture(isLow),
+    powerwallFace: createPowerwallFaceTexture(isLow),
+    spanFace: createSpanFaceTexture(isLow),
+    houseNumber20: createHouseNumberTexture("20", isLow)
   };
 }
 
@@ -46097,13 +46085,19 @@ if (uFloorFade < 0.999) {
 }
 function patchMaterialWithHeatmap(material, sharedUniforms, floorUniforms, surfaceConfig = {}) {
   if (!material || material.userData?.heatmapPatched) return material;
-  if (!floorUniforms.uFloorFade) {
+  const enableFloorFade = surfaceConfig.enableFloorFade !== false;
+  if (enableFloorFade && !floorUniforms.uFloorFade) {
     floorUniforms.uFloorFade = { value: 1 };
   }
   const albedoMix = surfaceConfig.albedoMix ?? 0.58;
   const emissiveGain = surfaceConfig.emissiveGain ?? 0.5;
-  material.userData = { ...material.userData || {}, heatmapPatched: true, floorFadePatched: true };
-  material.customProgramCacheKey = () => "passable-heatmap-v2";
+  material.userData = {
+    ...material.userData || {},
+    heatmapPatched: true,
+    floorFadePatched: enableFloorFade,
+    _heatmapArgs: { sharedUniforms, floorUniforms, surfaceConfig }
+  };
+  material.customProgramCacheKey = () => enableFloorFade ? "passable-heatmap-v2" : "passable-heatmap-nofade-v2";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uHeatmapStrength = sharedUniforms.uHeatmapStrength;
     shader.uniforms.uSensorCount = sharedUniforms.uSensorCount;
@@ -46113,7 +46107,7 @@ function patchMaterialWithHeatmap(material, sharedUniforms, floorUniforms, surfa
     shader.uniforms.uTempMax = sharedUniforms.uTempMax;
     shader.uniforms.uFloorDeltaY = floorUniforms.uFloorDeltaY;
     shader.uniforms.uFloorIndex = floorUniforms.uFloorIndex;
-    shader.uniforms.uFloorFade = floorUniforms.uFloorFade;
+    if (enableFloorFade) shader.uniforms.uFloorFade = floorUniforms.uFloorFade;
     shader.uniforms.uHeatmapAlbedoMix = { value: albedoMix };
     shader.uniforms.uHeatmapEmissiveGain = { value: emissiveGain };
     shader.vertexShader = shader.vertexShader.replace(
@@ -46137,11 +46131,11 @@ uniform float uSensorTemp[${MAX_HEATMAP_SENSORS}];
 uniform float uTempMin;
 uniform float uTempMax;
 uniform float uFloorIndex;
-uniform float uFloorFade;
+${enableFloorFade ? "uniform float uFloorFade;" : ""}
 uniform float uHeatmapAlbedoMix;
 uniform float uHeatmapEmissiveGain;
 varying vec3 vHeatmapHousePos;
-${BAYER_DITHER_GLSL}
+${enableFloorFade ? BAYER_DITHER_GLSL : ""}
 
 vec3 hmThermalRamp(float t) {
   float k = clamp(t, 0.0, 1.0);
@@ -46173,14 +46167,18 @@ float hmSampleTemp(vec3 p) {
   }
   return sumW > 0.0 ? (sumT / sumW) : 0.5 * (uTempMin + uTempMax);
 }`
-    ).replace(
-      "#include <clipping_planes_fragment>",
-      `#include <clipping_planes_fragment>
+    );
+    if (enableFloorFade) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <clipping_planes_fragment>",
+        `#include <clipping_planes_fragment>
 if (uFloorFade < 0.999) {
   if (uFloorFade <= 0.005) discard;
   if (uFloorFade <= passableBayer4(gl_FragCoord.xy) + 0.02) discard;
 }`
-    ).replace(
+      );
+    }
+    shader.fragmentShader = shader.fragmentShader.replace(
       "#include <map_fragment>",
       `#include <map_fragment>
 vec3 hmCachedColor = vec3(0.0);
@@ -47817,7 +47815,7 @@ var HouseScene = class {
     this.houseData = houseData;
     this.overrides = interiorOverrides || {};
     this.options = options;
-    this.textures = createTextureLibrary();
+    this.textures = createTextureLibrary({ isLow: options.quality === "low" });
     this.furnPalette = createFurniturePalette(this.textures);
     this.root = new Group();
     this.houseGroup = new Group();
@@ -47922,6 +47920,9 @@ var HouseScene = class {
     this._buildExteriorArchitecture();
     this._buildSiteAndBackyard();
     this._buildCameraPins();
+    if (this.options.quality === "low") {
+      this._downgradeMaterialsForLowQuality();
+    }
     this._mergeStaticMeshes();
     this._initFadeBindings();
   }
@@ -48313,12 +48314,103 @@ var HouseScene = class {
       });
     }
   }
+  _downgradeMaterialsForLowQuality() {
+    const converted = /* @__PURE__ */ new Map();
+    const convertMat = (m) => {
+      if (!m || !m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial) return m;
+      if (converted.has(m)) return converted.get(m);
+      const lam = new MeshLambertMaterial({
+        color: m.color ? m.color.clone() : 16777215,
+        map: m.map || null,
+        emissive: m.emissive ? m.emissive.clone() : 0,
+        emissiveIntensity: m.emissiveIntensity ?? 1,
+        transparent: Boolean(m.transparent),
+        opacity: m.opacity ?? 1,
+        side: m.side ?? FrontSide,
+        depthWrite: m.depthWrite !== false,
+        polygonOffset: Boolean(m.polygonOffset),
+        polygonOffsetFactor: m.polygonOffsetFactor ?? 0,
+        polygonOffsetUnits: m.polygonOffsetUnits ?? 0,
+        flatShading: Boolean(m.flatShading),
+        vertexColors: Boolean(m.vertexColors),
+        toneMapped: m.toneMapped !== false,
+        alphaTest: m.alphaTest ?? 0
+      });
+      const hmArgs = m.userData?._heatmapArgs;
+      if (hmArgs) {
+        patchMaterialWithHeatmap(lam, hmArgs.sharedUniforms, hmArgs.floorUniforms, {
+          ...hmArgs.surfaceConfig,
+          enableFloorFade: false
+        });
+      }
+      converted.set(m, lam);
+      return lam;
+    };
+    const remap = (m) => m && converted.get(m) || m;
+    this.root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      if (Array.isArray(obj.material)) {
+        obj.material = obj.material.map(convertMat);
+      } else {
+        obj.material = convertMat(obj.material);
+      }
+    });
+    if (this.mats) {
+      for (const k of Object.keys(this.mats)) {
+        this.mats[k] = remap(this.mats[k]);
+      }
+    }
+    this._groundMat = remap(this._groundMat);
+    this.porchGlassMat = remap(this.porchGlassMat);
+    for (const fx of this.lightFixtures || []) {
+      if (fx.bulbMat) fx.bulbMat = remap(fx.bulbMat);
+    }
+    for (const ext of this.exteriorLights || []) {
+      if (Array.isArray(ext.mats)) ext.mats = ext.mats.map(remap);
+    }
+    for (const wg of this.windowGlows || []) {
+      wg.glassMat = remap(wg.glassMat);
+    }
+    for (const sw of this.sensorWindows || []) {
+      sw.glassMat = remap(sw.glassMat);
+    }
+    for (const di of this.doorIndicators || []) {
+      di.indicatorMat = remap(di.indicatorMat);
+    }
+    for (const ac of this.acFans || []) {
+      ac.mat = remap(ac.mat);
+    }
+    for (const dev of this.deviceIndicators || []) {
+      dev.mat = remap(dev.mat);
+    }
+    for (const sp of this.speakerIndicators || []) {
+      sp.mat = remap(sp.mat);
+    }
+    for (const pin of this.sensorPins || []) {
+      pin.sphereMat = remap(pin.sphereMat);
+    }
+    if (this._robotRig?.ringMat) {
+      this._robotRig.ringMat = remap(this._robotRig.ringMat);
+    }
+    const ev9 = this._vehicles?.ev9;
+    if (ev9) {
+      if (ev9.cabinGlowMat) ev9.cabinGlowMat = remap(ev9.cabinGlowMat);
+      if (ev9.portLedMat) ev9.portLedMat = remap(ev9.portLedMat);
+      if (ev9.drlMat) ev9.drlMat = remap(ev9.drlMat);
+      if (ev9.amberMat) ev9.amberMat = remap(ev9.amberMat);
+      if (ev9.tailMat) ev9.tailMat = remap(ev9.tailMat);
+    }
+    for (const oldMat of converted.keys()) {
+      oldMat.dispose();
+    }
+  }
   _initFadeBindings() {
+    const useFade = this.options.quality !== "low";
     this._groupTransitions = [];
     for (let i = 0; i < this.floorGroups.length; i++) {
       const fg = this.floorGroups[i];
       const u = this._getFloorHeatmapUniforms(i);
-      this._bindGroupFadeMaterials(fg, u);
+      if (useFade) this._bindGroupFadeMaterials(fg, u);
       this._groupTransitions.push({
         key: `floor_${i}`,
         group: fg,
@@ -48330,7 +48422,7 @@ var HouseScene = class {
         trueFloorY: this.houseData.floors[i]?.floorY || 0
       });
     }
-    this._bindGroupFadeMaterials(this.exteriorGroup, this.extFadeUniforms);
+    if (useFade) this._bindGroupFadeMaterials(this.exteriorGroup, this.extFadeUniforms);
     this._groupTransitions.push({
       key: "exterior",
       group: this.exteriorGroup,
@@ -48341,7 +48433,7 @@ var HouseScene = class {
       tfade: 1,
       trueFloorY: 0
     });
-    this._bindGroupFadeMaterials(this.siteGroup, this.siteFadeUniforms);
+    if (useFade) this._bindGroupFadeMaterials(this.siteGroup, this.siteFadeUniforms);
     this._groupTransitions.push({
       key: "site",
       group: this.siteGroup,
@@ -48360,7 +48452,7 @@ var HouseScene = class {
         mat,
         this.heatmapUniforms,
         this._getFloorHeatmapUniforms(floorIndex),
-        { albedoMix: 0.5, emissiveGain: 0.36 }
+        { albedoMix: 0.5, emissiveGain: 0.36, enableFloorFade: this.options.quality !== "low" }
       );
       this._floorDrywallMats.set(floorIndex, mat);
     }
@@ -48378,7 +48470,7 @@ var HouseScene = class {
         mat,
         this.heatmapUniforms,
         this._getFloorHeatmapUniforms(floorIndex),
-        { albedoMix: 0.5, emissiveGain: 0.36 }
+        { albedoMix: 0.5, emissiveGain: 0.36, enableFloorFade: this.options.quality !== "low" }
       );
       this._roomWallMatCache.set(key, mat);
     }
@@ -48490,10 +48582,14 @@ var HouseScene = class {
     this.sunLight.shadow.camera.bottom = -d;
     this.sunLight.shadow.bias = -6e-4;
     this.root.add(this.sunLight);
-    this.fillLight = new DirectionalLight(12768496, 0.48);
-    this.fillLight.position.set(-28, 22, -26);
-    this.root.add(this.fillLight);
-    const poolSize = this.options.quality === "low" ? 4 : this.options.quality === "high" ? 12 : 9;
+    if (this.options.quality === "low") {
+      this.fillLight = null;
+    } else {
+      this.fillLight = new DirectionalLight(12768496, 0.48);
+      this.fillLight.position.set(-28, 22, -26);
+      this.root.add(this.fillLight);
+    }
+    const poolSize = this.options.quality === "low" ? 2 : this.options.quality === "high" ? 12 : 9;
     for (let i = 0; i < poolSize; i++) {
       const pl = new PointLight(16769202, 0, 20, 1.65);
       pl.castShadow = false;
@@ -48532,7 +48628,7 @@ var HouseScene = class {
       mat,
       this.heatmapUniforms,
       this._getFloorHeatmapUniforms(floorIndex),
-      { albedoMix: 0.62, emissiveGain: 0.56 }
+      { albedoMix: 0.62, emissiveGain: 0.56, enableFloorFade: this.options.quality !== "low" }
     );
     return mat;
   }
@@ -51128,7 +51224,7 @@ var HouseScene = class {
       }
       return y;
     };
-    const groundGeo = new PlaneGeometry(168, 156, 96, 88);
+    const groundGeo = isLow ? new PlaneGeometry(168, 156, 48, 44) : new PlaneGeometry(168, 156, 96, 88);
     groundGeo.rotateX(-Math.PI / 2);
     groundGeo.translate(8, 0, -18);
     const pos = groundGeo.attributes.position;
@@ -52411,7 +52507,7 @@ var HouseScene = class {
       canopyTransforms.push({ matrix: dummy.matrix.clone(), seed: seed + 99, kind });
     }
     const branchInst = new InstancedMesh(
-      new CylinderGeometry(0.32, 0.52, 1, 7),
+      new CylinderGeometry(0.32, 0.52, 1, isLow ? 5 : 7),
       barkMat,
       branchMatrices.length
     );
@@ -52421,7 +52517,7 @@ var HouseScene = class {
     branchInst.receiveShadow = true;
     parent.add(branchInst);
     const canopyInst = new InstancedMesh(
-      new DodecahedronGeometry(1, 1),
+      new DodecahedronGeometry(1, isLow ? 0 : 1),
       canopyMat,
       canopyTransforms.length
     );
@@ -52545,15 +52641,16 @@ var HouseScene = class {
           }
         }
       }
+      const visThreshold = this.options.quality === "low" ? 0.25 : 0.02;
       if (!animate) {
         tr.y = tr.ty;
         tr.fade = tr.tfade;
         tr.group.position.y = tr.y;
-        tr.group.visible = tr.fade > 0.02;
+        tr.group.visible = tr.fade > visThreshold;
         if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
         if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
       } else {
-        if (tr.tfade > 0.02 && !tr.group.visible) {
+        if (tr.tfade > visThreshold && !tr.group.visible) {
           tr.group.visible = true;
         }
       }
@@ -52569,6 +52666,7 @@ var HouseScene = class {
    */
   stepFloorTransitions(dtMs) {
     let moving = false;
+    const visThreshold = this.options.quality === "low" ? 0.25 : 0.02;
     const k = 1 - Math.exp(-Math.max(1, Math.min(80, dtMs)) / FLOOR_TAU);
     for (const tr of this._groupTransitions) {
       const dy = tr.ty - tr.y;
@@ -52578,7 +52676,7 @@ var HouseScene = class {
           tr.y = tr.ty;
           tr.fade = tr.tfade;
           tr.group.position.y = tr.y;
-          tr.group.visible = tr.fade > 0.02;
+          tr.group.visible = tr.fade > visThreshold;
           if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
           if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
         }
@@ -52587,7 +52685,7 @@ var HouseScene = class {
       tr.y += dy * k;
       tr.fade += df * k;
       tr.group.position.y = tr.y;
-      tr.group.visible = tr.fade > 0.02;
+      tr.group.visible = tr.fade > visThreshold;
       if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
       if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
       moving = true;
@@ -52927,8 +53025,9 @@ var HouseScene = class {
   }
   hasContinuousExteriorAnim() {
     if (this.currentView !== "exterior" && this.currentView !== "back") return false;
+    const allowSolarAnim = this.options.quality !== "low";
     return Boolean(
-      this.isAnimating || this._evCharging || this._solarRatio > 0.02 && !this._lastSunInfo.isNight || this._cameraAlertActive || this._weather?.isAnimating()
+      this.isAnimating || this._evCharging || allowSolarAnim && this._solarRatio > 0.02 && !this._lastSunInfo.isNight || this._cameraAlertActive || this._weather?.isAnimating()
     );
   }
   _applyDynamicLighting(hass) {
@@ -52990,36 +53089,37 @@ var HouseScene = class {
       this._updateGroundWeatherTint();
     }
     const weatherDim = this._weatherKind === "rain" ? 0.65 : this._weatherKind === "snow" ? 0.72 : this._weatherKind === "cloudy" ? 0.8 : 1;
+    const isLowQ = this.options.quality === "low";
     if (isNight) {
       if (isExt) {
         this.sunLight.intensity = 0.08;
         this.sunLight.color.setHex(8165064);
-        this.hemiLight.intensity = 0.14;
+        this.hemiLight.intensity = isLowQ ? 0.16 : 0.14;
         this.hemiLight.color.setHex(1779264);
         this.hemiLight.groundColor.setHex(592914);
-        this.fillLight.intensity = 0.05;
+        if (this.fillLight) this.fillLight.intensity = 0.05;
       } else {
         this.sunLight.intensity = 0.08;
         this.sunLight.color.setHex(7046328);
-        this.hemiLight.intensity = 0.12;
+        this.hemiLight.intensity = isLowQ ? 0.14 : 0.12;
         this.hemiLight.color.setHex(1778744);
         this.hemiLight.groundColor.setHex(658708);
-        this.fillLight.intensity = 0.06;
+        if (this.fillLight) this.fillLight.intensity = 0.06;
       }
     } else if (isDusk) {
       this.sunLight.intensity = (isExt ? 1 : 0.72) * weatherDim;
       this.sunLight.color.setHex(16755048);
-      this.hemiLight.intensity = isExt ? 0.62 : 0.42;
+      this.hemiLight.intensity = (isExt ? 0.62 : 0.42) + (isLowQ ? 0.08 : 0);
       this.hemiLight.color.setHex(8952260);
       this.hemiLight.groundColor.setHex(3813938);
-      this.fillLight.intensity = 0.28;
+      if (this.fillLight) this.fillLight.intensity = 0.28;
     } else {
       this.sunLight.intensity = 1.55 * weatherDim;
       this.sunLight.color.setHex(this._weatherKind === "cloudy" ? 15659766 : 16774628);
-      this.hemiLight.intensity = 0.96;
+      this.hemiLight.intensity = isLowQ ? 1.08 : 0.96;
       this.hemiLight.color.setHex(14478335);
       this.hemiLight.groundColor.setHex(5792594);
-      this.fillLight.intensity = 0.46;
+      if (this.fillLight) this.fillLight.intensity = 0.46;
     }
     const roomBindings = this.houseData.defaultBindings?.rooms || {};
     const roomGlowMap = /* @__PURE__ */ new Map();
@@ -53376,7 +53476,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "2.0.8";
+var CARD_VERSION = "2.0.9";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -53492,6 +53592,12 @@ var PassableHome3DCard = class extends LitElement {
     this._downPos = { x: 0, y: 0 };
     this._rafId = null;
     this._animTimer = null;
+    this._isInteracting = false;
+    this._pointerActive = false;
+    this._settleTimer = null;
+    this._activeDpr = 0;
+    this._skyBgCache = null;
+    this._skyBgMood = "";
     this._camAnim = null;
     this._resizeObserver = null;
     this._needsRender = false;
@@ -53558,7 +53664,7 @@ var PassableHome3DCard = class extends LitElement {
       quality,
       render_scale: renderScale,
       bottom_offset: bottomOffset,
-      animate_lights: config.animate_lights !== false,
+      animate_lights: config.animate_lights !== void 0 ? Boolean(config.animate_lights) : quality !== "low",
       string_light_colors: config.string_light_colors || null,
       show_labels: config.show_labels !== false,
       show_heatmap: Boolean(config.show_heatmap),
@@ -53664,6 +53770,18 @@ var PassableHome3DCard = class extends LitElement {
       clearInterval(this._kioskTimer);
       this._kioskTimer = null;
     }
+    if (this._settleTimer) {
+      clearTimeout(this._settleTimer);
+      this._settleTimer = null;
+    }
+    this._isInteracting = false;
+    this._pointerActive = false;
+    this._activeDpr = 0;
+    if (this._skyBgCache) {
+      Object.values(this._skyBgCache).forEach((t) => t?.dispose?.());
+      this._skyBgCache = null;
+    }
+    this._skyBgMood = "";
     const container = this.renderRoot?.querySelector(".canvas-stage");
     if (container) container.innerHTML = "";
   }
@@ -53705,6 +53823,63 @@ var PassableHome3DCard = class extends LitElement {
       }
     }
   }
+  _applyLowSkyBackground(isNight, isDusk) {
+    if (this._config.quality !== "low" || !this._scene) return;
+    const mood = isNight ? "night" : isDusk ? "dusk" : "day";
+    if (this._skyBgMood === mood && this._scene.background) return;
+    this._skyBgMood = mood;
+    if (!this._skyBgCache) {
+      const makeGrad = (c0, c1, c2) => {
+        const cv = document.createElement("canvas");
+        cv.width = 1;
+        cv.height = 64;
+        const ctx = cv.getContext("2d");
+        const grad = ctx.createLinearGradient(0, 0, 0, 64);
+        grad.addColorStop(0, c0);
+        grad.addColorStop(0.58, c1);
+        grad.addColorStop(1, c2);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1, 64);
+        const tex = new CanvasTexture(cv);
+        if ("SRGBColorSpace" in three_module_exports) tex.colorSpace = SRGBColorSpace;
+        tex.needsUpdate = true;
+        return tex;
+      };
+      this._skyBgCache = {
+        day: makeGrad("#cfe5ff", "#e6f0fa", "#d5e2d0"),
+        dusk: makeGrad("#314169", "#8b6a7a", "#e3a27a"),
+        night: makeGrad("#0c1426", "#162238", "#1a2433")
+      };
+    }
+    this._scene.background = this._skyBgCache[mood];
+  }
+  _setInteracting(active) {
+    if (this._config.quality !== "low" || !this._renderer) return;
+    if (active) {
+      if (this._settleTimer) {
+        clearTimeout(this._settleTimer);
+        this._settleTimer = null;
+      }
+      if (!this._isInteracting) {
+        this._isInteracting = true;
+        if (this._lastW >= 10 && this._lastH >= 10) {
+          this._applyPixelRatio(this._lastW, this._lastH);
+          this._renderer.setSize(this._lastW, this._lastH, false);
+        }
+      }
+    } else if (this._isInteracting && !this._pointerActive && !this._settleTimer) {
+      this._settleTimer = setTimeout(() => {
+        this._settleTimer = null;
+        if (this._pointerActive || !this._renderer) return;
+        this._isInteracting = false;
+        if (this._lastW >= 10 && this._lastH >= 10) {
+          this._applyPixelRatio(this._lastW, this._lastH);
+          this._renderer.setSize(this._lastW, this._lastH, false);
+        }
+        this._requestRender();
+      }, 160);
+    }
+  }
   _applyPixelRatio(w, h) {
     if (!this._renderer) return;
     const dpr = window.devicePixelRatio || 1;
@@ -53712,14 +53887,18 @@ var PassableHome3DCard = class extends LitElement {
     const scale = this._config.render_scale || (isLow ? 0.68 : 1);
     let targetDpr;
     if (isLow) {
-      targetDpr = Math.min(dpr, 1) * scale;
+      const dragScale = Math.max(0.35, Math.min(0.45, scale * 0.62));
+      targetDpr = Math.min(dpr, 1) * (this._isInteracting ? dragScale : scale);
     } else if (this._config.quality === "high") {
       targetDpr = Math.min(dpr, 2) * scale;
     } else {
       const budgetDpr = Math.sqrt(165e4 / Math.max(1, w * h));
       targetDpr = Math.max(0.85, Math.min(dpr, 1.5, budgetDpr)) * scale;
     }
-    this._renderer.setPixelRatio(targetDpr);
+    if (Math.abs(targetDpr - (this._activeDpr || 0)) > 5e-3) {
+      this._activeDpr = targetDpr;
+      this._renderer.setPixelRatio(targetDpr);
+    }
   }
   _markShadowsDirty() {
     if (this._renderer?.shadowMap?.enabled) {
@@ -53819,7 +53998,8 @@ var PassableHome3DCard = class extends LitElement {
       const camera = new PerspectiveCamera(42, width / height, 0.5, 420);
       const renderer = new WebGLRenderer({
         antialias: !isLow,
-        alpha: true,
+        alpha: !isLow,
+        stencil: false,
         precision: isLow ? "mediump" : "highp",
         powerPreference: "high-performance"
       });
@@ -53848,10 +54028,18 @@ var PassableHome3DCard = class extends LitElement {
       renderer.domElement.style.height = "100%";
       const controls = new OrbitControls(camera, renderer.domElement);
       controls.enableDamping = true;
-      controls.dampingFactor = isLow ? 0.14 : 0.08;
+      controls.dampingFactor = isLow ? 0.2 : 0.08;
       controls.maxPolarAngle = Math.PI * 0.49;
       controls.minDistance = 10;
       controls.maxDistance = 210;
+      controls.addEventListener("start", () => {
+        this._pointerActive = true;
+        this._setInteracting(true);
+      });
+      controls.addEventListener("end", () => {
+        this._pointerActive = false;
+        this._setInteracting(false);
+      });
       controls.addEventListener("change", () => {
         this._requestRender();
       });
@@ -53879,13 +54067,21 @@ var PassableHome3DCard = class extends LitElement {
       this._renderer = renderer;
       this._controls = controls;
       this._house = house;
+      this._applyLowSkyBackground(false, false);
       this._trackedEntityIds = this._collectTrackedEntityIds(house);
       const dom = renderer.domElement;
       dom.addEventListener("pointerdown", (e) => {
         this._downPos = { x: e.clientX, y: e.clientY };
         this._markInteraction();
       });
-      dom.addEventListener("wheel", () => this._markInteraction(), { passive: true });
+      dom.addEventListener(
+        "wheel",
+        () => {
+          this._markInteraction();
+          this._setInteracting(true);
+        },
+        { passive: true }
+      );
       dom.addEventListener("click", (e) => {
         const dist = Math.hypot(e.clientX - this._downPos.x, e.clientY - this._downPos.y);
         if (dist < 10) {
@@ -53975,6 +54171,7 @@ var PassableHome3DCard = class extends LitElement {
         fromLook: this._controls.target.clone(),
         toLook: targetLook
       };
+      this._setInteracting(true);
       this._requestRender();
     }
   }
@@ -54018,6 +54215,7 @@ var PassableHome3DCard = class extends LitElement {
     if (this._scene && env) {
       this.toggleAttribute("data-night", Boolean(env.isNight));
       this.toggleAttribute("data-dusk", Boolean(env.isDusk));
+      this._applyLowSkyBackground(Boolean(env.isNight), Boolean(env.isDusk));
     }
     const states = this.hass?.states || {};
     let openWinSig = "";
@@ -54102,6 +54300,9 @@ var PassableHome3DCard = class extends LitElement {
       this._updateProjectedLabels();
       this._updateProjectedMedia();
       this._updateCompassDial();
+    }
+    if (isLow && this._isInteracting && !this._pointerActive && !this._camAnim && !dampingChanged && !floorsMoving) {
+      this._setInteracting(false);
     }
     this._isRenderingFrame = false;
     if (animOnlyLoop && !this._needsRender && this._rafId == null) {

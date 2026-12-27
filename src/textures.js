@@ -11,14 +11,16 @@ function getCachedCanvas(key, builderFn) {
   return canvas;
 }
 
-function makeCanvas(w, h) {
+function makeCanvas(w, h, scale = 1) {
   const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  return { canvas, ctx: canvas.getContext("2d") };
+  canvas.width = Math.max(16, Math.round(w * scale));
+  canvas.height = Math.max(16, Math.round(h * scale));
+  const ctx = canvas.getContext("2d");
+  if (scale !== 1 && ctx?.scale) ctx.scale(scale, scale);
+  return { canvas, ctx };
 }
 
-function finalizeTexture(canvas, repeatX = 1, repeatY = 1, srgb = true) {
+function finalizeTexture(canvas, repeatX = 1, repeatY = 1, srgb = true, isLow = false) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
@@ -26,7 +28,8 @@ function finalizeTexture(canvas, repeatX = 1, repeatY = 1, srgb = true) {
   if (srgb && "SRGBColorSpace" in THREE) {
     tex.colorSpace = THREE.SRGBColorSpace;
   }
-  tex.anisotropy = 4;
+  tex.anisotropy = isLow ? 1 : 4;
+  if (isLow) tex.minFilter = THREE.LinearMipmapNearestFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -36,9 +39,9 @@ function hash2D(x, y) {
   return s - Math.floor(s);
 }
 
-export function createBrickTexture(repeatX = 1, repeatY = 1) {
-  const canvas = getCachedCanvas("brick", () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createBrickTexture(repeatX = 1, repeatY = 1, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:brick" : "brick", () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#b9b0a6";
     ctx.fillRect(0, 0, 256, 256);
 
@@ -73,12 +76,12 @@ export function createBrickTexture(repeatX = 1, repeatY = 1) {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createSlateRoofTexture(repeatX = 3, repeatY = 2) {
-  const canvas = getCachedCanvas("slate", () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createSlateRoofTexture(repeatX = 3, repeatY = 2, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:slate" : "slate", () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#2b323b";
     ctx.fillRect(0, 0, 256, 256);
 
@@ -101,12 +104,12 @@ export function createSlateRoofTexture(repeatX = 3, repeatY = 2) {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createClapboardTexture(repeatX = 1, repeatY = 1) {
-  const canvas = getCachedCanvas("clapboard", () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createClapboardTexture(repeatX = 1, repeatY = 1, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:clapboard" : "clapboard", () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     const planks = 14;
     const plankH = 256 / planks;
 
@@ -122,12 +125,12 @@ export function createClapboardTexture(repeatX = 1, repeatY = 1) {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createConcreteTexture(repeatX = 2, repeatY = 2) {
-  const canvas = getCachedCanvas("concrete", () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createConcreteTexture(repeatX = 2, repeatY = 2, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:concrete" : "concrete", () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#8a8a84";
     ctx.fillRect(0, 0, 256, 256);
 
@@ -141,12 +144,12 @@ export function createConcreteTexture(repeatX = 2, repeatY = 2) {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createHardwoodTexture(repeatX = 2, repeatY = 2, mode = "oak") {
-  const canvas = getCachedCanvas(`hardwood:${mode}`, () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createHardwoodTexture(repeatX = 2, repeatY = 2, mode = "oak", isLow = false) {
+  const canvas = getCachedCanvas(isLow ? `low:hardwood:${mode}` : `hardwood:${mode}`, () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     const planks = 10;
     const plankH = 256 / planks;
 
@@ -181,12 +184,12 @@ export function createHardwoodTexture(repeatX = 2, repeatY = 2, mode = "oak") {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createTileTexture(repeatX = 3, repeatY = 3, tone = "light") {
-  const canvas = getCachedCanvas(`tile:${tone}`, () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createTileTexture(repeatX = 3, repeatY = 3, tone = "light", isLow = false) {
+  const canvas = getCachedCanvas(isLow ? `low:tile:${tone}` : `tile:${tone}`, () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     let bg = "#d8d4cc";
     let grout = "#b8b2a8";
     let n = 4;
@@ -230,12 +233,12 @@ export function createTileTexture(repeatX = 3, repeatY = 3, tone = "light") {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createCarpetTexture(repeatX = 3, repeatY = 3, tone = "cream") {
-  const canvas = getCachedCanvas(`carpet:${tone}`, () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createCarpetTexture(repeatX = 3, repeatY = 3, tone = "cream", isLow = false) {
+  const canvas = getCachedCanvas(isLow ? `low:carpet:${tone}` : `carpet:${tone}`, () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = tone === "charcoal" ? "#4e5053" : "#d8d1c4";
     ctx.fillRect(0, 0, 256, 256);
 
@@ -254,12 +257,12 @@ export function createCarpetTexture(repeatX = 3, repeatY = 3, tone = "cream") {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createGraniteTexture(repeatX = 2, repeatY = 2) {
-  const canvas = getCachedCanvas("granite", () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createGraniteTexture(repeatX = 2, repeatY = 2, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:granite" : "granite", () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#222427";
     ctx.fillRect(0, 0, 256, 256);
 
@@ -273,12 +276,12 @@ export function createGraniteTexture(repeatX = 2, repeatY = 2) {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createGrassTexture(repeatX = 6, repeatY = 6) {
-  const canvas = getCachedCanvas("grass", () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createGrassTexture(repeatX = 6, repeatY = 6, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:grass" : "grass", () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#5b8045";
     ctx.fillRect(0, 0, 256, 256);
 
@@ -291,12 +294,12 @@ export function createGrassTexture(repeatX = 6, repeatY = 6) {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createGravelTexture(repeatX = 3, repeatY = 5) {
-  const canvas = getCachedCanvas("gravel", () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createGravelTexture(repeatX = 3, repeatY = 5, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:gravel" : "gravel", () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#9d9e9b";
     ctx.fillRect(0, 0, 256, 256);
 
@@ -310,12 +313,12 @@ export function createGravelTexture(repeatX = 3, repeatY = 5) {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createWoodTexture(repeatX = 1, repeatY = 1) {
-  const canvas = getCachedCanvas("wood", () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createWoodTexture(repeatX = 1, repeatY = 1, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:wood" : "wood", () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     const planks = 8;
     const w = 256 / planks;
     for (let i = 0; i < planks; i++) {
@@ -330,16 +333,13 @@ export function createWoodTexture(repeatX = 1, repeatY = 1) {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-function createLightGlowTexture() {
-  const canvas = getCachedCanvas("lightGlow", () => {
+function createLightGlowTexture(isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:lightGlow" : "lightGlow", () => {
     const size = 128;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
+    const { canvas, ctx } = makeCanvas(size, size, isLow ? 0.5 : 1);
     const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
     grad.addColorStop(0.0, "rgba(255, 255, 255, 1.0)");
     grad.addColorStop(0.22, "rgba(255, 255, 255, 0.72)");
@@ -354,14 +354,11 @@ function createLightGlowTexture() {
   return tex;
 }
 
-function createFloodStarburstTexture() {
-  const canvas = getCachedCanvas("floodStarburst", () => {
+function createFloodStarburstTexture(isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:floodStarburst" : "floodStarburst", () => {
     const size = 256;
     const half = size / 2;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
+    const { canvas, ctx } = makeCanvas(size, size, isLow ? 0.5 : 1);
 
     const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
     grad.addColorStop(0.0, "rgba(255, 255, 255, 1.0)");
@@ -400,12 +397,9 @@ function createFloodStarburstTexture() {
   return tex;
 }
 
-function createPowerwallFaceTexture() {
-  const canvas = getCachedCanvas("powerwallFace", () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 512;
-    const ctx = canvas.getContext("2d");
+function createPowerwallFaceTexture(isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:powerwallFace" : "powerwallFace", () => {
+    const { canvas, ctx } = makeCanvas(256, 512, isLow ? 0.5 : 1);
     // Glossy white faceplate with subtle vertical edge shading
     const grad = ctx.createLinearGradient(0, 0, 256, 0);
     grad.addColorStop(0.0, "#eef1f4");
@@ -451,12 +445,9 @@ function createPowerwallFaceTexture() {
   return tex;
 }
 
-function createSpanFaceTexture() {
-  const canvas = getCachedCanvas("spanFace", () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 192;
-    canvas.height = 384;
-    const ctx = canvas.getContext("2d");
+function createSpanFaceTexture(isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:spanFace" : "spanFace", () => {
+    const { canvas, ctx } = makeCanvas(192, 384, isLow ? 0.5 : 1);
     // Matte off-white faceplate with rounded-look dark border frame
     ctx.fillStyle = "#f2f4f7";
     ctx.fillRect(0, 0, 192, 384);
@@ -483,12 +474,9 @@ function createSpanFaceTexture() {
   return tex;
 }
 
-function createHouseNumberTexture(text = "20") {
-  const canvas = getCachedCanvas(`houseNumber:${text}`, () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 128;
-    canvas.height = 64;
-    const ctx = canvas.getContext("2d");
+function createHouseNumberTexture(text = "20", isLow = false) {
+  const canvas = getCachedCanvas(isLow ? `low:houseNumber:${text}` : `houseNumber:${text}`, () => {
+    const { canvas, ctx } = makeCanvas(128, 64, isLow ? 0.5 : 1);
 
     ctx.fillStyle = "#f2ece1";
     ctx.fillRect(0, 0, 128, 64);
@@ -513,9 +501,9 @@ function createHouseNumberTexture(text = "20") {
   return tex;
 }
 
-export function createPeaGravelTexture(repeatX = 4, repeatY = 4) {
-  const canvas = getCachedCanvas("peaGravel", () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createPeaGravelTexture(repeatX = 4, repeatY = 4, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:peaGravel" : "peaGravel", () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#b5afa4";
     ctx.fillRect(0, 0, 256, 256);
 
@@ -540,12 +528,12 @@ export function createPeaGravelTexture(repeatX = 4, repeatY = 4) {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createMulchTexture(repeatX = 4, repeatY = 4) {
-  const canvas = getCachedCanvas("mulch", () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createMulchTexture(repeatX = 4, repeatY = 4, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:mulch" : "mulch", () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#6e5338";
     ctx.fillRect(0, 0, 256, 256);
 
@@ -567,12 +555,12 @@ export function createMulchTexture(repeatX = 4, repeatY = 4) {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createHemlockTimberTexture(repeatX = 2, repeatY = 1) {
-  const canvas = getCachedCanvas("hemlockTimber", () => {
-    const { canvas, ctx } = makeCanvas(256, 128);
+export function createHemlockTimberTexture(repeatX = 2, repeatY = 1, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:hemlockTimber" : "hemlockTimber", () => {
+    const { canvas, ctx } = makeCanvas(256, 128, isLow ? 0.5 : 1);
     ctx.fillStyle = "#bfa57e";
     ctx.fillRect(0, 0, 256, 128);
 
@@ -607,12 +595,12 @@ export function createHemlockTimberTexture(repeatX = 2, repeatY = 1) {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createRetainingWallBlockTexture(repeatX = 3, repeatY = 1) {
-  const canvas = getCachedCanvas("retainingBlock", () => {
-    const { canvas, ctx } = makeCanvas(256, 128);
+export function createRetainingWallBlockTexture(repeatX = 3, repeatY = 1, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:retainingBlock" : "retainingBlock", () => {
+    const { canvas, ctx } = makeCanvas(256, 128, isLow ? 0.5 : 1);
     ctx.fillStyle = "#b2a796";
     ctx.fillRect(0, 0, 256, 128);
 
@@ -648,12 +636,12 @@ export function createRetainingWallBlockTexture(repeatX = 3, repeatY = 1) {
     ctx.fillRect(0, 5, 256, 4);
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createPaverWalkwayTexture(repeatX = 2, repeatY = 8) {
-  const canvas = getCachedCanvas("paverWalkway", () => {
-    const { canvas, ctx } = makeCanvas(256, 256);
+export function createPaverWalkwayTexture(repeatX = 2, repeatY = 8, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:paverWalkway" : "paverWalkway", () => {
+    const { canvas, ctx } = makeCanvas(256, 256, isLow ? 0.5 : 1);
     ctx.fillStyle = "#5b5954";
     ctx.fillRect(0, 0, 256, 256);
 
@@ -697,12 +685,12 @@ export function createPaverWalkwayTexture(repeatX = 2, repeatY = 8) {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createTrampolineMatTexture() {
-  const canvas = getCachedCanvas("trampolineMat", () => {
-    const { canvas, ctx } = makeCanvas(512, 512);
+export function createTrampolineMatTexture(isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:trampolineMat" : "trampolineMat", () => {
+    const { canvas, ctx } = makeCanvas(512, 512, isLow ? 0.5 : 1);
     ctx.fillStyle = "#15171a";
     ctx.fillRect(0, 0, 512, 512);
 
@@ -740,15 +728,15 @@ export function createTrampolineMatTexture() {
     return canvas;
   });
 
-  const tex = finalizeTexture(canvas, 1, 1, true);
+  const tex = finalizeTexture(canvas, 1, 1, true, isLow);
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   return tex;
 }
 
-export function createTrampolineNetTexture(repeatX = 18, repeatY = 4) {
-  const canvas = getCachedCanvas("trampolineNet", () => {
-    const { canvas, ctx } = makeCanvas(128, 128);
+export function createTrampolineNetTexture(repeatX = 18, repeatY = 4, isLow = false) {
+  const canvas = getCachedCanvas(isLow ? "low:trampolineNet" : "trampolineNet", () => {
+    const { canvas, ctx } = makeCanvas(128, 128, isLow ? 0.5 : 1);
     ctx.clearRect(0, 0, 128, 128);
     ctx.strokeStyle = "rgba(16, 18, 22, 0.85)";
     ctx.lineWidth = 2.2;
@@ -766,40 +754,40 @@ export function createTrampolineNetTexture(repeatX = 18, repeatY = 4) {
     }
     return canvas;
   });
-  return finalizeTexture(canvas, repeatX, repeatY, true);
+  return finalizeTexture(canvas, repeatX, repeatY, true, isLow);
 }
 
-export function createTextureLibrary() {
+export function createTextureLibrary({ isLow = false } = {}) {
   return {
-    brick: createBrickTexture(1, 1),
-    slate: createSlateRoofTexture(3, 2),
-    clapboard: createClapboardTexture(1, 1),
-    concrete: createConcreteTexture(2, 2),
-    hardwood: createHardwoodTexture(2, 2, "oak"),
-    walnutWood: createHardwoodTexture(2, 2, "walnut"),
-    butcherBlock: createHardwoodTexture(1, 1, "butcher"),
-    darkGranite: createGraniteTexture(2, 2),
-    tileLight: createTileTexture(2, 2, "light"),
-    tileBath: createTileTexture(2, 2, "bath"),
-    slateDarkTile: createTileTexture(2, 2, "slateDark"),
-    darkSquareTile: createTileTexture(2, 2, "darkSquare"),
-    whiteMosaicTile: createTileTexture(2, 2, "whiteMosaic"),
-    carpetCream: createCarpetTexture(3, 3, "cream"),
-    carpetCharcoal: createCarpetTexture(3, 3, "charcoal"),
-    grass: createGrassTexture(6, 6),
-    gravel: createGravelTexture(3, 5),
-    peaGravel: createPeaGravelTexture(4, 4),
-    mulch: createMulchTexture(4, 4),
-    hemlockTimber: createHemlockTimberTexture(2, 1),
-    retainingBlock: createRetainingWallBlockTexture(3, 1),
-    paverWalkway: createPaverWalkwayTexture(1, 6),
-    trampolineMat: createTrampolineMatTexture(),
-    trampolineNet: createTrampolineNetTexture(18, 4),
-    wood: createWoodTexture(1, 1),
-    lightGlow: createLightGlowTexture(),
-    floodStarburst: createFloodStarburstTexture(),
-    powerwallFace: createPowerwallFaceTexture(),
-    spanFace: createSpanFaceTexture(),
-    houseNumber20: createHouseNumberTexture("20"),
+    brick: createBrickTexture(1, 1, isLow),
+    slate: createSlateRoofTexture(3, 2, isLow),
+    clapboard: createClapboardTexture(1, 1, isLow),
+    concrete: createConcreteTexture(2, 2, isLow),
+    hardwood: createHardwoodTexture(2, 2, "oak", isLow),
+    walnutWood: createHardwoodTexture(2, 2, "walnut", isLow),
+    butcherBlock: createHardwoodTexture(1, 1, "butcher", isLow),
+    darkGranite: createGraniteTexture(2, 2, isLow),
+    tileLight: createTileTexture(2, 2, "light", isLow),
+    tileBath: createTileTexture(2, 2, "bath", isLow),
+    slateDarkTile: createTileTexture(2, 2, "slateDark", isLow),
+    darkSquareTile: createTileTexture(2, 2, "darkSquare", isLow),
+    whiteMosaicTile: createTileTexture(2, 2, "whiteMosaic", isLow),
+    carpetCream: createCarpetTexture(3, 3, "cream", isLow),
+    carpetCharcoal: createCarpetTexture(3, 3, "charcoal", isLow),
+    grass: createGrassTexture(6, 6, isLow),
+    gravel: createGravelTexture(3, 5, isLow),
+    peaGravel: createPeaGravelTexture(4, 4, isLow),
+    mulch: createMulchTexture(4, 4, isLow),
+    hemlockTimber: createHemlockTimberTexture(2, 1, isLow),
+    retainingBlock: createRetainingWallBlockTexture(3, 1, isLow),
+    paverWalkway: createPaverWalkwayTexture(1, 6, isLow),
+    trampolineMat: createTrampolineMatTexture(isLow),
+    trampolineNet: createTrampolineNetTexture(18, 4, isLow),
+    wood: createWoodTexture(1, 1, isLow),
+    lightGlow: createLightGlowTexture(isLow),
+    floodStarburst: createFloodStarburstTexture(isLow),
+    powerwallFace: createPowerwallFaceTexture(isLow),
+    spanFace: createSpanFaceTexture(isLow),
+    houseNumber20: createHouseNumberTexture("20", isLow),
   };
 }
