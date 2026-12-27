@@ -172,8 +172,23 @@ function vividColor(col) {
 function getLightBrightness(stateObj) {
   if (!stateObj || stateObj.state !== "on") return 0;
   const b = stateObj.attributes?.brightness;
-  if (Number.isFinite(b)) return Math.pow(Math.max(0.05, b / 255), 0.75);
+  if (Number.isFinite(b)) return Math.pow(Math.max(0.02, Math.min(1, b / 255)), 0.85);
   return 1.0;
+}
+
+function resolveEntityState(states, primaryId, fallbackIds = null) {
+  const list = [primaryId, ...(Array.isArray(fallbackIds) ? fallbackIds : [])].filter(Boolean);
+  let onWithBright = null;
+  let firstOn = null;
+  for (const id of list) {
+    const s = states?.[id];
+    if (!s || s.state !== "on") continue;
+    if (!firstOn) firstOn = s;
+    if (Number.isFinite(s.attributes?.brightness) && !onWithBright) {
+      onWithBright = s;
+    }
+  }
+  return onWithBright || firstOn || states?.[primaryId] || null;
 }
 
 function tileBoxUVs(geo, w, h, d, tileSize = 3.6) {
@@ -948,7 +963,7 @@ export class HouseScene {
     this.root.add(this.fillLight);
 
     // Pre-allocated fixed PointLight pool (zero dynamic shader recompiles, RPi 4 friendly!)
-    const poolSize = this.options.quality === "low" ? 2 : this.options.quality === "high" ? 8 : 4;
+    const poolSize = this.options.quality === "low" ? 3 : this.options.quality === "high" ? 10 : 6;
     for (let i = 0; i < poolSize; i++) {
       const pl = new THREE.PointLight(0xffe0b2, 0, 20, 1.65);
       pl.castShadow = false;
@@ -1390,27 +1405,117 @@ export class HouseScene {
       });
     }
 
-    // Register exterior PointLight emitters so outdoor lights illuminate porch, driveway, deck & shower!
+    // Register exterior PointLight emitters + ground splashes so outdoor lights illuminate realistically!
     const extPools = [
-      { entity_id: "light.front_porch", pos: [-7.8, 6.1, 16.2], radius: 14, scale: 0.75 },
-      { entity_id: "light.driveway_floodlight", pos: [-15.2, 8.0, 11.2], radius: 22, scale: 0.9 },
-      { entity_id: "light.back_deck_deck_lights", pos: [13.5, 3.2, -16.8], radius: 16, scale: 0.65 },
-      { entity_id: "light.backyard_switch_string_lights", pos: [32.0, -3.5, -26.5], radius: 32, scale: 0.85 },
-      { entity_id: "light.backyard_floodlight", pos: [22.8, 8.0, -3.5], radius: 22, scale: 0.9 },
-      { entity_id: "light.outdoor_shower_string_lights", pos: [-1.3, 0.2, -15.3], radius: 12, scale: 0.6 },
+      {
+        entity_id: "light.front_porch",
+        pos: [-7.8, 5.8, 17.5],
+        radius: 22,
+        decay: 1.45,
+        scale: 0.95,
+        splash: { pos: [-7.8, -1.03, 19.5], w: 13, d: 14, rotX: -Math.PI / 2 },
+      },
+      {
+        entity_id: "light.driveway_camera_floodlight_floodlight",
+        fallback_ids: ["light.driveway_floodlight"],
+        pos: [-24.5, 7.2, 7.5],
+        radius: 46,
+        decay: 1.3,
+        scale: 1.5,
+        splash: { pos: [-26.5, -1.03, 7.0], w: 26, d: 32, rotX: -Math.PI / 2 },
+      },
+      {
+        entity_id: "light.backyard_camera_floodlight_floodlight",
+        fallback_ids: ["light.backyard_floodlight"],
+        pos: [31.5, 5.5, -12.0],
+        radius: 50,
+        decay: 1.25,
+        scale: 1.5,
+        splash: { pos: [34.0, -7.2, -14.0], w: 28, d: 32, rotX: -Math.PI / 2 - 0.14 },
+      },
+      {
+        entity_id: "light.back_deck_deck_lights",
+        pos: [13.5, 3.2, -16.2],
+        radius: 24,
+        decay: 1.45,
+        scale: 0.85,
+        splash: { pos: [13.5, -0.1, -15.2], w: 18, d: 9, rotX: -Math.PI / 2 },
+      },
+      {
+        entity_id: "light.backyard_switch_string_lights",
+        pos: [33.0, -2.5, -26.5],
+        radius: 40,
+        decay: 1.3,
+        scale: 1.05,
+        splash: { pos: [34.5, -10.12, -28.5], w: 24, d: 24, rotX: -Math.PI / 2 },
+      },
+      {
+        entity_id: "light.backyard_switch_string_lights",
+        pos: [22.5, 1.5, -11.5],
+        radius: 28,
+        decay: 1.4,
+        scale: 0.8,
+        splash: { pos: [24.5, -7.8, -14.0], w: 16, d: 16, rotX: -Math.PI / 2 },
+      },
+      {
+        entity_id: "light.outdoor_shower_string_lights",
+        pos: [-1.3, -1.8, -15.3],
+        radius: 20,
+        decay: 1.4,
+        scale: 0.95,
+        splash: { pos: [-1.3, -8.02, -15.3], w: 9.5, d: 9.5, rotX: -Math.PI / 2 },
+      },
+      {
+        entity_id: "light.light_string_left_side",
+        pos: [-13.5, 10.5, 13.5],
+        radius: 36,
+        decay: 1.4,
+        scale: 0.72,
+      },
+      {
+        entity_id: "light.light_string_right_side",
+        pos: [13.5, 10.5, 13.5],
+        radius: 36,
+        decay: 1.4,
+        scale: 0.72,
+      },
     ];
     for (const ep of extPools) {
+      let splashMat = null;
+      let splashMesh = null;
+      if (ep.splash) {
+        splashMat = new THREE.MeshBasicMaterial({
+          map: this.textures.lightGlow,
+          color: 0xffe0b2,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+        });
+        splashMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(ep.splash.w, ep.splash.d),
+          splashMat
+        );
+        splashMesh.rotation.x = ep.splash.rotX;
+        splashMesh.position.set(ep.splash.pos[0], ep.splash.pos[1], ep.splash.pos[2]);
+        splashMesh.visible = false;
+        this.siteGroup.add(splashMesh);
+      }
       this.lightFixtures.push({
         entity_id: ep.entity_id,
+        fallback_ids: ep.fallback_ids || null,
         floorIndex: -1,
         area_id: null,
         localPos: new THREE.Vector3(ep.pos[0], ep.pos[1], ep.pos[2]),
         radius: ep.radius,
+        decay: ep.decay || 1.45,
         scale: ep.scale,
         isExterior: true,
         bulbMat: null,
-        splashMat: null,
-        splashMesh: null,
+        splashMat,
+        splashMesh,
       });
     }
   }
@@ -3192,28 +3297,33 @@ export class HouseScene {
       glows: [porchBulb.glowMat],
     });
 
-    // Soft cone-shaped wall wash texture (narrow + bright at the puck, widening & fading downward)
+    // Wide, progressively diffuse cone-shaped wall wash texture for permanent WLED eave pucks
     const washTex = (() => {
-      const cw = 64;
+      const cw = 128;
       const ch = 128;
       const cv = document.createElement("canvas");
       cv.width = cw;
       cv.height = ch;
       const ctx = cv.getContext("2d");
       const img = ctx.createImageData(cw, ch);
+      const smooth = (a, b, x) => {
+        const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
+        return u * u * (3 - 2 * u);
+      };
       for (let y = 0; y < ch; y++) {
         const t = y / (ch - 1);
-        const half = 0.09 + 0.41 * Math.pow(t, 0.8);
-        const vert = Math.pow(1 - t, 1.45);
+        const sigma = 0.068 + 0.39 * Math.pow(t, 0.78);
+        const diffuse = (1 / (1 + 2.4 * t)) * Math.pow(1 - t, 1.5) * smooth(0.0, 0.05, t);
         for (let x = 0; x < cw; x++) {
           const dx = Math.abs((x + 0.5) / cw - 0.5);
-          const k = Math.max(0, 1 - dx / half);
-          const a = Math.pow(k, 1.6) * vert;
+          const gHoriz = Math.exp(-0.5 * (dx / sigma) * (dx / sigma));
+          const edge = 1 - smooth(0.32, 0.49, dx);
+          const a = Math.min(1, gHoriz * edge * diffuse * 1.25);
           const idx = (y * cw + x) * 4;
           img.data[idx] = 255;
           img.data[idx + 1] = 255;
           img.data[idx + 2] = 255;
-          img.data[idx + 3] = Math.round(Math.min(1, a) * 255);
+          img.data[idx + 3] = Math.round(a * 255);
         }
       }
       ctx.putImageData(img, 0, 0);
@@ -3222,8 +3332,8 @@ export class HouseScene {
       return tex;
     })();
     const washGeo = new THREE.PlaneGeometry(1, 1);
-    const WASH_W = 3.9;
-    const WASH_H = 4.8;
+    const WASH_W = 7.2;
+    const WASH_H = 8.4;
 
     // Distribute LED puck lights along 3D polyline runs. Each puck gets its own animated color (instanced)
     // plus an additive cone-shaped wall wash so the eave strings light the brick like real Lumary pucks.
@@ -3331,6 +3441,10 @@ export class HouseScene {
       popupKey: "permanent_outdoor_lights",
       embedEntities: [
         "light.permanent_outdoor_lights",
+      "light.driveway_camera_floodlight_floodlight",
+      "light.backyard_camera_floodlight_floodlight",
+      "light.driveway_floodlight",
+      "light.backyard_floodlight",
         "light.light_string_left_side",
         "light.light_string_right_side",
       ],
@@ -3409,7 +3523,12 @@ export class HouseScene {
     );
 
     const dwBulb = mkBulb(-15.1, 8.0, 11.2, 0.24, 0xeef6ff, 5.5);
-    this.exteriorLights.push({ entity_id: "light.driveway_floodlight", mats: [dwBulb.mat], glows: [dwBulb.glowMat] });
+    this.exteriorLights.push({
+      entity_id: "light.driveway_camera_floodlight_floodlight",
+      fallback_ids: ["light.driveway_floodlight"],
+      mats: [dwBulb.mat],
+      glows: [dwBulb.glowMat],
+    });
 
     // 4 post-cap globe lights mounted directly on top of the white deck railing corners
     const deckBulbs = [
@@ -3520,7 +3639,12 @@ export class HouseScene {
     });
 
     const byBulb = mkBulb(22.7, 8.0, -3.5, 0.24, 0xeef6ff, 5.5);
-    this.exteriorLights.push({ entity_id: "light.backyard_floodlight", mats: [byBulb.mat], glows: [byBulb.glowMat] });
+    this.exteriorLights.push({
+      entity_id: "light.backyard_camera_floodlight_floodlight",
+      fallback_ids: ["light.backyard_floodlight"],
+      mats: [byBulb.mat],
+      glows: [byBulb.glowMat],
+    });
 
     const shMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -4812,6 +4936,10 @@ export class HouseScene {
     const ids = [
       ...ROBOROCK_TRACKED_ENTITIES,
       "light.permanent_outdoor_lights",
+      "light.driveway_camera_floodlight_floodlight",
+      "light.backyard_camera_floodlight_floodlight",
+      "light.driveway_floodlight",
+      "light.backyard_floodlight",
       "weather.home",
       "sensor.my_home_solar_power",
       "sensor.span_panel_pv_nameplate_capacity",
@@ -4858,8 +4986,9 @@ export class HouseScene {
     }
     const cfg = run.cfg;
     const animate = this.options.animateLights !== false;
-    const bulbK = (0.45 + 0.55 * cfg.brightness) * (isNight ? 1 : isDusk ? 0.9 : 0.75);
-    const washK = (isNight ? 0.95 : isDusk ? 0.55 : 0.1) * Math.max(0.35, cfg.brightness);
+    const b = cfg.brightness;
+    const bulbK = (0.16 + 0.84 * b) * (isNight ? 1.0 : isDusk ? 0.88 : 0.72);
+    const washK = (isNight ? 1.15 : isDusk ? 0.62 : 0.12) * b;
     for (let i = 0; i < run.count; i++) {
       if (cfg.kind === "solid" || !animate) {
         tmp.copy(cfg.palette[0]);
@@ -4868,7 +4997,7 @@ export class HouseScene {
       }
       tmp2.copy(tmp).multiplyScalar(bulbK);
       bulbs.setColorAt(i, tmp2);
-      tmp2.copy(tmp).multiplyScalar(washK * 0.62);
+      tmp2.copy(tmp).multiplyScalar(washK * 0.72);
       wash.setColorAt(i, tmp2);
     }
     bulbs.instanceColor.needsUpdate = true;
@@ -5062,10 +5191,12 @@ export class HouseScene {
     // 1b. Update 3D height-aware thermal gradient uniforms & sensor pins
     this._updateHeatmap(states, isExt);
 
-    // 2. Dynamic fixed-pool PointLight assignment + per-fixture emissive bulbs/shades & radial floor halos
+    // 2. Dynamic fixed-pool PointLight assignment + per-fixture emissive bulbs/shades & radial floor/ground halos
     const candidates = [];
     for (const fx of this.lightFixtures) {
-      const s = states[fx.entity_id];
+      const s = fx.fallback_ids
+        ? resolveEntityState(states, fx.entity_id, fx.fallback_ids)
+        : states[fx.entity_id];
       const on = Boolean(s && s.state === "on");
       const bright = on ? getLightBrightness(s) : 0;
       const col = on ? parseLightColor(s) : new THREE.Color(0x000000);
@@ -5080,15 +5211,20 @@ export class HouseScene {
       }
 
       if (fx.splashMat && fx.splashMesh) {
+        const showSplash = fx.isExterior ? isExt && on && !this.heatmapMode : on && !this.heatmapMode;
         fx.splashMat.color.copy(col);
-        fx.splashMat.opacity = on ? (isNight ? 0.34 : isDusk ? 0.16 : 0.06) * bright * fx.scale : 0;
-        fx.splashMesh.visible = on && !this.heatmapMode;
+        fx.splashMat.opacity = showSplash
+          ? (fx.isExterior
+              ? (isNight ? 0.36 : isDusk ? 0.16 : 0.04) * bright * fx.scale
+              : (isNight ? 0.34 : isDusk ? 0.16 : 0.06) * bright * fx.scale)
+          : 0;
+        fx.splashMesh.visible = showSplash;
       }
 
       if (!on) continue;
       if (fx.isExterior) {
         if (isExt) {
-          candidates.push({ fx, col, bright, score: bright * fx.scale * (isNight ? 1.2 : 0.5) });
+          candidates.push({ fx, col, bright, score: bright * fx.scale * (isNight ? 1.25 : 0.5) });
         }
       } else {
         const fg = this.floorGroups[fx.floorIndex];
@@ -5099,7 +5235,7 @@ export class HouseScene {
     }
 
     candidates.sort((a, b) => b.score - a.score);
-    const poolMult = isNight ? 42 : isDusk ? 22 : 9;
+    const poolMult = isNight ? 44 : isDusk ? 22 : 9;
     for (let i = 0; i < this.lightPool.length; i++) {
       const pl = this.lightPool[i];
       const pick = candidates[i];
@@ -5114,17 +5250,18 @@ export class HouseScene {
       pl.position.set(fx.localPos.x, wy, fx.localPos.z);
       pl.color.copy(fx.isExterior ? vividColor(col) : col);
       pl.distance = fx.radius;
-      pl.decay = 1.65;
+      pl.decay = fx.decay || 1.65;
       {
-        const cmx = Math.max(col.r, col.g, col.b, 0.001);
-        const tinted = (cmx - Math.min(col.r, col.g, col.b)) / cmx > 0.25;
-        pl.intensity = poolMult * bright * fx.scale * (fx.isExterior && tinted ? 0.28 : 1);
+        const nonWarmRgb = col.b > col.r * 1.15 || col.g > col.r * 1.15;
+        pl.intensity = poolMult * bright * fx.scale * (fx.isExterior && nonWarmRgb ? 0.72 : 1.0);
       }
     }
 
-    // 3. Exterior bulbs (deck globes, shower lights, floods, porch) — keep saturated colors from blowing out to white
+    // 3. Exterior bulbs (deck globes, shower lights, floods, porch) — scale honestly with brightness
     for (const ext of this.exteriorLights) {
-      const s = states[ext.entity_id];
+      const s = ext.fallback_ids
+        ? resolveEntityState(states, ext.entity_id, ext.fallback_ids)
+        : states[ext.entity_id];
       const on = s && s.state === "on";
       const col = on ? vividColor(parseLightColor(s)) : new THREE.Color(0x000000);
       const bright = on ? getLightBrightness(s) : 0;
@@ -5134,14 +5271,16 @@ export class HouseScene {
         mat.emissive.copy(on ? nrm : col);
         mat.color.setRGB(0.12 + nrm.r * 0.28, 0.12 + nrm.g * 0.28, 0.12 + nrm.b * 0.28);
         if (!on) mat.color.setHex(0xffffff);
-        mat.emissiveIntensity = on ? (isNight ? 1.0 : 0.8) * Math.max(0.35, bright) : 0;
+        mat.emissiveIntensity = on ? (isNight ? 1.05 : 0.8) * Math.max(0.08, bright) : 0;
       }
       if (ext.glows) {
         for (const gm of ext.glows) {
           if (!gm) continue;
           gm.color.copy(on ? nrm : col);
-          const tintedGlow = (mx - Math.min(col.r, col.g, col.b)) / mx > 0.25;
-          gm.opacity = on ? (isNight ? 0.85 : isDusk ? 0.5 : 0.12) * Math.max(0.4, bright) * (tintedGlow ? 0.4 : 1) : 0;
+          const nonWarmRgb = col.b > col.r * 1.15 || col.g > col.r * 1.15;
+          gm.opacity = on
+            ? (isNight ? 0.88 : isDusk ? 0.5 : 0.12) * Math.max(0.08, bright) * (nonWarmRgb ? 0.7 : 1)
+            : 0;
         }
       }
     }
