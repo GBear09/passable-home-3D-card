@@ -3689,14 +3689,26 @@ export class HouseScene {
       color: 0xc2beb6,
       roughness: 0.88,
     });
-    const driveway = new THREE.Mesh(new THREE.BoxGeometry(19.1, 0.2, 36.4), dwMat);
-    driveway.position.set(-25.0, -1.18, 6.2);
+    const driveway = new THREE.Mesh(new THREE.BoxGeometry(22.0, 0.2, 36.4), dwMat);
+    driveway.position.set(-26.45, -1.18, 6.2);
     driveway.receiveShadow = true;
     g.add(driveway);
 
+    // Concrete walkway connecting the mudroom steps (z = 4.1) directly to Whittier St sidewalk (z = 24.6)
+    const mudWalkway = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.22, 20.5), this.mats.concrete);
+    mudWalkway.position.set(-17.1, -1.16, 14.35);
+    mudWalkway.receiveShadow = true;
+    g.add(mudWalkway);
+    const seamMat = new THREE.MeshStandardMaterial({ color: 0x8f8c84, roughness: 0.95 });
+    for (let sz = 6.6; sz <= 23.0; sz += 3.2) {
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(3.36, 0.02, 0.06), seamMat);
+      seam.position.set(-17.1, -1.045, sz);
+      g.add(seam);
+    }
+
     // White left-driveway vinyl privacy fence (visible in front2.jpg)
     const leftFence = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.5, 28.3), this.mats.trim);
-    leftFence.position.set(-34.6, 1.05, 2.35);
+    leftFence.position.set(-37.5, 1.05, 2.35);
     leftFence.castShadow = !isLow;
     leftFence.receiveShadow = true;
     g.add(leftFence);
@@ -3714,7 +3726,7 @@ export class HouseScene {
 
     // Exact 8ft wide x 10ft deep lean-to shed (8ft tall front -> 6ft tall rear),
     // front face aligned with back of house (z = -12.07), elevated on four 6"x6" posts with floor level to driveway!
-    const shedX = -29.4;
+    const shedX = -32.3;
     const shedW = 8.0;
     const shedFrontZ = -12.07;
     const shedBackZ = -22.07;
@@ -3766,10 +3778,10 @@ export class HouseScene {
     // Four 6"x6" (0.5 x 0.5 ft) wooden support posts down to backyard grade (y = -8.4)
     const shedPostGeo = new THREE.BoxGeometry(0.5, 7.3, 0.5);
     for (const [px, pz] of [
-      [-33.0, -12.45],
-      [-25.8, -12.45],
-      [-33.0, -21.65],
-      [-25.8, -21.65],
+      [-35.9, -12.45],
+      [-28.7, -12.45],
+      [-35.9, -21.65],
+      [-28.7, -21.65],
     ]) {
       const post = new THREE.Mesh(shedPostGeo, this.mats.wood);
       post.position.set(px, -4.75, pz);
@@ -4190,13 +4202,13 @@ export class HouseScene {
     this.setSeason(this.seasonMode);
 
     // Driveway Vehicles: Black Kia EV9 (inner/charger stall) & Gray Toyota Tacoma (outer/shed stall)
-    const ev9 = buildKiaEV9((m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk));
+    const ev9 = buildKiaEV9((m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk), this.options.quality);
     ev9.group.position.set(DRIVEWAY_STALLS.inner_charger.x, DRIVEWAY_STALLS.inner_charger.y, DRIVEWAY_STALLS.inner_charger.z);
     ev9.group.rotation.y = DRIVEWAY_STALLS.inner_charger.rotY;
     ev9.group.visible = false;
     g.add(ev9.group);
 
-    const tacoma = buildToyotaTacoma((m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk));
+    const tacoma = buildToyotaTacoma((m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk), this.options.quality);
     tacoma.group.position.set(DRIVEWAY_STALLS.outer_shed.x, DRIVEWAY_STALLS.outer_shed.y, DRIVEWAY_STALLS.outer_shed.z);
     tacoma.group.rotation.y = DRIVEWAY_STALLS.outer_shed.rotY;
     tacoma.group.visible = false;
@@ -4215,7 +4227,7 @@ export class HouseScene {
       g.add(m);
       this.interactiveMeshes.push(m);
     };
-    addOutdoorHit("driveway", "Driveway", 19.1, 34, -25.0, -1.04, 6.2);
+    addOutdoorHit("driveway", "Driveway", 22.0, 34, -26.45, -1.04, 6.2);
     addOutdoorHit("backyard", "Backyard", 56, 36, 18.0, -8.0, -30.5);
     addOutdoorHit("front_porch", "Front Porch", 10, 12, -7.8, 0.25, 18.5);
 
@@ -4595,7 +4607,7 @@ export class HouseScene {
 
   getRoomCameraPreset(areaId, view, isDesktopSidePanel = true, aspect = 1.6) {
     const outdoorBounds = {
-      driveway: { cx: -25.0, cz: 6.2, w: 20, d: 34, y: -1.0 },
+      driveway: { cx: -26.5, cz: 6.2, w: 22, d: 34, y: -1.0 },
       backyard: { cx: 18.0, cz: -30.5, w: 48, d: 34, y: -8.0 },
       front_porch: { cx: -7.8, cz: 16.5, w: 10, d: 12, y: 2.0 },
     };

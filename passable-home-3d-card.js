@@ -45722,11 +45722,11 @@ if (hmActive) {
 
 // src/vehicles-and-env.js
 var DRIVEWAY_STALLS = Object.freeze({
-  inner_charger: { x: -20, y: -1.08, z: 12.6, rotY: Math.PI },
-  // EV9 nose-in near mudroom/SPAN Drive
-  outer_shed: { x: -29.4, y: -1.08, z: -1.5, rotY: 0 },
-  // Tacoma backed-in near shed (~3.1ft from EV9, ~2.1ft from fence)
-  front_street: { x: -29.4, y: -1.08, z: 16.2, rotY: 0 }
+  inner_charger: { x: -22.9, y: -1.08, z: 12.6, rotY: Math.PI },
+  // EV9 clear of mudroom concrete walkway
+  outer_shed: { x: -32.3, y: -1.08, z: -1.5, rotY: 0 },
+  // Tacoma ~3.1ft from EV9, ~2.1ft from fence
+  front_street: { x: -32.3, y: -1.08, z: 16.2, rotY: 0 }
   // optional tandem front spot
 });
 var SPAN_CHARGER_PORT = new Vector3(-20.96, 2.85, 0.65);
@@ -45775,134 +45775,250 @@ function formatMinutes12h(totalMin) {
   const h12 = h24 % 12 || 12;
   return `${h12}:${String(min).padStart(2, "0")} ${ampm}`;
 }
-function buildProfileHull(pts, width, mat, bevel = { thickness: 0.22, size: 0.16, segments: 2 }) {
-  const shape = new Shape();
-  shape.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) {
-    shape.lineTo(pts[i][0], pts[i][1]);
+function makeCarPaintMat(hex, roughness, metalness, isLow) {
+  if (isLow) {
+    return new MeshStandardMaterial({ color: hex, roughness, metalness });
   }
-  shape.closePath();
-  const depth = Math.max(0.2, width - bevel.thickness * 2);
-  const geo = new ExtrudeGeometry(shape, {
-    depth,
-    bevelEnabled: true,
-    bevelThickness: bevel.thickness,
-    bevelSize: bevel.size,
-    bevelSegments: bevel.segments
+  return new MeshPhysicalMaterial({
+    color: hex,
+    roughness,
+    metalness,
+    clearcoat: 1,
+    clearcoatRoughness: 0.08
   });
-  geo.translate(0, 0, -depth / 2);
-  geo.rotateY(-Math.PI / 2);
+}
+function makeAutoSection(z, halfW, yBot, yMid, yTop, topHalfW, crown = 0.14, rockerInset = 0.16) {
+  const rW = Math.max(0.1, halfW - rockerInset);
+  const loY = yBot + (yMid - yBot) * 0.28;
+  const upY = yMid + (yTop - yMid) * 0.52;
+  const hiW = halfW * 0.94 + topHalfW * 0.06;
+  const midUpW = halfW * 0.56 + topHalfW * 0.44;
+  const tInnerW = topHalfW * 0.55;
+  const right = [
+    [0, yBot],
+    [rW * 0.58, yBot],
+    [rW, yBot + 0.08],
+    [halfW * 0.96, loY],
+    [halfW, yMid],
+    [hiW, yMid + (yTop - yMid) * 0.2],
+    [midUpW, upY],
+    [topHalfW, yTop],
+    [tInnerW, yTop + crown * 0.78],
+    [0, yTop + crown]
+  ];
+  const pts = [];
+  for (const p of right) pts.push([p[0], p[1], z]);
+  for (let i = right.length - 2; i >= 1; i--) pts.push([-right[i][0], right[i][1], z]);
+  return pts;
+}
+function buildLoftedSurface(stations, mat, { capFront = true, capRear = true, castShadow = true } = {}) {
+  const M = stations.length;
+  const N = stations[0].length;
+  const pos = [];
+  const idx = [];
+  for (let i = 0; i < M; i++) {
+    for (let j = 0; j < N; j++) {
+      const p = stations[i][j];
+      pos.push(p[0], p[1], p[2]);
+    }
+  }
+  for (let i = 0; i < M - 1; i++) {
+    for (let j = 0; j < N; j++) {
+      const jn = (j + 1) % N;
+      const a = i * N + j;
+      const b = (i + 1) * N + j;
+      const c = (i + 1) * N + jn;
+      const d = i * N + jn;
+      idx.push(a, d, c, a, c, b);
+    }
+  }
+  if (capRear) {
+    let cx = 0, cy = 0, cz = 0;
+    for (const p of stations[0]) {
+      cx += p[0];
+      cy += p[1];
+      cz += p[2];
+    }
+    cx /= N;
+    cy /= N;
+    cz /= N;
+    const ci = pos.length / 3;
+    pos.push(cx, cy, cz);
+    for (let j = 0; j < N; j++) {
+      const jn = (j + 1) % N;
+      idx.push(ci, jn, j);
+    }
+  }
+  if (capFront) {
+    let cx = 0, cy = 0, cz = 0;
+    const base = (M - 1) * N;
+    for (const p of stations[M - 1]) {
+      cx += p[0];
+      cy += p[1];
+      cz += p[2];
+    }
+    cx /= N;
+    cy /= N;
+    cz /= N;
+    const ci = pos.length / 3;
+    pos.push(cx, cy, cz);
+    for (let j = 0; j < N; j++) {
+      const jn = (j + 1) % N;
+      idx.push(ci, base + j, base + jn);
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
   const mesh = new Mesh(geo, mat);
-  mesh.castShadow = true;
+  mesh.castShadow = castShadow;
   mesh.receiveShadow = true;
   return mesh;
+}
+function offsetGlassStations(stations, offset = 0.035, yInsetTop = 0.2, yInsetBot = 0.16) {
+  return stations.map((st) => {
+    let minY = Infinity, maxY = -Infinity;
+    for (const p of st) {
+      if (p[1] < minY) minY = p[1];
+      if (p[1] > maxY) maxY = p[1];
+    }
+    const midY = (minY + maxY) * 0.5;
+    return st.map((p) => {
+      const sx = p[0] === 0 ? 0 : Math.sign(p[0]);
+      const t = (p[1] - minY) / Math.max(0.01, maxY - minY);
+      const ny = t > 0.7 ? Math.min(p[1], maxY - yInsetTop) : t < 0.25 ? Math.max(p[1], minY + yInsetBot) : p[1];
+      const nx = p[0] + sx * offset;
+      void midY;
+      return [nx, ny, p[2]];
+    });
+  });
 }
 function addDetailedWheel(parent, x, y, z, r, w, tireMat, rimMat, accentMat, style = "trd") {
   const wg = new Group();
   wg.position.set(x, y, z);
   const outSign = x >= 0 ? 1 : -1;
-  const tire = new Mesh(new CylinderGeometry(r, r, w, 20), tireMat);
+  const tire = new Mesh(new CylinderGeometry(r, r, w * 0.94, 24), tireMat);
   tire.rotation.z = Math.PI / 2;
   tire.castShadow = true;
   wg.add(tire);
-  const shoulderGeo = new TorusGeometry(r * 0.84, w * 0.18, 6, 20);
+  const shoulderGeo = new TorusGeometry(r * 0.85, w * 0.18, 8, 24);
   shoulderGeo.rotateY(Math.PI / 2);
-  const shoulder = new Mesh(shoulderGeo, tireMat);
-  shoulder.position.x = outSign * (w * 0.34);
-  shoulder.scale.set(0.55, 1, 1);
-  wg.add(shoulder);
+  for (const s of [-1, 1]) {
+    const sh = new Mesh(shoulderGeo, tireMat);
+    sh.position.x = s * (w * 0.36);
+    sh.scale.set(0.55, 1, 1);
+    wg.add(sh);
+  }
   const drum = new Mesh(
-    new CylinderGeometry(r * 0.66, r * 0.66, w + 0.03, 18),
+    new CylinderGeometry(r * 0.68, r * 0.68, w + 0.02, 20),
     accentMat
   );
   drum.rotation.z = Math.PI / 2;
   wg.add(drum);
-  const lipGeo = new TorusGeometry(r * 0.64, r * 0.055, 6, 20);
-  lipGeo.rotateY(Math.PI / 2);
-  const lip = new Mesh(lipGeo, rimMat);
-  lip.position.x = outSign * (w * 0.49);
-  wg.add(lip);
-  const faceX = outSign * (w * 0.51);
+  const faceX = outSign * (w * 0.5);
   if (style === "ev9_gt") {
-    const barGeo = new BoxGeometry(0.06, r * 1.18, r * 0.22);
+    const outerRingGeo = new TorusGeometry(r * 0.65, r * 0.052, 8, 24);
+    outerRingGeo.rotateY(Math.PI / 2);
+    const outerRing = new Mesh(outerRingGeo, rimMat);
+    outerRing.position.x = faceX;
+    wg.add(outerRing);
+    const bladeGeo = new BoxGeometry(0.08, r * 0.58, r * 0.34);
     for (let i = 0; i < 4; i++) {
-      const sp = new Mesh(barGeo, rimMat);
-      sp.position.x = faceX;
-      sp.rotation.x = i / 4 * Math.PI + Math.PI / 4;
-      wg.add(sp);
+      const a = i / 4 * Math.PI * 2 + Math.PI / 4;
+      const blade = new Mesh(bladeGeo, accentMat);
+      blade.position.set(faceX + outSign * 0.015, Math.sin(a) * r * 0.44, Math.cos(a) * r * 0.44);
+      blade.rotation.x = -a + Math.PI / 2;
+      wg.add(blade);
+      const trim = new Mesh(new BoxGeometry(0.09, r * 0.42, r * 0.07), rimMat);
+      trim.position.set(faceX + outSign * 0.02, Math.sin(a) * r * 0.42, Math.cos(a) * r * 0.42);
+      trim.rotation.x = -a + Math.PI / 2;
+      wg.add(trim);
     }
-    const ringSq = new TorusGeometry(r * 0.34, r * 0.045, 4, 4);
-    ringSq.rotateY(Math.PI / 2);
-    const sq = new Mesh(ringSq, rimMat);
-    sq.position.x = faceX + outSign * 0.02;
-    wg.add(sq);
+    const sqRingGeo = new TorusGeometry(r * 0.25, r * 0.045, 4, 4);
+    sqRingGeo.rotateY(Math.PI / 2);
+    const sqRing = new Mesh(sqRingGeo, rimMat);
+    sqRing.position.x = faceX + outSign * 0.025;
+    wg.add(sqRing);
   } else {
-    const spGeo = new BoxGeometry(0.07, r * 0.56, r * 0.14);
+    const lipGeo = new TorusGeometry(r * 0.63, r * 0.048, 8, 22);
+    lipGeo.rotateY(Math.PI / 2);
+    const lip = new Mesh(lipGeo, rimMat);
+    lip.position.x = faceX;
+    wg.add(lip);
+    const spGeo = new BoxGeometry(0.075, r * 0.54, r * 0.11);
     for (let i = 0; i < 6; i++) {
       const a = i / 6 * Math.PI * 2;
-      const sp = new Mesh(spGeo, rimMat);
-      sp.position.set(faceX, Math.sin(a) * r * 0.34, Math.cos(a) * r * 0.34);
-      sp.rotation.x = -a + Math.PI / 2;
-      wg.add(sp);
+      for (const d of [-0.07, 0.07]) {
+        const aa = a + d;
+        const sp = new Mesh(spGeo, rimMat);
+        sp.position.set(faceX + outSign * 0.01, Math.sin(aa) * r * 0.35, Math.cos(aa) * r * 0.35);
+        sp.rotation.x = -aa + Math.PI / 2;
+        wg.add(sp);
+      }
     }
   }
   const hub = new Mesh(
-    new CylinderGeometry(r * 0.16, r * 0.16, 0.09, 12),
+    new CylinderGeometry(r * 0.14, r * 0.14, 0.1, 12),
     rimMat
   );
   hub.rotation.z = Math.PI / 2;
-  hub.position.x = faceX + outSign * 0.015;
+  hub.position.x = faceX + outSign * 0.025;
   wg.add(hub);
   parent.add(wg);
 }
-function addFenderFlare(parent, x, y, z, r, tubeR, mat, flattenTop = false) {
-  const arcGeo = new TorusGeometry(r, tubeR, 6, 14, Math.PI);
+function addFenderFlare(parent, x, y, z, r, tubeR, flareMat, linerMat, flattenTop = false) {
+  const outSign = x >= 0 ? 1 : -1;
+  const liner = new Mesh(new CylinderGeometry(r * 0.96, r * 0.96, 0.65, 16), linerMat);
+  liner.rotation.z = Math.PI / 2;
+  liner.position.set(x - outSign * 0.34, y, z);
+  parent.add(liner);
+  const arcGeo = new TorusGeometry(r, tubeR, 8, 18, Math.PI);
   arcGeo.rotateY(Math.PI / 2);
-  const flare = new Mesh(arcGeo, mat);
-  flare.position.set(x, y, z);
-  flare.scale.set(0.65, flattenTop ? 0.88 : 1, 1.04);
+  const flare = new Mesh(arcGeo, flareMat);
+  flare.position.set(x + outSign * 0.04, y, z);
+  flare.scale.set(0.68, flattenTop ? 0.9 : 1, 1.04);
   parent.add(flare);
 }
-function buildKiaEV9(registerDevice) {
+function buildKiaEV9(registerDevice, quality = "auto") {
+  const isLow = quality === "low";
   const g = new Group();
   g.name = "vehicle_kia_ev9";
-  const bodyMat = new MeshStandardMaterial({
-    color: 1119257,
-    roughness: 0.18,
-    metalness: 0.74
-  });
-  const glossBlackMat = new MeshStandardMaterial({
-    color: 724241,
-    roughness: 0.14,
-    metalness: 0.55
-  });
-  const silverAccentMat = new MeshStandardMaterial({
-    color: 7041664,
-    roughness: 0.32,
-    metalness: 0.72
+  const bodyMat = makeCarPaintMat(856085, 0.16, 0.68, isLow);
+  const glossBlackMat = makeCarPaintMat(526861, 0.12, 0.55, isLow);
+  const silverTrimMat = new MeshStandardMaterial({
+    color: 9741240,
+    roughness: 0.28,
+    metalness: 0.78
   });
   const glassMat = new MeshStandardMaterial({
-    color: 989736,
-    roughness: 0.06,
-    metalness: 0.72,
+    color: 923684,
+    roughness: 0.05,
+    metalness: 0.76,
     transparent: true,
-    opacity: 0.9
+    opacity: 0.92
   });
-  const tireMat = new MeshStandardMaterial({ color: 1316377, roughness: 0.92 });
-  const rimMat = new MeshStandardMaterial({ color: 11384256, roughness: 0.24, metalness: 0.86 });
-  const rimDarkMat = new MeshStandardMaterial({ color: 1711652, roughness: 0.38, metalness: 0.65 });
+  const tireMat = new MeshStandardMaterial({ color: 1382171, roughness: 0.92 });
+  const rimCharcoalMat = new MeshStandardMaterial({ color: 2237997, roughness: 0.36, metalness: 0.65 });
+  const rimSilverMat = new MeshStandardMaterial({ color: 10200499, roughness: 0.26, metalness: 0.84 });
+  const linerMat = new MeshStandardMaterial({ color: 460810, roughness: 0.96 });
   const drlMat = new MeshStandardMaterial({
     color: 16317180,
     emissive: new Color(14742270),
+    emissiveIntensity: 0.82
+  });
+  const amberMat = new MeshStandardMaterial({
+    color: 16096779,
+    emissive: new Color(16096779),
     emissiveIntensity: 0.75
   });
   const tailMat = new MeshStandardMaterial({
     color: 12131356,
     emissive: new Color(15680580),
-    emissiveIntensity: 0.5
+    emissiveIntensity: 0.55
   });
   const cabinGlowMat = new MeshStandardMaterial({
-    color: 1318701,
+    color: 1120806,
     emissive: new Color(0),
     emissiveIntensity: 0,
     roughness: 0.25
@@ -45910,144 +46026,132 @@ function buildKiaEV9(registerDevice) {
   const portLedMat = new MeshStandardMaterial({
     color: 3718648,
     emissive: new Color(3718648),
-    emissiveIntensity: 0.2
+    emissiveIntensity: 0.22
   });
-  const lowerHull = buildProfileHull(
-    [
-      [-7.9, 1.38],
-      [7.95, 1.38],
-      [8.22, 1.95],
-      [8.12, 3.05],
-      [7.6, 3.38],
-      [4.05, 3.74],
-      [-7.65, 3.82],
-      [-8.16, 3.15],
-      [-8.12, 1.92]
-    ],
-    6.45,
-    bodyMat,
-    { thickness: 0.24, size: 0.16, segments: 2 }
-  );
+  const lowerStations = [
+    makeAutoSection(-8.15, 2.55, 1.52, 2.45, 3.22, 2.25, 0.08, 0.22),
+    makeAutoSection(-7.55, 3.08, 1.44, 2.52, 3.68, 2.75, 0.1, 0.18),
+    makeAutoSection(-6.1, 3.22, 1.4, 2.58, 3.84, 2.94, 0.1, 0.16),
+    makeAutoSection(-4.8, 3.24, 1.42, 2.6, 3.86, 2.96, 0.1, 0.16),
+    makeAutoSection(-2.5, 3.18, 1.38, 2.55, 3.84, 2.94, 0.1, 0.16),
+    makeAutoSection(0.5, 3.18, 1.38, 2.54, 3.82, 2.92, 0.1, 0.16),
+    makeAutoSection(3.6, 3.22, 1.4, 2.54, 3.78, 2.9, 0.11, 0.16),
+    makeAutoSection(5.2, 3.24, 1.42, 2.52, 3.68, 2.86, 0.14, 0.18),
+    makeAutoSection(6.85, 3.12, 1.44, 2.46, 3.46, 2.66, 0.15, 0.2),
+    makeAutoSection(7.85, 2.88, 1.48, 2.38, 3.26, 2.44, 0.12, 0.22),
+    makeAutoSection(8.22, 2.42, 1.56, 2.28, 3.06, 2.08, 0.08, 0.24)
+  ];
+  const lowerHull = buildLoftedSurface(lowerStations, bodyMat, { castShadow: !isLow });
   g.add(lowerHull);
-  const hoodCrown = new Mesh(new BoxGeometry(5.1, 0.16, 3.75), bodyMat);
-  hoodCrown.position.set(0, 3.56, 5.75);
-  hoodCrown.rotation.x = 0.085;
-  g.add(hoodCrown);
-  const rockerL = new Mesh(new BoxGeometry(0.18, 0.58, 9.1), glossBlackMat);
-  rockerL.position.set(-3.26, 1.56, 0);
-  const rockerR = rockerL.clone();
-  rockerR.position.x = 3.26;
-  const frontFascia = new Mesh(new BoxGeometry(6.18, 0.85, 0.45), glossBlackMat);
-  frontFascia.position.set(0, 1.72, 8.15);
-  const frontSplitter = new Mesh(new BoxGeometry(4.4, 0.22, 0.24), silverAccentMat);
-  frontSplitter.position.set(0, 1.38, 8.32);
-  const rearDiffuser = new Mesh(new BoxGeometry(6.18, 0.78, 0.42), glossBlackMat);
-  rearDiffuser.position.set(0, 1.7, -8.12);
-  const rearSkid = new Mesh(new BoxGeometry(4.2, 0.22, 0.22), silverAccentMat);
-  rearSkid.position.set(0, 1.4, -8.28);
-  g.add(rockerL, rockerR, frontFascia, frontSplitter, rearDiffuser, rearSkid);
-  const greenhouse = buildProfileHull(
-    [
-      [-7.85, 3.72],
-      [4, 3.7],
-      [1.82, 5.56],
-      [-7.25, 5.52],
-      [-7.92, 4.95]
-    ],
-    5.66,
-    cabinGlowMat,
-    { thickness: 0.2, size: 0.14, segments: 2 }
-  );
+  const ghStations = [
+    makeAutoSection(-7.75, 2.68, 3.66, 4.32, 4.92, 2.12, 0.08, 0.06),
+    makeAutoSection(-7.1, 2.9, 3.74, 4.65, 5.44, 2.28, 0.12, 0.05),
+    makeAutoSection(-4.5, 2.98, 3.76, 4.72, 5.56, 2.36, 0.14, 0.05),
+    makeAutoSection(-1.2, 3, 3.76, 4.74, 5.58, 2.38, 0.14, 0.05),
+    makeAutoSection(1.55, 2.98, 3.74, 4.72, 5.54, 2.34, 0.12, 0.05),
+    makeAutoSection(2.85, 2.94, 3.72, 4.35, 4.76, 2.52, 0.09, 0.05),
+    makeAutoSection(3.98, 2.88, 3.7, 3.86, 3.92, 2.64, 0.06, 0.05)
+  ];
+  const greenhouse = buildLoftedSurface(ghStations, cabinGlowMat, { castShadow: !isLow });
   g.add(greenhouse);
-  for (const sx of [-1, 1]) {
-    const winSide = buildProfileHull(
-      [
-        [-7.25, 3.88],
-        [3.52, 3.86],
-        [1.75, 5.26],
-        [-6.85, 5.22]
-      ],
-      0.1,
-      glassMat,
-      { thickness: 0.02, size: 0.02, segments: 1 }
-    );
-    winSide.position.x = sx * 2.84;
-    const beltTrim = new Mesh(new BoxGeometry(0.08, 0.09, 10.6), silverAccentMat);
-    beltTrim.position.set(sx * 2.9, 3.84, -1.85);
-    const bPillar = new Mesh(new BoxGeometry(0.11, 1.38, 0.34), glossBlackMat);
-    bPillar.position.set(sx * 2.87, 4.56, 0.15);
-    const cPillar = new Mesh(new BoxGeometry(0.11, 1.36, 0.42), glossBlackMat);
-    cPillar.position.set(sx * 2.87, 4.56, -3.55);
-    const hF = new Mesh(new BoxGeometry(0.08, 0.12, 0.62), silverAccentMat);
-    hF.position.set(sx * 3.24, 3.22, 0.85);
+  const glassBelt = buildLoftedSurface(
+    offsetGlassStations(ghStations.slice(0, 7), 0.032, 0.24, 0.12),
+    glassMat,
+    { capFront: false, capRear: false, castShadow: false }
+  );
+  g.add(glassBelt);
+  const spoiler = new Mesh(new BoxGeometry(4.58, 0.18, 0.95), glossBlackMat);
+  spoiler.position.set(0, 5.56, -7.25);
+  spoiler.rotation.x = -0.14;
+  const panoF = new Mesh(new BoxGeometry(3.6, 0.06, 2.55), glassMat);
+  panoF.position.set(0, 5.69, -0.3);
+  const panoR = new Mesh(new BoxGeometry(3.6, 0.06, 2.95), glassMat);
+  panoR.position.set(0, 5.69, -3.9);
+  g.add(spoiler, panoF, panoR);
+  for (const sx of [-2.12, 2.12]) {
+    const pedF = new Mesh(new BoxGeometry(0.18, 0.22, 0.65), glossBlackMat);
+    pedF.position.set(sx, 5.65, 0.85);
+    const pedR = new Mesh(new BoxGeometry(0.18, 0.22, 0.85), glossBlackMat);
+    pedR.position.set(sx, 5.65, -6.3);
+    const pedM = new Mesh(new BoxGeometry(0.16, 0.16, 0.45), glossBlackMat);
+    pedM.position.set(sx, 5.64, -2.8);
+    const railBar = new Mesh(new BoxGeometry(0.18, 0.1, 7.6), silverTrimMat);
+    railBar.position.set(sx, 5.79, -2.75);
+    const rockerSilver = new Mesh(new BoxGeometry(0.12, 0.36, 7.25), silverTrimMat);
+    rockerSilver.position.set(sx > 0 ? 3.08 : -3.08, 1.62, 0.05);
+    const hF = new Mesh(new BoxGeometry(0.08, 0.11, 0.58), silverTrimMat);
+    hF.position.set(sx > 0 ? 3.19 : -3.19, 3.24, 0.85);
     const hR = hF.clone();
     hR.position.z = -2.25;
-    const mirStalk = new Mesh(new BoxGeometry(0.32, 0.14, 0.22), glossBlackMat);
-    mirStalk.position.set(sx * 3.22, 3.65, 2.55);
-    const mirCap = new Mesh(new BoxGeometry(0.68, 0.34, 0.46), glossBlackMat);
-    mirCap.position.set(sx * 3.55, 3.74, 2.48);
-    g.add(winSide, beltTrim, bPillar, cPillar, hF, hR, mirStalk, mirCap);
+    const bPillar = new Mesh(new BoxGeometry(0.08, 1.25, 0.28), glossBlackMat);
+    bPillar.position.set(sx > 0 ? 2.74 : -2.74, 4.58, 0.2);
+    bPillar.rotation.z = sx > 0 ? 0.28 : -0.28;
+    const cPillar = new Mesh(new BoxGeometry(0.08, 1.22, 0.34), glossBlackMat);
+    cPillar.position.set(sx > 0 ? 2.72 : -2.72, 4.58, -3.55);
+    cPillar.rotation.z = sx > 0 ? 0.28 : -0.28;
+    const mirCap = new Mesh(new SphereGeometry(0.32, 10, 8), glossBlackMat);
+    mirCap.scale.set(1.25, 0.58, 0.82);
+    mirCap.position.set(sx > 0 ? 3.45 : -3.45, 3.82, 2.38);
+    g.add(pedF, pedR, pedM, railBar, rockerSilver, hF, hR, bPillar, cPillar, mirCap);
   }
-  const windshield = new Mesh(new BoxGeometry(5.1, 2.5, 0.08), glassMat);
-  windshield.position.set(0, 4.63, 2.92);
-  windshield.rotation.x = -0.84;
-  const rearGlass = new Mesh(new BoxGeometry(4.95, 1.55, 0.08), glassMat);
-  rearGlass.position.set(0, 4.6, -7.66);
-  rearGlass.rotation.x = 0.56;
-  g.add(windshield, rearGlass);
-  const roofCap = new Mesh(new BoxGeometry(5.32, 0.18, 9.25), bodyMat);
-  roofCap.position.set(0, 5.62, -2.72);
-  const spoiler = new Mesh(new BoxGeometry(5.38, 0.22, 1.05), glossBlackMat);
-  spoiler.position.set(0, 5.64, -7.52);
-  const panoF = new Mesh(new BoxGeometry(3.85, 0.06, 2.7), glassMat);
-  panoF.position.set(0, 5.72, -0.35);
-  const panoR = new Mesh(new BoxGeometry(3.85, 0.06, 3.1), glassMat);
-  panoR.position.set(0, 5.72, -4.05);
-  for (const sx of [-2.22, 2.22]) {
-    const rail = new Mesh(new BoxGeometry(0.18, 0.18, 8.15), glossBlackMat);
-    rail.position.set(sx, 5.78, -2.85);
-    g.add(rail);
-  }
-  g.add(roofCap, spoiler, panoF, panoR);
-  const badgeF = new Mesh(new BoxGeometry(0.92, 0.14, 0.08), silverAccentMat);
-  badgeF.position.set(0, 3.24, 8.18);
-  g.add(badgeF);
+  const browSilver = new Mesh(new BoxGeometry(4.2, 0.12, 0.12), silverTrimMat);
+  browSilver.position.set(0, 3.2, 8.06);
+  const kiaBadge = new Mesh(new BoxGeometry(0.95, 0.14, 0.06), silverTrimMat);
+  kiaBadge.position.set(0, 3.42, 7.62);
+  kiaBadge.rotation.x = 0.25;
+  const frontIntake = new Mesh(new BoxGeometry(4.65, 0.78, 0.24), glossBlackMat);
+  frontIntake.position.set(0, 1.84, 8.16);
+  const rearDiffuser = new Mesh(new BoxGeometry(4.8, 0.56, 0.24), glossBlackMat);
+  rearDiffuser.position.set(0, 1.72, -8.12);
+  const rearSilver = new Mesh(new BoxGeometry(3.8, 0.16, 0.18), silverTrimMat);
+  rearSilver.position.set(0, 1.5, -8.2);
+  g.add(browSilver, kiaBadge, frontIntake, rearDiffuser, rearSilver);
   for (const sx of [-1, 1]) {
-    const cubePod = new Mesh(new BoxGeometry(0.46, 0.92, 0.18), glossBlackMat);
-    cubePod.position.set(sx * 2.55, 2.64, 8.18);
-    const cubeTop = new Mesh(new BoxGeometry(0.26, 0.24, 0.1), drlMat);
-    cubeTop.position.set(sx * 2.55, 2.86, 8.27);
-    const cubeBot = cubeTop.clone();
-    cubeBot.position.y = 2.46;
-    const drlVert = new Mesh(new BoxGeometry(0.1, 1.08, 0.12), drlMat);
-    drlVert.position.set(sx * 2.88, 2.75, 8.16);
-    const drlHoriz = new Mesh(new BoxGeometry(0.95, 0.1, 0.12), drlMat);
-    drlHoriz.position.set(sx * 2.38, 3.22, 8.18);
-    const drlDiag = new Mesh(new BoxGeometry(0.65, 0.09, 0.12), drlMat);
-    drlDiag.position.set(sx * 1.72, 3.06, 8.2);
-    drlDiag.rotation.z = sx * 0.42;
-    for (let r = 0; r < 2; r++) {
-      for (let c = 0; c < 3; c++) {
-        const dot = new Mesh(new BoxGeometry(0.08, 0.08, 0.06), drlMat);
-        dot.position.set(sx * (0.95 + c * 0.22), 2.55 + r * 0.22, 8.21);
-        g.add(dot);
-      }
+    const skidWing = new Mesh(new BoxGeometry(1.15, 0.2, 0.26), silverTrimMat);
+    skidWing.position.set(sx * 2.02, 1.54, 8.16);
+    const cubePod = new Mesh(new BoxGeometry(0.4, 0.88, 0.18), glossBlackMat);
+    cubePod.position.set(sx * 2.38, 2.74, 8.14);
+    for (const cy of [2.98, 2.74, 2.5]) {
+      const cube = new Mesh(new BoxGeometry(0.2, 0.16, 0.09), drlMat);
+      cube.position.set(sx * 2.38, cy, 8.23);
+      g.add(cube);
     }
-    const tlMain = new Mesh(new BoxGeometry(0.14, 1.85, 0.14), tailMat);
-    tlMain.position.set(sx * 2.72, 3.72, -8.14);
-    const tlArm = new Mesh(new BoxGeometry(0.88, 0.13, 0.14), tailMat);
-    tlArm.position.set(sx * 2.28, 3.38, -8.18);
-    const tlUpper = new Mesh(new BoxGeometry(0.42, 0.12, 0.14), tailMat);
-    tlUpper.position.set(sx * 2.56, 4.6, -8.06);
-    g.add(cubePod, cubeTop, cubeBot, drlVert, drlHoriz, drlDiag, tlMain, tlArm, tlUpper);
+    const drlV = new Mesh(new BoxGeometry(0.09, 1.04, 0.1), drlMat);
+    drlV.position.set(sx * 2.66, 2.8, 8.06);
+    const drlH = new Mesh(new BoxGeometry(0.95, 0.09, 0.1), drlMat);
+    drlH.position.set(sx * 2.22, 2.28, 8.16);
+    const drlTop = new Mesh(new BoxGeometry(0.58, 0.08, 0.12), drlMat);
+    drlTop.position.set(sx * 2.66, 3.16, 7.66);
+    drlTop.rotation.y = sx * -0.58;
+    const amber = new Mesh(new BoxGeometry(0.1, 0.38, 0.16), amberMat);
+    amber.position.set(sx * 2.74, 2.86, 7.68);
+    for (const [dx, dy] of [
+      [1.72, 2.98],
+      [1.72, 2.76],
+      [1.72, 2.54],
+      [1.48, 2.87],
+      [1.48, 2.65],
+      [1.24, 2.76]
+    ]) {
+      const dot = new Mesh(new BoxGeometry(0.08, 0.08, 0.06), drlMat);
+      dot.position.set(sx * dx, dy, 8.22);
+      g.add(dot);
+    }
+    const tlMain = new Mesh(new BoxGeometry(0.14, 1.88, 0.14), tailMat);
+    tlMain.position.set(sx * 2.58, 3.68, -8.02);
+    const tlArm = new Mesh(new BoxGeometry(0.92, 0.12, 0.14), tailMat);
+    tlArm.position.set(sx * 2.15, 3.36, -8.08);
+    const tlTop = new Mesh(new BoxGeometry(0.42, 0.12, 0.14), tailMat);
+    tlTop.position.set(sx * 2.42, 4.56, -7.86);
+    g.add(skidWing, cubePod, drlV, drlH, drlTop, amber, tlMain, tlArm, tlTop);
   }
-  const portLed = new Mesh(new BoxGeometry(0.12, 0.44, 0.56), portLedMat);
-  portLed.position.set(-3.24, 2.75, -5.05);
+  const portLed = new Mesh(new BoxGeometry(0.12, 0.42, 0.56), portLedMat);
+  portLed.position.set(-3.2, 2.75, -5.05);
   g.add(portLed);
   for (const sx of [-2.96, 2.96]) {
     for (const sz of [-5.1, 5.1]) {
-      addDetailedWheel(g, sx, 1.28, sz, 1.28, 0.88, tireMat, rimMat, rimDarkMat, "ev9_gt");
-      addFenderFlare(g, sx + (sx > 0 ? 0.26 : -0.26), 1.4, sz, 1.56, 0.18, glossBlackMat, true);
+      addDetailedWheel(g, sx, 1.28, sz, 1.28, 0.88, tireMat, rimSilverMat, rimCharcoalMat, "ev9_gt");
+      addFenderFlare(g, sx + (sx > 0 ? 0.24 : -0.24), 1.38, sz, 1.56, 0.18, glossBlackMat, linerMat, true);
     }
   }
   if (registerDevice) {
@@ -46059,173 +46163,157 @@ function buildKiaEV9(registerDevice) {
     cabinGlowMat,
     portLedMat,
     drlMat,
-    chargePortLocal: new Vector3(-3.26, 2.75, -5.05)
+    chargePortLocal: new Vector3(-3.24, 2.75, -5.05)
   };
 }
-function buildToyotaTacoma(registerDevice) {
+function buildToyotaTacoma(registerDevice, quality = "auto") {
+  const isLow = quality === "low";
   const g = new Group();
   g.name = "vehicle_toyota_tacoma";
-  const bodyMat = new MeshStandardMaterial({
-    color: 4541008,
-    roughness: 0.28,
-    metalness: 0.66
-  });
-  const trimMat = new MeshStandardMaterial({
-    color: 1974566,
-    roughness: 0.78,
-    metalness: 0.16
-  });
-  const chromeMat = new MeshStandardMaterial({
-    color: 13949666,
-    roughness: 0.18,
-    metalness: 0.92
-  });
-  const tonneauMat = new MeshStandardMaterial({
-    color: 2369582,
-    roughness: 0.84,
-    metalness: 0.1
-  });
+  const bodyMat = makeCarPaintMat(4738647, 0.24, 0.68, isLow);
+  const trimMat = new MeshStandardMaterial({ color: 1842980, roughness: 0.78, metalness: 0.16 });
+  const chromeMat = new MeshStandardMaterial({ color: 14212838, roughness: 0.16, metalness: 0.94 });
+  const tonneauMat = new MeshStandardMaterial({ color: 2237995, roughness: 0.84, metalness: 0.1 });
   const glassMat = new MeshStandardMaterial({
     color: 1187115,
-    roughness: 0.07,
-    metalness: 0.68,
+    roughness: 0.06,
+    metalness: 0.72,
     transparent: true,
-    opacity: 0.89
+    opacity: 0.9
   });
   const tireMat = new MeshStandardMaterial({ color: 1316377, roughness: 0.95 });
-  const rimMat = new MeshStandardMaterial({ color: 11186877, roughness: 0.28, metalness: 0.82 });
-  const rimDarkMat = new MeshStandardMaterial({ color: 2566963, roughness: 0.45, metalness: 0.55 });
+  const rimMat = new MeshStandardMaterial({ color: 11713221, roughness: 0.26, metalness: 0.84 });
+  const rimDarkMat = new MeshStandardMaterial({ color: 2237997, roughness: 0.44, metalness: 0.56 });
+  const linerMat = new MeshStandardMaterial({ color: 460810, roughness: 0.96 });
   const hlMat = new MeshStandardMaterial({
     color: 16317180,
     emissive: new Color(16776171),
-    emissiveIntensity: 0.4
+    emissiveIntensity: 0.45
+  });
+  const amberMat = new MeshStandardMaterial({
+    color: 16096779,
+    emissive: new Color(16096779),
+    emissiveIntensity: 0.65
   });
   const tlMat = new MeshStandardMaterial({
     color: 12131356,
     emissive: new Color(15680580),
-    emissiveIntensity: 0.35
+    emissiveIntensity: 0.4
   });
   const plateMat = new MeshStandardMaterial({ color: 15263197, roughness: 0.55 });
-  const lowerHull = buildProfileHull(
-    [
-      [-8.55, 1.56],
-      [8.45, 1.5],
-      [8.68, 2.25],
-      [8.5, 3.32],
-      [7.85, 3.55],
-      [4.25, 3.82],
-      [-2.05, 3.82],
-      [-2.15, 3.68],
-      [-8.58, 3.68],
-      [-8.72, 2.35]
-    ],
-    6.15,
-    bodyMat,
-    { thickness: 0.2, size: 0.14, segments: 2 }
-  );
+  const lowerStations = [
+    makeAutoSection(-8.62, 2.58, 1.62, 2.58, 3.55, 2.42, 0.05, 0.18),
+    makeAutoSection(-8.05, 3, 1.54, 2.66, 3.68, 2.74, 0.05, 0.16),
+    makeAutoSection(-5.25, 3.08, 1.52, 2.7, 3.7, 2.82, 0.04, 0.16),
+    makeAutoSection(-2.12, 3.06, 1.52, 2.68, 3.72, 2.82, 0.04, 0.16),
+    makeAutoSection(-1.95, 3.06, 1.52, 2.68, 3.78, 2.84, 0.06, 0.16),
+    makeAutoSection(1.5, 3.06, 1.52, 2.66, 3.8, 2.84, 0.07, 0.16),
+    makeAutoSection(4.25, 3.08, 1.54, 2.66, 3.78, 2.82, 0.12, 0.18),
+    makeAutoSection(5.45, 3.1, 1.56, 2.64, 3.7, 2.78, 0.14, 0.18),
+    makeAutoSection(7.2, 2.98, 1.56, 2.56, 3.52, 2.58, 0.12, 0.2),
+    makeAutoSection(8.2, 2.78, 1.6, 2.46, 3.36, 2.34, 0.09, 0.22),
+    makeAutoSection(8.68, 2.28, 1.68, 2.32, 3.16, 1.92, 0.06, 0.22)
+  ];
+  const lowerHull = buildLoftedSurface(lowerStations, bodyMat, { castShadow: !isLow });
   g.add(lowerHull);
-  const hoodBulge = new Mesh(new BoxGeometry(3.8, 0.16, 3.6), bodyMat);
-  hoodBulge.position.set(0, 3.74, 6.08);
-  hoodBulge.rotation.x = 0.068;
-  g.add(hoodBulge);
-  const bedSeamGap = new Mesh(new BoxGeometry(6.22, 2.02, 0.1), trimMat);
-  bedSeamGap.position.set(0, 2.68, -2.08);
-  g.add(bedSeamGap);
-  const cab = buildProfileHull(
-    [
-      [-1.98, 3.72],
-      [4.22, 3.7],
-      [2.32, 5.72],
-      [-1.62, 5.72],
-      [-1.98, 4.95]
-    ],
-    5.48,
-    bodyMat,
-    { thickness: 0.2, size: 0.14, segments: 2 }
-  );
+  const bedGap = new Mesh(new BoxGeometry(6.04, 1.96, 0.1), trimMat);
+  bedGap.position.set(0, 2.72, -2.06);
+  g.add(bedGap);
+  const cabStations = [
+    makeAutoSection(-1.95, 2.82, 3.74, 4.65, 5.56, 2.22, 0.12, 0.04),
+    makeAutoSection(-1.45, 2.88, 3.76, 4.76, 5.74, 2.24, 0.14, 0.04),
+    makeAutoSection(0.65, 2.9, 3.78, 4.78, 5.76, 2.26, 0.14, 0.04),
+    makeAutoSection(2.35, 2.86, 3.76, 4.74, 5.7, 2.2, 0.12, 0.04),
+    makeAutoSection(3.45, 2.82, 3.76, 4.3, 4.74, 2.4, 0.09, 0.04),
+    makeAutoSection(4.28, 2.78, 3.74, 3.84, 3.9, 2.54, 0.05, 0.04)
+  ];
+  const cab = buildLoftedSurface(cabStations, bodyMat, { castShadow: !isLow });
   g.add(cab);
-  const sharkFin = new Mesh(new ConeGeometry(0.18, 0.44, 4), trimMat);
-  sharkFin.position.set(0, 6.04, -0.95);
+  const glassBelt = buildLoftedSurface(
+    offsetGlassStations(cabStations, 0.032, 0.22, 0.16),
+    glassMat,
+    { capFront: false, capRear: false, castShadow: false }
+  );
+  g.add(glassBelt);
+  const sharkFin = new Mesh(new ConeGeometry(0.16, 0.42, 4), trimMat);
+  sharkFin.position.set(0, 6.02, -0.95);
   sharkFin.scale.set(0.55, 1, 1.4);
-  g.add(sharkFin);
-  const thirdBrake = new Mesh(new BoxGeometry(1.15, 0.16, 0.1), tlMat);
-  thirdBrake.position.set(0, 5.45, -1.96);
-  g.add(thirdBrake);
-  const windshield = new Mesh(new BoxGeometry(4.95, 2.38, 0.08), glassMat);
-  windshield.position.set(0, 4.74, 3.3);
-  windshield.rotation.x = -0.76;
-  const rearCabWin = new Mesh(new BoxGeometry(4.7, 1.25, 0.08), glassMat);
-  rearCabWin.position.set(0, 4.66, -1.98);
-  g.add(windshield, rearCabWin);
+  const thirdBrake = new Mesh(new BoxGeometry(1.1, 0.15, 0.1), tlMat);
+  thirdBrake.position.set(0, 5.52, -1.96);
+  g.add(sharkFin, thirdBrake);
   for (const sx of [-1, 1]) {
-    const winSide = buildProfileHull(
-      [
-        [-1.62, 3.92],
-        [3.65, 3.9],
-        [2.16, 5.38],
-        [-1.55, 5.38]
-      ],
-      0.1,
-      glassMat,
-      { thickness: 0.02, size: 0.02, segments: 1 }
-    );
-    winSide.position.x = sx * 2.75;
-    const bPillar = new Mesh(new BoxGeometry(0.11, 1.48, 0.34), trimMat);
-    bPillar.position.set(sx * 2.78, 4.64, 0.45);
-    const mirStalk = new Mesh(new BoxGeometry(0.35, 0.16, 0.22), trimMat);
-    mirStalk.position.set(sx * 3.02, 3.95, 2.42);
-    const mirHead = new Mesh(new BoxGeometry(0.76, 0.48, 0.42), trimMat);
-    mirHead.position.set(sx * 3.38, 4.06, 2.32);
-    const handleF = new Mesh(new BoxGeometry(0.12, 0.16, 0.56), bodyMat);
-    handleF.position.set(sx * 3.1, 3.34, 1.05);
-    const handleR = handleF.clone();
-    handleR.position.z = -1.15;
-    g.add(winSide, bPillar, mirStalk, mirHead, handleF, handleR);
+    const outX = sx > 0 ? 1 : -1;
+    const bPillar = new Mesh(new BoxGeometry(0.08, 1.42, 0.3), trimMat);
+    bPillar.position.set(outX * 2.66, 4.72, 0.48);
+    bPillar.rotation.z = outX * 0.26;
+    const mirStalk = new Mesh(new BoxGeometry(0.32, 0.14, 0.22), trimMat);
+    mirStalk.position.set(outX * 2.98, 4.02, 2.42);
+    const mirCap = new Mesh(new SphereGeometry(0.34, 10, 8), bodyMat);
+    mirCap.scale.set(1.22, 0.65, 0.72);
+    mirCap.position.set(outX * 3.32, 4.12, 2.34);
+    const hF = new Mesh(new BoxGeometry(0.1, 0.14, 0.52), trimMat);
+    hF.position.set(outX * 3.06, 3.32, 1.05);
+    const hR = hF.clone();
+    hR.position.z = -1.1;
+    const badge = new Mesh(new BoxGeometry(0.06, 0.11, 0.95), chromeMat);
+    badge.position.set(outX * 3.08, 2.38, 1.48);
+    const railTube = new Mesh(new CylinderGeometry(0.11, 0.11, 6.2, 10), trimMat);
+    railTube.rotation.x = Math.PI / 2;
+    railTube.position.set(outX * 2.98, 1.38, 0.55);
+    for (const sz of [1.85, -0.55]) {
+      const hoop = new Mesh(new BoxGeometry(0.34, 0.32, 1.15), trimMat);
+      hoop.position.set(outX * 3.08, 1.18, sz);
+      g.add(hoop);
+    }
+    g.add(bPillar, mirStalk, mirCap, hF, hR, badge, railTube);
   }
-  const bedCover = new Mesh(new BoxGeometry(5.68, 0.22, 6.22), tonneauMat);
+  const bedCover = new Mesh(new BoxGeometry(5.52, 0.2, 6.18), tonneauMat);
   bedCover.position.set(0, 3.74, -5.36);
-  const bedSeam1 = new Mesh(new BoxGeometry(5.72, 0.09, 0.12), trimMat);
-  bedSeam1.position.set(0, 3.86, -3.5);
+  const bedSeam1 = new Mesh(new BoxGeometry(5.56, 0.08, 0.12), trimMat);
+  bedSeam1.position.set(0, 3.85, -3.5);
   const bedSeam2 = bedSeam1.clone();
   bedSeam2.position.z = -5.5;
   g.add(bedCover, bedSeam1, bedSeam2);
-  const grilleOuter = new Mesh(new BoxGeometry(3.88, 1.24, 0.2), chromeMat);
-  grilleOuter.position.set(0, 2.86, 8.64);
-  const grilleInner = new Mesh(new BoxGeometry(3.52, 0.96, 0.22), trimMat);
-  grilleInner.position.set(0, 2.86, 8.67);
-  for (const gy of [2.62, 2.86, 3.1]) {
-    const bar = new Mesh(new BoxGeometry(3.45, 0.09, 0.24), rimDarkMat);
-    bar.position.set(0, gy, 8.68);
+  const grilleBezel = new Mesh(new BoxGeometry(3.72, 1.18, 0.2), chromeMat);
+  grilleBezel.position.set(0, 2.76, 8.62);
+  const grilleInner = new Mesh(new BoxGeometry(3.36, 0.9, 0.22), trimMat);
+  grilleInner.position.set(0, 2.76, 8.65);
+  for (const gy of [2.52, 2.76, 3]) {
+    const bar = new Mesh(new BoxGeometry(3.32, 0.08, 0.24), chromeMat);
+    bar.position.set(0, gy, 8.66);
     g.add(bar);
   }
   const emblem = new Mesh(new CylinderGeometry(0.24, 0.24, 0.08, 12), chromeMat);
   emblem.rotation.x = Math.PI / 2;
   emblem.scale.set(1.35, 1, 0.92);
-  emblem.position.set(0, 2.88, 8.79);
-  const bumperF = new Mesh(new BoxGeometry(6.18, 0.56, 0.55), trimMat);
-  bumperF.position.set(0, 1.54, 8.58);
-  const plate = new Mesh(new BoxGeometry(1.05, 0.52, 0.08), plateMat);
-  plate.position.set(0, 1.98, 8.8);
-  const bumperR = new Mesh(new BoxGeometry(6.24, 0.64, 0.62), trimMat);
-  bumperR.position.set(0, 1.58, -8.62);
-  const tailgateHandle = new Mesh(new BoxGeometry(0.88, 0.24, 0.12), trimMat);
-  tailgateHandle.position.set(0, 3.12, -8.72);
-  g.add(grilleOuter, grilleInner, emblem, bumperF, plate, bumperR, tailgateHandle);
+  emblem.position.set(0, 2.76, 8.79);
+  const bumperF = new Mesh(new BoxGeometry(5.58, 0.46, 0.48), trimMat);
+  bumperF.position.set(0, 1.62, 8.58);
+  const plate = new Mesh(new BoxGeometry(1.02, 0.48, 0.08), plateMat);
+  plate.position.set(0, 2.02, 8.78);
+  const bumperR = new Mesh(new BoxGeometry(5.78, 0.56, 0.56), trimMat);
+  bumperR.position.set(0, 1.62, -8.6);
+  const tailgateHandle = new Mesh(new BoxGeometry(0.84, 0.22, 0.12), trimMat);
+  tailgateHandle.position.set(0, 3.08, -8.68);
+  g.add(grilleBezel, grilleInner, emblem, bumperF, plate, bumperR, tailgateHandle);
   for (const sx of [-1, 1]) {
-    const hl = new Mesh(new BoxGeometry(1.08, 0.44, 0.22), hlMat);
-    hl.position.set(sx * 2.42, 3.05, 8.62);
-    hl.rotation.y = sx * -0.14;
-    const fog = new Mesh(new CylinderGeometry(0.2, 0.2, 0.12, 10), hlMat);
+    const hl = new Mesh(new BoxGeometry(0.88, 0.38, 0.2), hlMat);
+    hl.position.set(sx * 2.12, 2.94, 8.42);
+    hl.rotation.y = sx * -0.32;
+    const amber = new Mesh(new BoxGeometry(0.22, 0.34, 0.14), amberMat);
+    amber.position.set(sx * 2.46, 2.94, 8.18);
+    amber.rotation.y = sx * -0.62;
+    const fog = new Mesh(new CylinderGeometry(0.18, 0.18, 0.12, 10), hlMat);
     fog.rotation.x = Math.PI / 2;
-    fog.position.set(sx * 2.38, 1.9, 8.72);
-    const tl = new Mesh(new BoxGeometry(0.42, 1.12, 0.16), tlMat);
-    tl.position.set(sx * 2.86, 2.86, -8.66);
-    g.add(hl, fog, tl);
+    fog.position.set(sx * 2.26, 1.98, 8.62);
+    const tl = new Mesh(new BoxGeometry(0.4, 1.06, 0.18), tlMat);
+    tl.position.set(sx * 2.74, 2.86, -8.56);
+    g.add(hl, amber, fog, tl);
   }
-  for (const sx of [-2.92, 2.92]) {
+  for (const sx of [-2.9, 2.9]) {
     for (const sz of [-5.25, 5.45]) {
       addDetailedWheel(g, sx, 1.34, sz, 1.34, 0.94, tireMat, rimMat, rimDarkMat, "trd");
-      addFenderFlare(g, sx + (sx > 0 ? 0.24 : -0.24), 1.46, sz, 1.62, 0.22, trimMat, false);
+      addFenderFlare(g, sx + (sx > 0 ? 0.2 : -0.2), 1.48, sz, 1.62, 0.22, trimMat, linerMat, false);
     }
   }
   if (registerDevice) {
@@ -46268,9 +46356,9 @@ function buildEVChargingCable(parent) {
     }
     const p0 = SPAN_CHARGER_PORT.clone();
     const p1 = p0.clone().lerp(endWorldPos, 0.28);
-    p1.y = -0.82;
+    p1.y = -0.35;
     const p2 = p0.clone().lerp(endWorldPos, 0.72);
-    p2.y = -0.86;
+    p2.y = -0.45;
     const p3 = endWorldPos.clone();
     curve = new CatmullRomCurve3([p0, p1, p2, p3]);
     tubeMesh = new Mesh(new TubeGeometry(curve, 24, 0.11, 6, false), cableMat);
@@ -46522,10 +46610,10 @@ function buildCameraFovCones(parent, quality = "auto") {
       entity_id: "camera.driveway",
       origin: [-15, 8.3, 12.1],
       groundQuad: [
-        [-17.6, -1, 18.2],
-        [-17.6, -1, 1.8],
-        [-34.3, -1, -11.5],
-        [-34.4, -1, 22.8]
+        [-17.2, -1, 18.2],
+        [-17.2, -1, 1.8],
+        [-37.2, -1, -11.5],
+        [-37.3, -1, 22.8]
       ],
       motionEntities: [
         "binary_sensor.driveway_person_occupancy",
@@ -50035,12 +50123,22 @@ var HouseScene = class {
       color: 12762806,
       roughness: 0.88
     });
-    const driveway = new Mesh(new BoxGeometry(19.1, 0.2, 36.4), dwMat);
-    driveway.position.set(-25, -1.18, 6.2);
+    const driveway = new Mesh(new BoxGeometry(22, 0.2, 36.4), dwMat);
+    driveway.position.set(-26.45, -1.18, 6.2);
     driveway.receiveShadow = true;
     g.add(driveway);
+    const mudWalkway = new Mesh(new BoxGeometry(3.35, 0.22, 20.5), this.mats.concrete);
+    mudWalkway.position.set(-17.1, -1.16, 14.35);
+    mudWalkway.receiveShadow = true;
+    g.add(mudWalkway);
+    const seamMat = new MeshStandardMaterial({ color: 9407620, roughness: 0.95 });
+    for (let sz = 6.6; sz <= 23; sz += 3.2) {
+      const seam = new Mesh(new BoxGeometry(3.36, 0.02, 0.06), seamMat);
+      seam.position.set(-17.1, -1.045, sz);
+      g.add(seam);
+    }
     const leftFence = new Mesh(new BoxGeometry(0.28, 4.5, 28.3), this.mats.trim);
-    leftFence.position.set(-34.6, 1.05, 2.35);
+    leftFence.position.set(-37.5, 1.05, 2.35);
     leftFence.castShadow = !isLow;
     leftFence.receiveShadow = true;
     g.add(leftFence);
@@ -50053,7 +50151,7 @@ var HouseScene = class {
       lid.position.set(bx, 1.92, -11.5);
       g.add(bin, lid);
     }
-    const shedX = -29.4;
+    const shedX = -32.3;
     const shedW = 8;
     const shedFrontZ = -12.07;
     const shedBackZ = -22.07;
@@ -50105,10 +50203,10 @@ var HouseScene = class {
     g.add(dwShed, dwShedRim, shedFascia, shedRoofTop, dwShedDoorFrame, dwShedDoor);
     const shedPostGeo = new BoxGeometry(0.5, 7.3, 0.5);
     for (const [px2, pz2] of [
-      [-33, -12.45],
-      [-25.8, -12.45],
-      [-33, -21.65],
-      [-25.8, -21.65]
+      [-35.9, -12.45],
+      [-28.7, -12.45],
+      [-35.9, -21.65],
+      [-28.7, -21.65]
     ]) {
       const post = new Mesh(shedPostGeo, this.mats.wood);
       post.position.set(px2, -4.75, pz2);
@@ -50462,12 +50560,12 @@ var HouseScene = class {
     );
     this._forest = this._buildSeasonalForest(g, getTerrainY, isLow);
     this.setSeason(this.seasonMode);
-    const ev9 = buildKiaEV9((m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk));
+    const ev9 = buildKiaEV9((m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk), this.options.quality);
     ev9.group.position.set(DRIVEWAY_STALLS.inner_charger.x, DRIVEWAY_STALLS.inner_charger.y, DRIVEWAY_STALLS.inner_charger.z);
     ev9.group.rotation.y = DRIVEWAY_STALLS.inner_charger.rotY;
     ev9.group.visible = false;
     g.add(ev9.group);
-    const tacoma = buildToyotaTacoma((m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk));
+    const tacoma = buildToyotaTacoma((m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk), this.options.quality);
     tacoma.group.position.set(DRIVEWAY_STALLS.outer_shed.x, DRIVEWAY_STALLS.outer_shed.y, DRIVEWAY_STALLS.outer_shed.z);
     tacoma.group.rotation.y = DRIVEWAY_STALLS.outer_shed.rotY;
     tacoma.group.visible = false;
@@ -50483,7 +50581,7 @@ var HouseScene = class {
       g.add(m);
       this.interactiveMeshes.push(m);
     };
-    addOutdoorHit("driveway", "Driveway", 19.1, 34, -25, -1.04, 6.2);
+    addOutdoorHit("driveway", "Driveway", 22, 34, -26.45, -1.04, 6.2);
     addOutdoorHit("backyard", "Backyard", 56, 36, 18, -8, -30.5);
     addOutdoorHit("front_porch", "Front Porch", 10, 12, -7.8, 0.25, 18.5);
     this._compass = buildCompassAndSunArc(
@@ -50815,7 +50913,7 @@ var HouseScene = class {
   }
   getRoomCameraPreset(areaId, view, isDesktopSidePanel = true, aspect2 = 1.6) {
     const outdoorBounds = {
-      driveway: { cx: -25, cz: 6.2, w: 20, d: 34, y: -1 },
+      driveway: { cx: -26.5, cz: 6.2, w: 22, d: 34, y: -1 },
       backyard: { cx: 18, cz: -30.5, w: 48, d: 34, y: -8 },
       front_porch: { cx: -7.8, cz: 16.5, w: 10, d: 12, y: 2 }
     };
@@ -51523,7 +51621,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "2.0.2";
+var CARD_VERSION = "2.0.3";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
