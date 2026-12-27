@@ -94,7 +94,8 @@
       <button id="btn-motion">Driveway Alert: Off</button>
       <button id="btn-music">Music: Playing</button>
       <button id="btn-floods">Floods: 100%</button>
-      <button id="btn-wled">WLED Bright: 100%</button>
+      <button id="btn-wled">WLED Bright: 25%</button>
+      <button id="btn-photo-preset">Photo Preset: None</button>
     </div>
 
     <div class="card-wrap">
@@ -141,12 +142,12 @@
         "light.workshop_main_lights": { state: "on", attributes: { friendly_name: "Workshop Lights", brightness: 255, supported_color_modes: ["onoff"] } },
         "light.basement_storage_room_lights": { state: "off", attributes: { friendly_name: "Storage Lights", supported_color_modes: ["onoff"] } },
 
-        // Exterior lights
-        "light.front_porch": { state: "on", attributes: { friendly_name: "Front Porch", brightness: 255, rgb_color: [139, 255, 179] } },
-        "light.light_string_left_side": { state: "on", attributes: { friendly_name: "Left Eave Lights", rgb_color: [255, 0, 0], brightness: 140, effect: "Twinklefox" } },
-"select.light_string_left_side_color_palette": { state: "* Colors Only", attributes: {} },
-        "light.light_string_right_side": { state: "on", attributes: { friendly_name: "Right Eave Lights", rgb_color: [255, 0, 0], brightness: 140, effect: "Twinklefox" } },
-"select.light_string_right_side_color_palette": { state: "* Colors Only", attributes: {} },
+        // Exterior lights (matched to live HA settings from the 7 night reference photos)
+        "light.front_porch": { state: "on", attributes: { friendly_name: "Front Porch", brightness: 255, color_mode: "color_temp", color_temp_kelvin: 2000, rgb_color: [255, 137, 14] } },
+        "light.light_string_left_side": { state: "on", attributes: { friendly_name: "Left Eave Lights", color_mode: "color_temp", color_temp_kelvin: 2693, rgb_color: [255, 166, 87], brightness: 64, effect: "Solid" } },
+        "select.light_string_left_side_color_palette": { state: "* Colors Only", attributes: {} },
+        "light.light_string_right_side": { state: "on", attributes: { friendly_name: "Right Eave Lights", color_mode: "color_temp", color_temp_kelvin: 2693, rgb_color: [255, 166, 87], brightness: 64, effect: "Solid" } },
+        "select.light_string_right_side_color_palette": { state: "* Colors Only", attributes: {} },
         "light.driveway_floodlight": { state: "off", attributes: { friendly_name: "Driveway Floodlight" } },
         "light.driveway_camera_floodlight_floodlight": { state: "on", attributes: { friendly_name: "Driveway Camera Floodlight", brightness: 255, color_temp_kelvin: 5000 } },
         "light.back_deck_deck_lights": { state: "on", attributes: { friendly_name: "Back Deck Lights", brightness: 200 } },
@@ -460,9 +461,9 @@
       };
 
       const wledModes = [
-        { label: "WLED Bright: 100%", state: "on", brightness: 255 },
+        { label: "WLED Bright: 25%", state: "on", brightness: 64 },
         { label: "WLED Bright: 50%", state: "on", brightness: 128 },
-        { label: "WLED Bright: 20%", state: "on", brightness: 51 },
+        { label: "WLED Bright: 100%", state: "on", brightness: 255 },
         { label: "WLED Bright: Off", state: "off", brightness: 0 },
       ];
       let wledIdx = 0;
@@ -481,6 +482,62 @@
         }
         e.target.textContent = m.label;
         pushHass();
+      };
+
+      const photoPresets = [
+        { label: "1: BY Off", byFlood: "off", byStrings: "off", dwFlood: "off", pos: [36, 4, 15], target: [26, -3, -24] },
+        { label: "2: BY Flood", byFlood: "on", byStrings: "off", dwFlood: "off", pos: [36, 4, 15], target: [26, -3, -24] },
+        { label: "3: BY Flood+Strings", byFlood: "on", byStrings: "on", dwFlood: "off", pos: [36, 4, 15], target: [26, -3, -24] },
+        { label: "4: BY Strings", byFlood: "off", byStrings: "on", dwFlood: "off", pos: [36, 4, 15], target: [26, -3, -24] },
+        { label: "5: DW Flood Off", byFlood: "off", byStrings: "off", dwFlood: "off", pos: [-35, 9, 32], target: [-20, 6, 4] },
+        { label: "6: DW Flood On", byFlood: "off", byStrings: "off", dwFlood: "on", pos: [-35, 9, 32], target: [-20, 6, 4] },
+        { label: "7: Front WLED", byFlood: "off", byStrings: "on", dwFlood: "off", pos: [4, 7, 46], target: [1, 7, 12] },
+      ];
+      let presetIdx = -1;
+      document.getElementById("btn-photo-preset").onclick = (e) => {
+        presetIdx = (presetIdx + 1) % photoPresets.length;
+        const p = photoPresets[presetIdx];
+        states["sun.sun"] = { state: "below_horizon", attributes: { elevation: -22, azimuth: 205 } };
+        document.body.classList.add("dark");
+        states["light.light_string_left_side"] = {
+          ...states["light.light_string_left_side"],
+          state: "on",
+          attributes: { ...states["light.light_string_left_side"].attributes, brightness: 64, color_mode: "color_temp", color_temp_kelvin: 2693, effect: "Solid" },
+        };
+        states["light.light_string_right_side"] = {
+          ...states["light.light_string_right_side"],
+          state: "on",
+          attributes: { ...states["light.light_string_right_side"].attributes, brightness: 64, color_mode: "color_temp", color_temp_kelvin: 2693, effect: "Solid" },
+        };
+        states["light.front_porch"] = {
+          ...states["light.front_porch"],
+          state: "on",
+          attributes: { ...states["light.front_porch"].attributes, brightness: 255, color_mode: "color_temp", color_temp_kelvin: 2000 },
+        };
+        states["light.backyard_camera_floodlight_floodlight"] = {
+          ...states["light.backyard_camera_floodlight_floodlight"],
+          state: p.byFlood,
+          attributes: { ...states["light.backyard_camera_floodlight_floodlight"].attributes, brightness: 255 },
+        };
+        states["light.backyard_switch_string_lights"] = {
+          ...states["light.backyard_switch_string_lights"],
+          state: p.byStrings,
+        };
+        states["light.driveway_camera_floodlight_floodlight"] = {
+          ...states["light.driveway_camera_floodlight_floodlight"],
+          state: p.dwFlood,
+          attributes: { ...states["light.driveway_camera_floodlight_floodlight"].attributes, brightness: 255 },
+        };
+        pushHass();
+        if (card._camera && card._controls) {
+          card._cameraAnim = null;
+          card._camera.position.set(p.pos[0], p.pos[1], p.pos[2]);
+          card._controls.target.set(p.target[0], p.target[1], p.target[2]);
+          card._controls.update();
+          card._requestRender?.();
+        }
+        e.target.textContent = `Photo Preset: ${p.label}`;
+        logEl.textContent = `Photo Preset -> ${p.label}`;
       };
     </script>
   </body>

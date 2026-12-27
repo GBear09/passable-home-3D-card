@@ -43328,6 +43328,45 @@ function createLightGlowTexture() {
   tex.needsUpdate = true;
   return tex;
 }
+function createFloodStarburstTexture() {
+  const size = 256;
+  const half = size / 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0, "rgba(255, 255, 255, 1.0)");
+  grad.addColorStop(0.12, "rgba(245, 250, 255, 0.65)");
+  grad.addColorStop(0.38, "rgba(225, 240, 255, 0.18)");
+  grad.addColorStop(1, "rgba(225, 240, 255, 0.0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 14; i++) {
+    const isLong = i % 2 === 0;
+    const len = isLong ? 118 : 82;
+    const alpha = isLong ? 0.34 : 0.18;
+    ctx.save();
+    ctx.translate(half, half);
+    ctx.rotate(i * Math.PI / 7);
+    const rg = ctx.createLinearGradient(0, 0, len, 0);
+    rg.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+    rg.addColorStop(0.45, `rgba(235, 246, 255, ${(alpha * 0.45).toFixed(3)})`);
+    rg.addColorStop(1, "rgba(225, 240, 255, 0.0)");
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.moveTo(0, -1.1);
+    ctx.lineTo(len, -0.2);
+    ctx.lineTo(len, 0.2);
+    ctx.lineTo(0, 1.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  const tex = new CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
 function createPowerwallFaceTexture() {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
@@ -43432,6 +43471,7 @@ function createTextureLibrary() {
     gravel: createGravelTexture(3, 5),
     wood: createWoodTexture(1, 1),
     lightGlow: createLightGlowTexture(),
+    floodStarburst: createFloodStarburstTexture(),
     powerwallFace: createPowerwallFaceTexture(),
     spanFace: createSpanFaceTexture(),
     houseNumber20: createHouseNumberTexture("20")
@@ -46003,19 +46043,25 @@ function buildKiaEV9(registerDevice, quality = "auto") {
   const rimSilverMat = new MeshStandardMaterial({ color: 10200499, roughness: 0.26, metalness: 0.84 });
   const linerMat = new MeshStandardMaterial({ color: 460810, roughness: 0.96 });
   const drlMat = new MeshStandardMaterial({
-    color: 16317180,
+    color: 14410990,
+    roughness: 0.18,
+    metalness: 0.25,
     emissive: new Color(14742270),
-    emissiveIntensity: 0.82
+    emissiveIntensity: 0
   });
   const amberMat = new MeshStandardMaterial({
-    color: 16096779,
+    color: 14251782,
+    roughness: 0.18,
+    metalness: 0.25,
     emissive: new Color(16096779),
-    emissiveIntensity: 0.75
+    emissiveIntensity: 0
   });
   const tailMat = new MeshStandardMaterial({
-    color: 12131356,
+    color: 10033947,
+    roughness: 0.18,
+    metalness: 0.25,
     emissive: new Color(15680580),
-    emissiveIntensity: 0.55
+    emissiveIntensity: 0
   });
   const cabinGlowMat = new MeshStandardMaterial({
     color: 1120806,
@@ -46163,6 +46209,8 @@ function buildKiaEV9(registerDevice, quality = "auto") {
     cabinGlowMat,
     portLedMat,
     drlMat,
+    amberMat,
+    tailMat,
     chargePortLocal: new Vector3(-3.24, 2.75, -5.05)
   };
 }
@@ -46186,19 +46234,25 @@ function buildToyotaTacoma(registerDevice, quality = "auto") {
   const rimDarkMat = new MeshStandardMaterial({ color: 2237997, roughness: 0.44, metalness: 0.56 });
   const linerMat = new MeshStandardMaterial({ color: 460810, roughness: 0.96 });
   const hlMat = new MeshStandardMaterial({
-    color: 16317180,
+    color: 14410990,
+    roughness: 0.18,
+    metalness: 0.25,
     emissive: new Color(16776171),
-    emissiveIntensity: 0.45
+    emissiveIntensity: 0
   });
   const amberMat = new MeshStandardMaterial({
-    color: 16096779,
+    color: 14251782,
+    roughness: 0.18,
+    metalness: 0.25,
     emissive: new Color(16096779),
-    emissiveIntensity: 0.65
+    emissiveIntensity: 0
   });
   const tlMat = new MeshStandardMaterial({
-    color: 12131356,
+    color: 10033947,
+    roughness: 0.18,
+    metalness: 0.25,
     emissive: new Color(15680580),
-    emissiveIntensity: 0.4
+    emissiveIntensity: 0
   });
   const plateMat = new MeshStandardMaterial({ color: 15263197, roughness: 0.55 });
   const lowerStations = [
@@ -46979,7 +47033,8 @@ function getBounds2(poly) {
   };
 }
 function kelvinToRGB(kelvin) {
-  const temp = Math.max(1500, Math.min(9e3, Number(kelvin))) / 100;
+  const k = Math.max(1500, Math.min(9e3, Number(kelvin)));
+  const temp = k / 100;
   let r, g, b;
   if (temp <= 66) {
     r = 255;
@@ -46991,7 +47046,12 @@ function kelvinToRGB(kelvin) {
     b = 255;
   }
   const clamp3 = (v) => Math.max(0, Math.min(255, v)) / 255;
-  return new Color(clamp3(r), clamp3(g), clamp3(b));
+  const col = new Color(clamp3(r), clamp3(g), clamp3(b));
+  if (k >= 2400 && k <= 3500) {
+    const t = Math.sin((k - 2400) / 1100 * Math.PI);
+    col.lerp(new Color(1, 0.9, 0.72), 0.36 * Math.max(0.25, t));
+  }
+  return col;
 }
 function hsToRGB(h, s) {
   const col = new Color();
@@ -47015,6 +47075,9 @@ function xyToRGB(x, y) {
 function parseLightColor(stateObj) {
   if (!stateObj || stateObj.state !== "on") return new Color(0);
   const attrs = stateObj.attributes || {};
+  if (attrs.color_mode === "color_temp" && Number.isFinite(attrs.color_temp_kelvin)) {
+    return kelvinToRGB(attrs.color_temp_kelvin);
+  }
   if (Array.isArray(attrs.rgb_color) && attrs.rgb_color.length === 3) {
     return new Color(attrs.rgb_color[0] / 255, attrs.rgb_color[1] / 255, attrs.rgb_color[2] / 255);
   }
@@ -47042,6 +47105,12 @@ function getLightBrightness(stateObj) {
   if (!stateObj || stateObj.state !== "on") return 0;
   const b = stateObj.attributes?.brightness;
   if (Number.isFinite(b)) return Math.pow(Math.max(0.02, Math.min(1, b / 255)), 0.85);
+  return 1;
+}
+function getWledBrightness(stateObj) {
+  if (!stateObj || stateObj.state !== "on") return 0;
+  const b = stateObj.attributes?.brightness;
+  if (Number.isFinite(b)) return Math.pow(Math.max(0.02, Math.min(1, b / 255)), 0.48);
   return 1;
 }
 function resolveEntityState(states, primaryId, fallbackIds = null) {
@@ -47288,6 +47357,7 @@ var HouseScene = class {
     this.deviceIndicators = [];
     this.exteriorLights = [];
     this.wledRuns = [];
+    this.porchGlassMat = null;
     this.isAnimating = false;
     this.isRobotAnimating = false;
     this._robotRig = null;
@@ -47744,7 +47814,7 @@ var HouseScene = class {
     this.fillLight = new DirectionalLight(12768496, 0.48);
     this.fillLight.position.set(-28, 22, -26);
     this.root.add(this.fillLight);
-    const poolSize = this.options.quality === "low" ? 3 : this.options.quality === "high" ? 10 : 6;
+    const poolSize = this.options.quality === "low" ? 4 : this.options.quality === "high" ? 12 : 9;
     for (let i = 0; i < poolSize; i++) {
       const pl = new PointLight(16769202, 0, 20, 1.65);
       pl.castShadow = false;
@@ -48148,29 +48218,29 @@ var HouseScene = class {
     const extPools = [
       {
         entity_id: "light.front_porch",
-        pos: [-7.8, 5.8, 17.5],
+        pos: [-7.8, 5, 17.4],
         radius: 22,
         decay: 1.45,
-        scale: 0.95,
-        splash: { pos: [-7.8, -1.03, 19.5], w: 13, d: 14, rotX: -Math.PI / 2 }
+        scale: 0.56,
+        splash: { pos: [-7.8, -1.03, 19.6], w: 14, d: 15, rotX: -Math.PI / 2, opacityScale: 0.42 }
       },
       {
         entity_id: "light.driveway_camera_floodlight_floodlight",
         fallback_ids: ["light.driveway_floodlight"],
-        pos: [-24.5, 7.2, 7.5],
-        radius: 46,
-        decay: 1.3,
-        scale: 1.5,
-        splash: { pos: [-26.5, -1.03, 7], w: 26, d: 32, rotX: -Math.PI / 2 }
+        pos: [-23, 9.5, 13.5],
+        radius: 62,
+        decay: 1.08,
+        scale: 2.15,
+        splash: { pos: [-25.5, -1.03, 6.5], w: 34, d: 40, rotX: -Math.PI / 2, opacityScale: 0.38 }
       },
       {
         entity_id: "light.backyard_camera_floodlight_floodlight",
         fallback_ids: ["light.backyard_floodlight"],
-        pos: [31.5, 5.5, -12],
-        radius: 50,
-        decay: 1.25,
-        scale: 1.5,
-        splash: { pos: [34, -7.2, -14], w: 28, d: 32, rotX: -Math.PI / 2 - 0.14 }
+        pos: [27.5, 8.2, -10.5],
+        radius: 72,
+        decay: 1.05,
+        scale: 2.25,
+        splash: { pos: [31.5, -7.6, -16.5], w: 42, d: 46, rotX: -Math.PI / 2 - 0.14, opacityScale: 0.35 }
       },
       {
         entity_id: "light.back_deck_deck_lights",
@@ -48178,23 +48248,24 @@ var HouseScene = class {
         radius: 24,
         decay: 1.45,
         scale: 0.85,
-        splash: { pos: [13.5, -0.1, -15.2], w: 18, d: 9, rotX: -Math.PI / 2 }
+        splash: { pos: [13.5, -0.1, -15.2], w: 18, d: 9, rotX: -Math.PI / 2, opacityScale: 0.55 }
       },
       {
         entity_id: "light.backyard_switch_string_lights",
-        pos: [33, -2.5, -26.5],
-        radius: 40,
-        decay: 1.3,
-        scale: 1.05,
-        splash: { pos: [34.5, -10.12, -28.5], w: 24, d: 24, rotX: -Math.PI / 2 }
+        fixedColor: 16760427,
+        pos: [16.5, 3.2, -16.8],
+        radius: 30,
+        decay: 1.35,
+        scale: 0.92
       },
       {
         entity_id: "light.backyard_switch_string_lights",
-        pos: [22.5, 1.5, -11.5],
-        radius: 28,
-        decay: 1.4,
-        scale: 0.8,
-        splash: { pos: [24.5, -7.8, -14], w: 16, d: 16, rotX: -Math.PI / 2 }
+        fixedColor: 16760427,
+        pos: [30.5, -0.5, -28.5],
+        radius: 48,
+        decay: 1.22,
+        scale: 1.15,
+        splash: { pos: [31, -10.12, -28], w: 30, d: 28, rotX: -Math.PI / 2, opacityScale: 0.42 }
       },
       {
         entity_id: "light.outdoor_shower_string_lights",
@@ -48202,21 +48273,23 @@ var HouseScene = class {
         radius: 20,
         decay: 1.4,
         scale: 0.95,
-        splash: { pos: [-1.3, -8.02, -15.3], w: 9.5, d: 9.5, rotX: -Math.PI / 2 }
+        splash: { pos: [-1.3, -8.02, -15.3], w: 9.5, d: 9.5, rotX: -Math.PI / 2, opacityScale: 0.55 }
       },
       {
         entity_id: "light.light_string_left_side",
-        pos: [-13.5, 10.5, 13.5],
-        radius: 36,
-        decay: 1.4,
-        scale: 0.72
+        isWled: true,
+        pos: [-17.5, 7.8, 5.2],
+        radius: 26,
+        decay: 1.45,
+        scale: 0.56
       },
       {
         entity_id: "light.light_string_right_side",
-        pos: [13.5, 10.5, 13.5],
-        radius: 36,
-        decay: 1.4,
-        scale: 0.72
+        isWled: true,
+        pos: [6, 7.2, 14],
+        radius: 34,
+        decay: 1.38,
+        scale: 0.48
       }
     ];
     for (const ep of extPools) {
@@ -48225,7 +48298,7 @@ var HouseScene = class {
       if (ep.splash) {
         splashMat = new MeshBasicMaterial({
           map: this.textures.lightGlow,
-          color: 16769202,
+          color: ep.fixedColor || 16769202,
           transparent: true,
           opacity: 0,
           blending: AdditiveBlending,
@@ -48245,6 +48318,9 @@ var HouseScene = class {
       this.lightFixtures.push({
         entity_id: ep.entity_id,
         fallback_ids: ep.fallback_ids || null,
+        fixedColor: ep.fixedColor ? new Color(ep.fixedColor) : null,
+        isWled: Boolean(ep.isWled),
+        opacityScale: ep.splash?.opacityScale ?? 1,
         floorIndex: -1,
         area_id: null,
         localPos: new Vector3(ep.pos[0], ep.pos[1], ep.pos[2]),
@@ -49359,6 +49435,21 @@ var HouseScene = class {
       roughness: 0.32,
       metalness: 0.78
     });
+    this.porchGlassMat = new MeshStandardMaterial({
+      color: 9419222,
+      roughness: 0.14,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.52,
+      emissive: new Color(0),
+      emissiveIntensity: 0
+    });
+    this.porchGlassMat.userData = {
+      fadeGroupRef: this.extFadeUniforms.uFloorFade,
+      floorFadePatched: false,
+      heatmapPatched: false
+    };
+    patchMaterialWithFloorFade(this.porchGlassMat, this.extFadeUniforms);
     const porchFloor = makeTiledBox(porchW + 0.35, 1.45, porchD + 0.15, this.mats.brickStep, 3, true);
     porchFloor.position.set(porchX, 0.2 - 1.45 / 2, porchZ + 0.05);
     g.add(porchFloor);
@@ -49420,7 +49511,7 @@ var HouseScene = class {
       const winTop = 6;
       const winH = winTop - winBot;
       const winCY = (winBot + winTop) / 2;
-      const glassPane = new Mesh(new BoxGeometry(width - 0.14, winH - 0.08, 0.06), this.mats.glass);
+      const glassPane = new Mesh(new BoxGeometry(width - 0.14, winH - 0.08, 0.06), this.porchGlassMat);
       glassPane.position.set(0, winCY, -0.02);
       bg.add(glassPane);
       const sL = new Mesh(new BoxGeometry(bar, winH, frameD), this.mats.trim);
@@ -49443,7 +49534,7 @@ var HouseScene = class {
       const trTop = 7.12;
       const trH = trTop - trBot;
       const trCY = (trBot + trTop) / 2;
-      const trGlass = new Mesh(new BoxGeometry(width - 0.12, trH - 0.06, 0.06), this.mats.glass);
+      const trGlass = new Mesh(new BoxGeometry(width - 0.12, trH - 0.06, 0.06), this.porchGlassMat);
       trGlass.position.set(0, trCY, -0.02);
       const trTopBar = new Mesh(new BoxGeometry(width + 0.04, 0.12, frameD), this.mats.trim);
       trTopBar.position.set(0, trTop + 0.04, 0);
@@ -49487,7 +49578,7 @@ var HouseScene = class {
     doorFrameL.position.set(porchX - 1.12, 3.04, doorZ + 0.04);
     const doorFrameR = new Mesh(new BoxGeometry(0.14, 5.68, 0.18), this.mats.trim);
     doorFrameR.position.set(porchX + 1.12, 3.04, doorZ + 0.04);
-    const doorLite = new Mesh(new BoxGeometry(1.15, 1.85, 0.14), this.mats.glass);
+    const doorLite = new Mesh(new BoxGeometry(1.15, 1.85, 0.14), this.porchGlassMat);
     doorLite.position.set(porchX, 4.42, doorZ + 0.01);
     for (const pxOff of [-0.46, 0.46]) {
       const pRec = new Mesh(new BoxGeometry(0.68, 1.65, 0.04), trimInsetMat);
@@ -49509,7 +49600,7 @@ var HouseScene = class {
     const numPlaque = new Mesh(new BoxGeometry(0.95, 0.34, 0.04), numMat);
     numPlaque.position.set(porchX, 6.135, porchFrontZ - 0.09);
     g.add(doorHeader, numPlaque);
-    const dTrGlass = new Mesh(new BoxGeometry(doorOpenW - 0.12, 0.74, 0.06), this.mats.glass);
+    const dTrGlass = new Mesh(new BoxGeometry(doorOpenW - 0.12, 0.74, 0.06), this.porchGlassMat);
     dTrGlass.position.set(porchX, 6.72, porchFrontZ - 0.26);
     const dTrTop = new Mesh(new BoxGeometry(doorOpenW + 0.16, 0.14, 0.24), this.mats.trim);
     dTrTop.position.set(porchX, 7.14, porchFrontZ - 0.24);
@@ -49741,7 +49832,7 @@ var HouseScene = class {
   }
   _addExteriorLightFixtures(g, porchX, porchZ, mainMinX, mainMaxX, mainMinZ, mainMaxZ, soffitY) {
     const glowTex = this.textures.lightGlow;
-    const mkBulb = (x, y, z, r = 0.2, color = 16769184, glowScale = 0) => {
+    const mkBulb = (x, y, z, r = 0.2, color = 16769184, glowScale = 0, glowMap = glowTex) => {
       const mat = new MeshStandardMaterial({
         color: 16777215,
         emissive: new Color(color),
@@ -49753,7 +49844,7 @@ var HouseScene = class {
       let glowMat = null;
       if (glowScale > 0) {
         glowMat = new SpriteMaterial({
-          map: glowTex,
+          map: glowMap,
           color,
           transparent: true,
           opacity: 0,
@@ -49768,7 +49859,7 @@ var HouseScene = class {
       }
       return { mesh: m, mat, glowMat };
     };
-    const porchBulb = mkBulb(porchX, 5.82, porchZ + 1.7, 0.32, 16766346, 6.5);
+    const porchBulb = mkBulb(porchX, 6.45, porchZ + 0.45, 0.24, 16758886, 3);
     this.exteriorLights.push({
       entity_id: "light.front_porch",
       mats: [porchBulb.mat],
@@ -49776,7 +49867,7 @@ var HouseScene = class {
     });
     const washTex = (() => {
       const cw = 128;
-      const ch = 128;
+      const ch = 256;
       const cv = document.createElement("canvas");
       cv.width = cw;
       cv.height = ch;
@@ -49786,15 +49877,23 @@ var HouseScene = class {
         const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
         return u * u * (3 - 2 * u);
       };
+      const d0 = 0.038;
+      const coneSlope = 0.56;
       for (let y = 0; y < ch; y++) {
         const t = y / (ch - 1);
-        const sigma = 0.068 + 0.39 * Math.pow(t, 0.78);
-        const diffuse = 1 / (1 + 2.4 * t) * Math.pow(1 - t, 1.5) * smooth(0, 0.05, t);
+        const rcone = d0 + coneSlope * Math.pow(t, 0.82);
+        const halfW = rcone > d0 ? Math.sqrt(Math.max(0, rcone * rcone - d0 * d0)) : 5e-3;
+        const blur = 0.022 + 0.24 * Math.pow(t, 0.88);
+        const topCut = smooth(8e-3, 0.042, t);
+        const vertFade = 0.34 / Math.pow(1 + 2.6 * t, 1.18) * Math.pow(1 - t, 0.85);
+        const crownSigma = 0.055 + 0.22 * t;
+        const crownEnv = smooth(0.012, 0.048, t) * (1 - smooth(0.06, 0.28, t));
         for (let x = 0; x < cw; x++) {
           const dx = Math.abs((x + 0.5) / cw - 0.5);
-          const gHoriz = Math.exp(-0.5 * (dx / sigma) * (dx / sigma));
-          const edge = 1 - smooth(0.32, 0.49, dx);
-          const a = Math.min(1, gHoriz * edge * diffuse * 1.25);
+          const arch = 1 - smooth(Math.max(0, halfW - blur * 0.45), halfW + blur, dx);
+          const crown = Math.exp(-0.5 * (dx / crownSigma) * (dx / crownSigma)) * crownEnv;
+          const edgeWindow = 1 - smooth(0.36, 0.495, dx);
+          const a = Math.min(1, (arch * vertFade + crown * 0.62) * topCut * edgeWindow);
           const idx = (y * cw + x) * 4;
           img.data[idx] = 255;
           img.data[idx + 1] = 255;
@@ -49808,8 +49907,7 @@ var HouseScene = class {
       return tex;
     })();
     const washGeo = new PlaneGeometry(1, 1);
-    const WASH_W = 7.2;
-    const WASH_H = 8.4;
+    const haloGeo = new PlaneGeometry(1.45, 1.45);
     const hitMat = new MeshBasicMaterial({
       transparent: true,
       opacity: 0,
@@ -49817,29 +49915,36 @@ var HouseScene = class {
     });
     const addInstancedLightRun = (runs, r, colorHex, entityId, meta = null) => {
       const positions = [];
-      for (const { pts, spacing } of runs) {
-        const normalFor = (a, b) => {
-          const dx = b[0] - a[0];
-          const dz = b[2] - a[2];
-          if (Math.abs(dz) < Math.abs(dx)) return [0, (a[2] + b[2]) / 2 >= 0 ? 1 : -1];
-          return [(a[0] + b[0]) / 2 >= 0 ? 1 : -1, 0];
-        };
-        let lastN = [0, 1];
+      for (const run of runs) {
+        const {
+          pts,
+          spacing = 1.75,
+          normal = [0, 1],
+          wallCoord = null,
+          washW = 6.4,
+          washH = 9.2,
+          minY = -1.2,
+          minYFn = null
+        } = run;
         for (let i = 0; i < pts.length - 1; i++) {
           const a = pts[i];
           const b = pts[i + 1];
-          lastN = normalFor(a, b);
           const dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-          const count2 = Math.max(2, Math.round(dist / spacing));
+          const count2 = run.count || Math.max(2, Math.round(dist / spacing));
           for (let k = 0; k < count2; k++) {
-            const t = k / count2;
+            const t = pts.length === 2 && run.includeEnd !== false && count2 > 1 ? k / (count2 - 1) : k / count2;
             positions.push({
               p: [
                 a[0] + (b[0] - a[0]) * t,
                 a[1] + (b[1] - a[1]) * t,
                 a[2] + (b[2] - a[2]) * t
               ],
-              n: lastN
+              n: normal,
+              wallCoord,
+              washW,
+              washH,
+              minY,
+              minYFn
             });
           }
           if (meta && dist > 0.2) {
@@ -49857,12 +49962,32 @@ var HouseScene = class {
             this._registerLightTarget(hitCyl, entityId, meta.label, meta.popupKey, meta.embedEntities);
           }
         }
-        const last = pts[pts.length - 1];
-        positions.push({ p: [last[0], last[1], last[2]], n: lastN });
+        if (!(pts.length === 2 && run.includeEnd !== false)) {
+          const last = pts[pts.length - 1];
+          positions.push({
+            p: [last[0], last[1], last[2]],
+            n: normal,
+            wallCoord,
+            washW,
+            washH,
+            minY,
+            minYFn
+          });
+        }
       }
       const count = positions.length;
       const bulbMat = new MeshBasicMaterial({ color: 16777215, toneMapped: false });
       const bulbInst = new InstancedMesh(new SphereGeometry(r, 8, 8), bulbMat, count);
+      const haloMat = new MeshBasicMaterial({
+        map: glowTex,
+        color: 16777215,
+        transparent: true,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide,
+        toneMapped: false
+      });
+      const haloInst = new InstancedMesh(haloGeo, haloMat, count);
       const washMat = new MeshBasicMaterial({
         map: washTex,
         color: 16777215,
@@ -49874,25 +49999,39 @@ var HouseScene = class {
       const washInst = new InstancedMesh(washGeo, washMat, count);
       const dummy = new Object3D();
       const dark = new Color(2763825);
-      positions.forEach(({ p, n }, idx) => {
+      const zeroCol = new Color(0, 0, 0);
+      positions.forEach(({ p, n, wallCoord, washW, washH, minY, minYFn }, idx) => {
         dummy.position.set(p[0], p[1], p[2]);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         bulbInst.setMatrixAt(idx, dummy.matrix);
         bulbInst.setColorAt(idx, dark);
-        dummy.position.set(p[0] + n[0] * 0.03, p[1] - WASH_H / 2 - 0.1, p[2] + n[1] * 0.03);
+        dummy.position.set(p[0], p[1] + 0.04, p[2]);
+        dummy.rotation.set(Math.PI / 2, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        haloInst.setMatrixAt(idx, dummy.matrix);
+        haloInst.setColorAt(idx, zeroCol);
+        const wx = n[0] !== 0 && wallCoord !== null ? wallCoord : p[0] + n[0] * 0.045;
+        const wz = n[1] !== 0 && wallCoord !== null ? wallCoord : p[2] + n[1] * 0.045;
+        const clampMinY = minYFn ? minYFn(p[0], p[2]) : minY;
+        const actualH = Math.max(1.8, Math.min(washH, p[1] - 0.04 - clampMinY));
+        dummy.position.set(wx, p[1] - actualH / 2 - 0.04, wz);
         dummy.rotation.set(0, Math.atan2(n[0], n[1]), 0);
-        dummy.scale.set(WASH_W, WASH_H, 1);
+        dummy.scale.set(washW, actualH, 1);
         dummy.updateMatrix();
         washInst.setMatrixAt(idx, dummy.matrix);
-        washInst.setColorAt(idx, new Color(0, 0, 0));
+        washInst.setColorAt(idx, zeroCol);
       });
       bulbInst.instanceMatrix.needsUpdate = true;
+      haloInst.instanceMatrix.needsUpdate = true;
       washInst.instanceMatrix.needsUpdate = true;
+      haloInst.visible = false;
       washInst.visible = false;
+      haloInst.renderOrder = 2;
       washInst.renderOrder = 2;
-      g.add(bulbInst, washInst);
+      g.add(bulbInst, haloInst, washInst);
       if (meta) {
         this._registerLightTarget(bulbInst, entityId, meta.label, meta.popupKey, meta.embedEntities);
       }
@@ -49900,6 +50039,7 @@ var HouseScene = class {
         entity_id: entityId,
         count,
         bulbInst,
+        haloInst,
         washInst,
         cfg: null,
         on: false,
@@ -49921,73 +50061,131 @@ var HouseScene = class {
     };
     addInstancedLightRun(
       [
+        // Mudroom left eave (~7 pucks)
         {
-          pts: [
-            [-21.75, 8.42, -11.7],
-            [-21.75, 8.42, 2.9],
-            [-14.8, 8.42, 2.9]
-          ],
-          spacing: 2.6
+          pts: [[-21.58, 8.44, -11.3], [-21.58, 8.44, 2.55]],
+          spacing: 1.95,
+          normal: [-1, 0],
+          wallCoord: -21.06,
+          washW: 6.2,
+          washH: 9.2,
+          minY: -1.05
         },
+        // Mudroom front eave (~4 pucks)
         {
-          pts: [
-            [-15.7, 8.9, -13.6],
-            [-15.7, 20.5, -6.85],
-            [-15.7, 24.35, 0.05],
-            [-15.7, 20.5, 6.95],
-            [-15.7, 8.9, 13.7]
-          ],
-          spacing: 2.6
+          pts: [[-20.85, 8.44, 2.75], [-15.35, 8.44, 2.75]],
+          spacing: 1.75,
+          normal: [0, 1],
+          wallCoord: 2.225,
+          washW: 5.8,
+          washH: 9.2,
+          minY: -1.05
         },
+        // Left Gambrel Gable Rake (back slope -> peak -> front slope, matching Photo 5)
         {
           pts: [
-            [-15.7, 8.52, 13.85],
-            [-11.8, 8.52, 13.85],
-            [-11.8, 7.8, 16.65],
-            [-3.8, 7.8, 16.65]
+            [-15.45, 9.25, -13.2],
+            [-15.45, 20.55, -6.85],
+            [-15.45, 24.32, 0.05],
+            [-15.45, 20.55, 6.95],
+            [-15.45, 9.25, 13.3]
           ],
-          spacing: 2.2
+          spacing: 1.85,
+          normal: [-1, 0],
+          wallCoord: -14.825,
+          washW: 6.8,
+          washH: 13.2,
+          minYFn: (_x2, z) => z >= -12.1 && z <= 3.25 ? 9.05 : -1.05
+        },
+        // Main front eave left of porch (2-3 pucks)
+        {
+          pts: [[-14.35, 8.54, 13.35], [-12.15, 8.54, 13.35]],
+          spacing: 1.6,
+          normal: [0, 1],
+          wallCoord: 12.56,
+          washW: 6.2,
+          washH: 9.4,
+          minY: -1.05
+        },
+        // Front porch vestibule left cornice (3 pucks)
+        {
+          pts: [[-11.82, 7.86, 12.95], [-11.82, 7.86, 16.05]],
+          spacing: 1.5,
+          normal: [-1, 0],
+          wallCoord: -11.58,
+          washW: 4,
+          washH: 3.6,
+          minY: 3.8
+        },
+        // Front porch vestibule front cornice (5 pucks, Photo 7)
+        {
+          pts: [[-10.95, 7.86, 16.68], [-4.65, 7.86, 16.68]],
+          spacing: 1.57,
+          count: 5,
+          normal: [0, 1],
+          wallCoord: 16.46,
+          washW: 4.2,
+          washH: 3.6,
+          minY: 3.8
+        },
+        // Front porch vestibule right cornice (3 pucks)
+        {
+          pts: [[-3.78, 7.86, 16.05], [-3.78, 7.86, 12.95]],
+          spacing: 1.5,
+          normal: [1, 0],
+          wallCoord: -4.02,
+          washW: 4,
+          washH: 3.6,
+          minY: 3.8
         }
       ],
-      0.16,
-      10084607,
+      0.15,
+      16767908,
       "light.light_string_left_side",
       permLightMeta
     );
     addInstancedLightRun(
       [
+        // Main front eave right of porch (12 pucks, Photo 7)
         {
-          pts: [
-            [-3.8, 8.52, 13.85],
-            [14.5, 8.52, 13.85]
-          ],
-          spacing: 2.6
+          pts: [[-3.35, 8.54, 13.35], [13.95, 8.54, 13.35]],
+          spacing: 1.57,
+          count: 12,
+          normal: [0, 1],
+          wallCoord: 12.56,
+          washW: 6.4,
+          washH: 9.4,
+          minY: -1.05
         },
+        // Playroom front eave (5 pucks, Photos 1 & 7)
         {
-          pts: [
-            [14.5, 8.22, 13],
-            [23.95, 8.22, 13],
-            [23.95, 8.22, -2.75]
-          ],
-          spacing: 2.6
+          pts: [[15.15, 8.24, 13.02], [22.65, 8.24, 13.02]],
+          spacing: 1.85,
+          count: 5,
+          normal: [0, 1],
+          wallCoord: 12.56,
+          washW: 6.2,
+          washH: 9.2,
+          minY: -1.15
         },
+        // Playroom right eave (9 pucks, Photos 1-4; unlit upper right gable omitted to match photos)
         {
-          pts: [
-            [15.3, 8.9, 13.7],
-            [15.3, 20.5, 6.95],
-            [15.3, 24.35, 0.05],
-            [15.3, 20.5, -6.85],
-            [15.3, 8.9, -13.6]
-          ],
-          spacing: 2.6
+          pts: [[23.82, 8.24, 11.95], [23.82, 8.24, -1.75]],
+          spacing: 1.7,
+          count: 9,
+          normal: [1, 0],
+          wallCoord: 23.295,
+          washW: 6.2,
+          washH: 9.4,
+          minY: -2.2
         }
       ],
-      0.16,
-      16762496,
+      0.15,
+      16767908,
       "light.light_string_right_side",
       permLightMeta
     );
-    const dwBulb = mkBulb(-15.1, 8, 11.2, 0.24, 15660799, 5.5);
+    const dwBulb = mkBulb(-14.35, 7.55, 12.75, 0.24, 15660799, 9.5, this.textures.floodStarburst);
     this.exteriorLights.push({
       entity_id: "light.driveway_camera_floodlight_floodlight",
       fallback_ids: ["light.driveway_floodlight"],
@@ -50006,9 +50204,11 @@ var HouseScene = class {
       glows: deckBulbs.map((b) => b.glowMat)
     });
     const bySpans = [
-      { a: [22.7, 5.2, -1.6], b: [22.6, 3.35, -17.45], sag: 0.45 },
-      { a: [22.6, 3.35, -17.45], b: [50.2, -1, -26.5], sag: 1.8 },
-      { a: [50.2, -1, -26.5], b: [12.8, -1.8, -45.5], sag: 2.4 }
+      { a: [22.65, 2.75, -2.6], b: [22.65, 2.72, -17.45], sag: 0.18 },
+      { a: [22.65, 2.72, -17.45], b: [10.3, 2.72, -17.52], sag: 0.22 },
+      { a: [10.3, 2.72, -17.52], b: [15.5, -0.5, -33.5], sag: 1.15 },
+      { a: [15.5, -0.5, -33.5], b: [34, -0.8, -36], sag: 1.35 },
+      { a: [34, -0.8, -36], b: [46.2, -0.9, -24.5], sag: 1.15 }
     ];
     const byBulbPts = [];
     const byMeta = {
@@ -50049,7 +50249,7 @@ var HouseScene = class {
     }
     const byStrMat = new MeshStandardMaterial({
       color: 16777215,
-      emissive: new Color(16764807),
+      emissive: new Color(16761461),
       emissiveIntensity: 0,
       roughness: 0.25
     });
@@ -50064,10 +50264,10 @@ var HouseScene = class {
       byDummy.position.copy(pt);
       byDummy.updateMatrix();
       byStrInst.setMatrixAt(idx, byDummy.matrix);
-      if (this.options.quality !== "low" && idx % 2 === 0 && glowTex) {
+      if (this.options.quality !== "low" && glowTex) {
         const gm = new SpriteMaterial({
           map: glowTex,
-          color: 16764807,
+          color: 16761461,
           transparent: true,
           opacity: 0,
           blending: AdditiveBlending,
@@ -50075,7 +50275,7 @@ var HouseScene = class {
           toneMapped: false
         });
         const sp = new Sprite(gm);
-        sp.scale.set(2.8, 2.8, 1);
+        sp.scale.set(2.6, 2.6, 1);
         sp.position.copy(pt);
         g.add(sp);
         byGlows.push(gm);
@@ -50095,7 +50295,7 @@ var HouseScene = class {
       mats: [byStrMat],
       glows: byGlows
     });
-    const byBulb = mkBulb(22.7, 8, -3.5, 0.24, 15660799, 5.5);
+    const byBulb = mkBulb(22.85, 8.15, -3.35, 0.24, 15660799, 10.5, this.textures.floodStarburst);
     this.exteriorLights.push({
       entity_id: "light.backyard_camera_floodlight_floodlight",
       fallback_ids: ["light.backyard_floodlight"],
@@ -50880,7 +51080,7 @@ var HouseScene = class {
   _buildCameraPins() {
     const realCams = [
       { entity_id: "camera.front_porch", label: "Front Porch", pos: [-6.2, 4.6, 16.45] },
-      { entity_id: "camera.driveway", label: "Driveway", pos: [-15, 8.3, 12.1] },
+      { entity_id: "camera.driveway", label: "Driveway", pos: [-14.35, 7.85, 12.75] },
       { entity_id: "camera.backyard", label: "Backyard", pos: [22.7, 8.2, -3.5] }
     ];
     for (const c of realCams) {
@@ -51230,6 +51430,7 @@ var HouseScene = class {
       "binary_sensor.ev9_ev_battery_plug",
       "binary_sensor.ev9_ev_battery_charge",
       "binary_sensor.ev9_air_conditioner",
+      "binary_sensor.ev9_engine",
       "sensor.ev9_ev_charging_power",
       "binary_sensor.span_panel_drive_car_charger_ev_connected",
       "binary_sensor.span_panel_drive_car_charger_charging",
@@ -51255,32 +51456,44 @@ var HouseScene = class {
   _paintWledRun(run, tSec) {
     const { isNight, isDusk } = this._env;
     const bulbs = run.bulbInst;
+    const halos = run.haloInst;
     const wash = run.washInst;
     const tmp2 = this._tmpColor || (this._tmpColor = new Color());
     const tmp22 = this._tmpColor2 || (this._tmpColor2 = new Color());
+    const white = this._tmpWhite || (this._tmpWhite = new Color(1, 1, 1));
     if (!run.on || !run.cfg) {
       for (let i = 0; i < run.count; i++) bulbs.setColorAt(i, run.dark);
       bulbs.instanceColor.needsUpdate = true;
+      if (halos) halos.visible = false;
       wash.visible = false;
       return;
     }
     const cfg = run.cfg;
     const animate = this.options.animateLights !== false;
     const b = cfg.brightness;
-    const bulbK = (0.16 + 0.84 * b) * (isNight ? 1 : isDusk ? 0.88 : 0.72);
-    const washK = (isNight ? 1.15 : isDusk ? 0.62 : 0.12) * b;
+    const bulbK = (0.28 + 0.92 * b) * (isNight ? 1 : isDusk ? 0.88 : 0.72);
+    const haloK = (isNight ? 0.52 : isDusk ? 0.28 : 0.05) * b;
+    const washK = (isNight ? 1.42 : isDusk ? 0.72 : 0.12) * b;
     for (let i = 0; i < run.count; i++) {
       if (cfg.kind === "solid" || !animate) {
         tmp2.copy(cfg.palette[0]);
       } else {
         wledBulbColor(cfg, i, run.count, tSec, tmp2);
       }
-      tmp22.copy(tmp2).multiplyScalar(bulbK);
+      tmp22.copy(tmp2).lerp(white, 0.3).multiplyScalar(bulbK);
       bulbs.setColorAt(i, tmp22);
-      tmp22.copy(tmp2).multiplyScalar(washK * 0.72);
+      if (halos) {
+        tmp22.copy(tmp2).multiplyScalar(haloK);
+        halos.setColorAt(i, tmp22);
+      }
+      tmp22.copy(tmp2).multiplyScalar(washK * 0.92);
       wash.setColorAt(i, tmp22);
     }
     bulbs.instanceColor.needsUpdate = true;
+    if (halos) {
+      halos.instanceColor.needsUpdate = true;
+      halos.visible = !this.heatmapMode;
+    }
     wash.instanceColor.needsUpdate = true;
     wash.visible = !this.heatmapMode;
   }
@@ -51385,12 +51598,12 @@ var HouseScene = class {
     const weatherDim = this._weatherKind === "rain" ? 0.65 : this._weatherKind === "snow" ? 0.72 : this._weatherKind === "cloudy" ? 0.8 : 1;
     if (isNight) {
       if (isExt) {
-        this.sunLight.intensity = 0.24;
-        this.sunLight.color.setHex(9415128);
-        this.hemiLight.intensity = 0.3;
-        this.hemiLight.color.setHex(2635349);
-        this.hemiLight.groundColor.setHex(1119517);
-        this.fillLight.intensity = 0.14;
+        this.sunLight.intensity = 0.08;
+        this.sunLight.color.setHex(8165064);
+        this.hemiLight.intensity = 0.14;
+        this.hemiLight.color.setHex(1779264);
+        this.hemiLight.groundColor.setHex(592914);
+        this.fillLight.intensity = 0.05;
       } else {
         this.sunLight.intensity = 0.08;
         this.sunLight.color.setHex(7046328);
@@ -51452,8 +51665,8 @@ var HouseScene = class {
     for (const fx of this.lightFixtures) {
       const s = fx.fallback_ids ? resolveEntityState(states, fx.entity_id, fx.fallback_ids) : states[fx.entity_id];
       const on = Boolean(s && s.state === "on");
-      const bright = on ? getLightBrightness(s) : 0;
-      const col = on ? parseLightColor(s) : new Color(0);
+      const bright = on ? fx.isWled ? getWledBrightness(s) : getLightBrightness(s) : 0;
+      const col = on ? fx.fixedColor ? fx.fixedColor.clone() : parseLightColor(s) : new Color(0);
       if (fx.bulbMat) {
         fx.bulbMat.emissive.copy(col);
         let k = on ? (isNight ? 2.4 : isDusk ? 1.5 : 0.85) * bright : 0;
@@ -51465,7 +51678,8 @@ var HouseScene = class {
       if (fx.splashMat && fx.splashMesh) {
         const showSplash = fx.isExterior ? isExt && on && !this.heatmapMode : on && !this.heatmapMode;
         fx.splashMat.color.copy(col);
-        fx.splashMat.opacity = showSplash ? fx.isExterior ? (isNight ? 0.36 : isDusk ? 0.16 : 0.04) * bright * fx.scale : (isNight ? 0.34 : isDusk ? 0.16 : 0.06) * bright * fx.scale : 0;
+        const opScale = fx.opacityScale ?? 1;
+        fx.splashMat.opacity = showSplash ? fx.isExterior ? (isNight ? 0.36 : isDusk ? 0.16 : 0.04) * bright * fx.scale * opScale : (isNight ? 0.34 : isDusk ? 0.16 : 0.06) * bright * fx.scale * opScale : 0;
         fx.splashMesh.visible = showSplash;
       }
       if (!on) continue;
@@ -51522,6 +51736,21 @@ var HouseScene = class {
         }
       }
     }
+    if (this.porchGlassMat) {
+      const porchState = states["light.front_porch"];
+      const porchOn = Boolean(porchState && porchState.state === "on");
+      if (porchOn && (isNight || isDusk)) {
+        this.porchGlassMat.color.setHex(16764810);
+        this.porchGlassMat.emissive.copy(parseLightColor(porchState));
+        this.porchGlassMat.emissiveIntensity = (isNight ? 1.05 : 0.42) * getLightBrightness(porchState);
+        this.porchGlassMat.opacity = isNight ? 0.86 : 0.64;
+      } else {
+        this.porchGlassMat.color.setHex(9419222);
+        this.porchGlassMat.emissive.setHex(0);
+        this.porchGlassMat.emissiveIntensity = 0;
+        this.porchGlassMat.opacity = 0.46;
+      }
+    }
     this._env = { isNight, isDusk };
     this._lastStates = states;
     let anyAnimated = false;
@@ -51530,7 +51759,7 @@ var HouseScene = class {
       run.on = Boolean(s && s.state === "on");
       if (run.on) {
         const primary = parseLightColor(s);
-        const bright = getLightBrightness(s);
+        const bright = getWledBrightness(s);
         run.cfg = resolveWledConfig(states, run.entity_id, primary, bright, this.options.stringColors);
         if (run.cfg.animated && this.options.animateLights !== false) anyAnimated = true;
       } else {
@@ -51680,10 +51909,14 @@ var HouseScene = class {
       ev9.group.rotation.y = ev9Pose.rotY;
       ev9.group.visible = Boolean(this.showVehicles && ev9Present);
       const hvacOn = states["binary_sensor.ev9_air_conditioner"]?.state === "on";
+      const ev9Running = states["binary_sensor.ev9_engine"]?.state === "on";
       ev9.cabinGlowMat.emissive.setHex(hvacOn ? 3718648 : 0);
       ev9.cabinGlowMat.emissiveIntensity = hvacOn ? 0.55 : 0;
       ev9.portLedMat.emissive.setHex(charging ? 2282478 : plugged ? 2278750 : 3718648);
       ev9.portLedMat.emissiveIntensity = charging ? 1.6 : plugged ? 1 : 0.15;
+      if (ev9.drlMat) ev9.drlMat.emissiveIntensity = ev9Running ? 0.85 : 0;
+      if (ev9.amberMat) ev9.amberMat.emissiveIntensity = ev9Running ? 0.72 : 0;
+      if (ev9.tailMat) ev9.tailMat.emissiveIntensity = ev9Running ? 0.58 : 0;
       const tacPose = DRIVEWAY_STALLS[tacomaStallKey];
       tacoma.group.position.set(tacPose.x, tacPose.y, tacPose.z);
       tacoma.group.rotation.y = tacPose.rotY;
@@ -51749,7 +51982,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "2.0.4";
+var CARD_VERSION = "2.0.5";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );

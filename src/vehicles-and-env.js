@@ -342,19 +342,25 @@ export function buildKiaEV9(registerDevice, quality = "auto") {
   const rimSilverMat = new THREE.MeshStandardMaterial({ color: 0x9ba5b3, roughness: 0.26, metalness: 0.84 });
   const linerMat = new THREE.MeshStandardMaterial({ color: 0x07080a, roughness: 0.96 });
   const drlMat = new THREE.MeshStandardMaterial({
-    color: 0xf8fafc,
+    color: 0xdbe4ee,
+    roughness: 0.18,
+    metalness: 0.25,
     emissive: new THREE.Color(0xe0f2fe),
-    emissiveIntensity: 0.82,
+    emissiveIntensity: 0,
   });
   const amberMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
+    color: 0xd97706,
+    roughness: 0.18,
+    metalness: 0.25,
     emissive: new THREE.Color(0xf59e0b),
-    emissiveIntensity: 0.75,
+    emissiveIntensity: 0,
   });
   const tailMat = new THREE.MeshStandardMaterial({
-    color: 0xb91c1c,
+    color: 0x991b1b,
+    roughness: 0.18,
+    metalness: 0.25,
     emissive: new THREE.Color(0xef4444),
-    emissiveIntensity: 0.55,
+    emissiveIntensity: 0,
   });
   const cabinGlowMat = new THREE.MeshStandardMaterial({
     color: 0x111a26,
@@ -525,6 +531,8 @@ export function buildKiaEV9(registerDevice, quality = "auto") {
     cabinGlowMat,
     portLedMat,
     drlMat,
+    amberMat,
+    tailMat,
     chargePortLocal: new THREE.Vector3(-3.24, 2.75, -5.05),
   };
 }
@@ -558,19 +566,25 @@ export function buildToyotaTacoma(registerDevice, quality = "auto") {
   const rimDarkMat = new THREE.MeshStandardMaterial({ color: 0x22262d, roughness: 0.44, metalness: 0.56 });
   const linerMat = new THREE.MeshStandardMaterial({ color: 0x07080a, roughness: 0.96 });
   const hlMat = new THREE.MeshStandardMaterial({
-    color: 0xf8fafc,
+    color: 0xdbe4ee,
+    roughness: 0.18,
+    metalness: 0.25,
     emissive: new THREE.Color(0xfffbeb),
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0,
   });
   const amberMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
+    color: 0xd97706,
+    roughness: 0.18,
+    metalness: 0.25,
     emissive: new THREE.Color(0xf59e0b),
-    emissiveIntensity: 0.65,
+    emissiveIntensity: 0,
   });
   const tlMat = new THREE.MeshStandardMaterial({
-    color: 0xb91c1c,
+    color: 0x991b1b,
+    roughness: 0.18,
+    metalness: 0.25,
     emissive: new THREE.Color(0xef4444),
-    emissiveIntensity: 0.4,
+    emissiveIntensity: 0,
   });
   const plateMat = new THREE.MeshStandardMaterial({ color: 0xe8e5dd, roughness: 0.55 });
 

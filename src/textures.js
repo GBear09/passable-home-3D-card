@@ -307,6 +307,49 @@ function createLightGlowTexture() {
   return tex;
 }
 
+function createFloodStarburstTexture() {
+  const size = 256;
+  const half = size / 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0.0, "rgba(255, 255, 255, 1.0)");
+  grad.addColorStop(0.12, "rgba(245, 250, 255, 0.65)");
+  grad.addColorStop(0.38, "rgba(225, 240, 255, 0.18)");
+  grad.addColorStop(1.0, "rgba(225, 240, 255, 0.0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 14; i++) {
+    const isLong = i % 2 === 0;
+    const len = isLong ? 118 : 82;
+    const alpha = isLong ? 0.34 : 0.18;
+    ctx.save();
+    ctx.translate(half, half);
+    ctx.rotate((i * Math.PI) / 7);
+    const rg = ctx.createLinearGradient(0, 0, len, 0);
+    rg.addColorStop(0.0, `rgba(255, 255, 255, ${alpha})`);
+    rg.addColorStop(0.45, `rgba(235, 246, 255, ${(alpha * 0.45).toFixed(3)})`);
+    rg.addColorStop(1.0, "rgba(225, 240, 255, 0.0)");
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.moveTo(0, -1.1);
+    ctx.lineTo(len, -0.2);
+    ctx.lineTo(len, 0.2);
+    ctx.lineTo(0, 1.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function createPowerwallFaceTexture() {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
@@ -432,6 +475,7 @@ export function createTextureLibrary() {
     gravel: createGravelTexture(3, 5),
     wood: createWoodTexture(1, 1),
     lightGlow: createLightGlowTexture(),
+    floodStarburst: createFloodStarburstTexture(),
     powerwallFace: createPowerwallFaceTexture(),
     spanFace: createSpanFaceTexture(),
     houseNumber20: createHouseNumberTexture("20"),
