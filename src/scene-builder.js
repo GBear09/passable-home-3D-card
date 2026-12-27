@@ -1489,7 +1489,7 @@ export class HouseScene {
       {
         entity_id: "light.backyard_switch_string_lights",
         fixedColor: 0xffbe6b,
-        pos: [16.5, 3.2, -21.8],
+        pos: [28.0, 2.6, -23.5],
         radius: 30,
         decay: 1.35,
         scale: 0.92,
@@ -1497,11 +1497,11 @@ export class HouseScene {
       {
         entity_id: "light.backyard_switch_string_lights",
         fixedColor: 0xffbe6b,
-        pos: [32.0, 0.5, -30.5],
+        pos: [33.5, 1.5, -32.0],
         radius: 48,
         decay: 1.22,
         scale: 1.15,
-        splash: { pos: [34.5, -10.12, -30.5], w: 30, d: 28, rotX: -Math.PI / 2, opacityScale: 0.42 },
+        splash: { pos: [35.0, -10.12, -30.5], w: 30, d: 28, rotX: -Math.PI / 2, opacityScale: 0.42 },
       },
       {
         entity_id: "light.outdoor_shower_string_lights",
@@ -3721,13 +3721,14 @@ export class HouseScene {
       glows: deckBulbs.map((b) => b.glowMat),
     });
 
-    // Backyard catenary string lights: draped along deck railing & across rear yard clearing trampoline net (+0.25)
+    // Backyard catenary string lights: playroom corner -> back-right deck corner -> exterior fence tree -> trampoline tree
     const bySpans = [
-      { a: [23.14, 2.75, -2.6], b: [23.14, 2.72, -21.94], sag: 0.20 },
-      { a: [23.14, 2.72, -21.94], b: [13.45, 2.72, -21.94], sag: 0.16 },
-      { a: [13.45, 2.85, -21.94], b: [18.0, 2.8, -34.5], sag: 0.85 },
-      { a: [18.0, 2.8, -34.5], b: [34.5, 1.8, -37.0], sag: 0.95 },
-      { a: [34.5, 1.8, -37.0], b: [45.6, 0.2, -29.0], sag: 0.85 },
+      // 1. Playroom corner -> back-right deck corner (along right white deck railing)
+      { a: [23.14, 2.75, -2.05], b: [23.14, 2.75, -21.94], sag: 0.16 },
+      // 2. Back-right deck corner -> tree just outside the wood privacy fence
+      { a: [23.14, 2.75, -21.94], b: [47.4, 3.2, -26.8], sag: 1.15 },
+      // 3. Exterior fence tree -> interior tree right next to trampoline & inside black fence
+      { a: [47.4, 3.2, -26.8], b: [10.8, 3.6, -42.2], sag: 1.35 },
     ];
     const byBulbPts = [];
     const byMeta = {
@@ -4605,8 +4606,11 @@ export class HouseScene {
     shGroup.position.set(-1.3, -8.2, -15.3);
     g.add(shGroup);
 
-    // 8. Wood fence: 4' capped split-rail front (42" + 227" w/ 4' gate) + 6' solid wood privacy side (712", 94° inside corner)
-    const addSplitRailRun = (x1, z1, x2, z2, isGate = false) => {
+    // 8. Wood fence: 4' spaced-picket front with cap trim (42" + 227" w/ 4' gate) + 6' privacy side (first 8' slopes 4'->6')
+    const frontPicketMatrices = [];
+    const fpDummy = new THREE.Object3D();
+
+    const addFrontPicketRun = (x1, z1, x2, z2, isGate = false) => {
       const len = Math.hypot(x2 - x1, z2 - z1);
       const y1 = getTerrainY(x1, z1);
       const y2 = getTerrainY(x2, z2);
@@ -4615,90 +4619,125 @@ export class HouseScene {
       const dir = new THREE.Vector3().subVectors(p2, p1).normalize();
       const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
       const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir);
+      // Inward normal pointing toward yard (-Z for front fence, -X for W0->W1 run)
+      const inNorm = new THREE.Vector3(dir.z, 0, -dir.x);
       const h = 4.0;
+      const yaw = Math.atan2(-dir.z, dir.x);
 
-      // Chunky horizontal split rails + continuous flat top cap rail
-      for (const ry of [1.45, 2.85]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(isGate ? len - 0.24 : len, 0.32, 0.20), this.mats.wood);
-        rail.position.set(mid.x, mid.y + ry, mid.z);
+      // Horizontal backing rails (yard-facing side)
+      for (const ry of [0.85, 3.05]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(isGate ? len - 0.28 : len, 0.24, 0.14), this.mats.wood);
+        rail.position.set(mid.x + inNorm.x * 0.08, mid.y + ry, mid.z + inNorm.z * 0.08);
         rail.quaternion.copy(quat);
         rail.castShadow = !isLow;
         rail.receiveShadow = true;
         g.add(rail);
       }
-      const capRail = new THREE.Mesh(new THREE.BoxGeometry(len + 0.14, 0.16, 0.44), this.mats.wood);
-      capRail.position.set(mid.x, mid.y + h + 0.02, mid.z);
+
+      // Thin continuous top cap trim strip flush across tops of pickets (slightly below post tops)
+      const capRail = new THREE.Mesh(new THREE.BoxGeometry(isGate ? len - 0.26 : len, 0.12, 0.22), this.mats.wood);
+      capRail.position.set(mid.x, mid.y + h - 0.02, mid.z);
       capRail.quaternion.copy(quat);
       capRail.castShadow = !isLow;
       capRail.receiveShadow = true;
       g.add(capRail);
 
-      // Posts
-      const nPosts = isGate ? 2 : Math.max(2, Math.round(len / 7.2) + 1);
+      // 4x4 posts extending slightly above pickets
+      const nPosts = isGate ? 2 : Math.max(2, Math.round(len / 7.5) + 1);
       for (let i = 0; i < nPosts; i++) {
         const t = i / (nPosts - 1);
         const px = x1 + (x2 - x1) * t;
         const pz = z1 + (z2 - z1) * t;
         const py = y1 + (y2 - y1) * t;
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.36, h + 0.15, 0.36), this.mats.wood);
-        post.position.set(px, py + (h + 0.15) / 2, pz);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.34, h + 0.20, 0.34), this.mats.wood);
+        post.position.set(px, py + (h + 0.20) / 2, pz);
         post.castShadow = !isLow;
         post.receiveShadow = true;
         g.add(post);
       }
 
+      // Spaced vertical flat-top pickets (~4.5" wide, ~0.60 ft center-to-center) collected into 1 InstancedMesh
+      const usableLen = len - 0.38;
+      const nPickets = Math.max(2, Math.floor(usableLen / 0.60));
+      for (let i = 0; i < nPickets; i++) {
+        const t = (i + 0.5) / nPickets;
+        const bx = x1 + (x2 - x1) * t;
+        const bz = z1 + (z2 - z1) * t;
+        const by = y1 + (y2 - y1) * t;
+        fpDummy.position.set(bx - inNorm.x * 0.02, by + 3.92 / 2, bz - inNorm.z * 0.02);
+        fpDummy.rotation.set(0, yaw, 0);
+        fpDummy.scale.set(1, 1, 1);
+        fpDummy.updateMatrix();
+        frontPicketMatrices.push(fpDummy.matrix.clone());
+      }
+
       if (isGate) {
-        // Gate inner stiles, diagonal cross-brace, and black iron hinges/latch
-        for (const off of [-len / 2 + 0.22, len / 2 - 0.22]) {
-          const stile = new THREE.Mesh(new THREE.BoxGeometry(0.18, h - 0.25, 0.18), this.mats.wood);
-          stile.position.set(mid.x + dir.x * off, mid.y + h / 2 - 0.05, mid.z + dir.z * off);
-          g.add(stile);
-        }
-        const diagLen = Math.hypot(len - 0.45, 2.2);
-        const diag = new THREE.Mesh(new THREE.BoxGeometry(diagLen, 0.18, 0.16), this.mats.wood);
-        diag.position.set(mid.x, mid.y + 2.15, mid.z);
-        diag.rotation.z = Math.atan2(2.2, len - 0.45);
+        // Inside diagonal cross-brace, iron hinges & front-face vertical black iron gate pull/latch
+        const diagLen = Math.hypot(len - 0.48, 2.2);
+        const diag = new THREE.Mesh(new THREE.BoxGeometry(diagLen, 0.20, 0.12), this.mats.wood);
+        diag.position.set(mid.x + inNorm.x * 0.11, mid.y + 1.95, mid.z + inNorm.z * 0.11);
+        diag.quaternion.copy(quat);
+        diag.rotateZ(Math.atan2(2.2, len - 0.48));
         g.add(diag);
-        for (const hy of [1.25, 2.95]) {
-          const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.28), this.mats.darkMetal);
-          hinge.position.set(x1 + dir.x * 0.22, y1 + hy, z1 + dir.z * 0.22);
+        for (const hy of [0.95, 2.95]) {
+          const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.22), this.mats.darkMetal);
+          hinge.position.set(x1 + dir.x * 0.20 + inNorm.x * 0.10, y1 + hy, z1 + dir.z * 0.20 + inNorm.z * 0.10);
           g.add(hinge);
         }
-        const latch = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.30), this.mats.darkMetal);
-        latch.position.set(x2 - dir.x * 0.22, y2 + 2.85, z2 - dir.z * 0.22);
+        // Vertical black iron gate pull/latch on front face next to latch post
+        const latch = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.75, 0.16), this.mats.darkMetal);
+        latch.position.set(x2 - dir.x * 0.26 - inNorm.x * 0.12, y2 + 2.65, z2 - dir.z * 0.26 - inNorm.z * 0.12);
         g.add(latch);
       }
     };
 
-    // Front 4' capped split-rail segments: W0->W1 (42"), W1->gate (89.5"), gate (48"), gate->W2 (89.5")
+    // Front 4' spaced-picket segments: W0->W1 (42"), W1->gate (89.5"), gate (48"), gate->W2 (89.5")
     const W0 = [23.25, 12.51];
     const W1 = [23.25, 16.01];
     const W2 = [42.17, 16.01];
     const W3 = [46.31, -43.18];
-    addSplitRailRun(W0[0], W0[1], W1[0], W1[1], false);
-    addSplitRailRun(W1[0], W1[1], 30.71, 16.01, false);
-    addSplitRailRun(30.71, 16.01, 34.71, 16.01, true);
-    addSplitRailRun(34.71, 16.01, W2[0], W2[1], false);
+    addFrontPicketRun(W0[0], W0[1], W1[0], W1[1], false);
+    addFrontPicketRun(W1[0], W1[1], 30.71, 16.01, false);
+    addFrontPicketRun(30.71, 16.01, 34.71, 16.01, true);
+    addFrontPicketRun(34.71, 16.01, W2[0], W2[1], false);
+
+    if (frontPicketMatrices.length > 0) {
+      const fpInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.38, 3.92, 0.09),
+        this.mats.wood,
+        frontPicketMatrices.length
+      );
+      frontPicketMatrices.forEach((m, idx) => fpInst.setMatrixAt(idx, m));
+      fpInst.instanceMatrix.needsUpdate = true;
+      fpInst.castShadow = !isLow;
+      fpInst.receiveShadow = true;
+      g.add(fpInst);
+    }
 
     // Side 6' solid wood privacy fence (712" = 59.33 ft) along exact 4° outward splay W2 -> W3
+    // First 8.0 ft slopes cleanly from 4.0 ft front fence height up to 6.0 ft privacy fence height
     const sideLen = Math.hypot(W3[0] - W2[0], W3[1] - W2[1]);
     const sideAngleY = Math.atan2(W3[0] - W2[0], -(W3[1] - W2[1]));
-    const sideSegs = 16;
-    const privH = 6.0;
+    const rampLen = 8.0;
+    const getSideH = (d) => (d < rampLen ? 4.0 + 2.0 * (d / rampLen) : 6.0);
+    const sideSampleD = [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, sideLen];
+
     const sideFenceShape = new THREE.Shape();
-    for (let i = 0; i <= sideSegs; i++) {
-      const t = i / sideSegs;
+    for (let i = 0; i < sideSampleD.length; i++) {
+      const d = sideSampleD[i];
+      const t = d / sideLen;
       const fx = W2[0] + (W3[0] - W2[0]) * t;
       const fz = W2[1] + (W3[1] - W2[1]) * t;
-      const fy = getTerrainY(fx, fz);
-      if (i === 0) sideFenceShape.moveTo(t * sideLen, fy);
-      else sideFenceShape.lineTo(t * sideLen, fy);
+      const fy = getTerrainY(fx, fz) - 0.35; // embed slightly below grade so no slope gaps show
+      if (i === 0) sideFenceShape.moveTo(d, fy);
+      else sideFenceShape.lineTo(d, fy);
     }
-    for (let i = sideSegs; i >= 0; i--) {
-      const t = i / sideSegs;
+    for (let i = sideSampleD.length - 1; i >= 0; i--) {
+      const d = sideSampleD[i];
+      const t = d / sideLen;
       const fx = W2[0] + (W3[0] - W2[0]) * t;
       const fz = W2[1] + (W3[1] - W2[1]) * t;
-      sideFenceShape.lineTo(t * sideLen, getTerrainY(fx, fz) + privH);
+      sideFenceShape.lineTo(d, getTerrainY(fx, fz) + getSideH(d));
     }
     sideFenceShape.closePath();
 
@@ -4711,43 +4750,57 @@ export class HouseScene {
     sideFenceMesh.receiveShadow = true;
     g.add(sideFenceMesh);
 
-    // Interior 4x4 posts every ~8 ft + top trim cap + 2 yard-facing stringer rails along 712" privacy fence
+    // Interior 4x4 posts + sloped top trim cap + 2 yard-facing stringer rails along exact post stations
     const sideDir = new THREE.Vector3(W3[0] - W2[0], 0, W3[1] - W2[1]).normalize();
     const sideInNorm = new THREE.Vector3(sideDir.z, 0, -sideDir.x); // points toward yard (-X side)
-    const privPosts = 8;
-    for (let i = 0; i < privPosts; i++) {
-      const t = i / (privPosts - 1);
+    const sidePostD = [0, 8, 16, 24, 32, 40, 48, sideLen];
+    for (let i = 0; i < sidePostD.length; i++) {
+      const d = sidePostD[i];
+      const t = d / sideLen;
+      const ph = getSideH(d);
       const px = W2[0] + (W3[0] - W2[0]) * t + sideInNorm.x * 0.14;
       const pz = W2[1] + (W3[1] - W2[1]) * t + sideInNorm.z * 0.14;
       const py = getTerrainY(px, pz);
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, privH + 0.12, 0.32), this.mats.wood);
-      post.position.set(px, py + privH / 2, pz);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, ph + 0.12, 0.32), this.mats.wood);
+      post.position.set(px, py + ph / 2, pz);
       post.castShadow = !isLow;
       g.add(post);
     }
-    for (let i = 0; i < 6; i++) {
-      const t1 = i / 6;
-      const t2 = (i + 1) / 6;
+    for (let i = 0; i < sidePostD.length - 1; i++) {
+      const d1 = sidePostD[i];
+      const d2 = sidePostD[i + 1];
+      const t1 = d1 / sideLen;
+      const t2 = d2 / sideLen;
       const ax = W2[0] + (W3[0] - W2[0]) * t1;
       const az = W2[1] + (W3[1] - W2[1]) * t1;
       const bx = W2[0] + (W3[0] - W2[0]) * t2;
       const bz = W2[1] + (W3[1] - W2[1]) * t2;
       const ay = getTerrainY(ax, az);
       const by = getTerrainY(bx, bz);
-      const pA = new THREE.Vector3(ax, ay, az);
-      const pB = new THREE.Vector3(bx, by, bz);
-      const slen = pA.distanceTo(pB);
-      const sdir = new THREE.Vector3().subVectors(pB, pA).normalize();
-      const smid = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
-      const squa = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), sdir);
-      const topCap = new THREE.Mesh(new THREE.BoxGeometry(slen, 0.16, 0.36), this.mats.wood);
-      topCap.position.set(smid.x, smid.y + privH + 0.04, smid.z);
-      topCap.quaternion.copy(squa);
+      const h1 = getSideH(d1);
+      const h2 = getSideH(d2);
+
+      // Sloped top cap rail (ramps smoothly 4'->6' on first 8 ft segment)
+      const cA = new THREE.Vector3(ax, ay + h1 + 0.04, az);
+      const cB = new THREE.Vector3(bx, by + h2 + 0.04, bz);
+      const cLen = cA.distanceTo(cB);
+      const cDir = new THREE.Vector3().subVectors(cB, cA).normalize();
+      const cMid = new THREE.Vector3().addVectors(cA, cB).multiplyScalar(0.5);
+      const topCap = new THREE.Mesh(new THREE.BoxGeometry(cLen, 0.16, 0.36), this.mats.wood);
+      topCap.position.copy(cMid);
+      topCap.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), cDir);
       g.add(topCap);
-      for (const sry of [1.2, 4.8]) {
-        const str = new THREE.Mesh(new THREE.BoxGeometry(slen, 0.24, 0.14), this.mats.wood);
-        str.position.set(smid.x + sideInNorm.x * 0.18, smid.y + sry, smid.z + sideInNorm.z * 0.18);
-        str.quaternion.copy(squa);
+
+      // Lower stringer (1.2 ft) & upper stringer (h - 1.2 ft, ramping up on first segment)
+      for (const [yOffA, yOffB] of [[1.2, 1.2], [h1 - 1.2, h2 - 1.2]]) {
+        const sA = new THREE.Vector3(ax + sideInNorm.x * 0.18, ay + yOffA, az + sideInNorm.z * 0.18);
+        const sB = new THREE.Vector3(bx + sideInNorm.x * 0.18, by + yOffB, bz + sideInNorm.z * 0.18);
+        const sLen = sA.distanceTo(sB);
+        const sDir = new THREE.Vector3().subVectors(sB, sA).normalize();
+        const sMid = new THREE.Vector3().addVectors(sA, sB).multiplyScalar(0.5);
+        const str = new THREE.Mesh(new THREE.BoxGeometry(sLen, 0.24, 0.14), this.mats.wood);
+        str.position.copy(sMid);
+        str.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), sDir);
         g.add(str);
       }
     }
@@ -5311,8 +5364,8 @@ export class HouseScene {
       [3.0, -72.0, 46.0, 40, "maple"],
       [13.0, -74.0, 43.0, 41, "maple"],
       [21.0, -68.0, 42.0, 42, "maple"],
-      // Right-rear & firepit hillside stand (outside black fence, visible in back_right.jpg & right_side1/3.jpg)
-      [50.2, -26.5, 38.0, 51, "maple"],
+      // Right-rear & firepit hillside stand (outside black/wood fence; [47.4, -26.8] anchors string lights close outside wood fence)
+      [47.4, -26.8, 38.0, 51, "maple"],
       [33.5, -48.5, 47.0, 52, "walnut"],
       [21.5, -51.0, 42.0, 53, "maple"],
       [28.0, -56.5, 44.5, 54, "maple"],

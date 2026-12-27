@@ -48491,7 +48491,7 @@ var HouseScene = class {
       {
         entity_id: "light.backyard_switch_string_lights",
         fixedColor: 16760427,
-        pos: [16.5, 3.2, -21.8],
+        pos: [28, 2.6, -23.5],
         radius: 30,
         decay: 1.35,
         scale: 0.92
@@ -48499,11 +48499,11 @@ var HouseScene = class {
       {
         entity_id: "light.backyard_switch_string_lights",
         fixedColor: 16760427,
-        pos: [32, 0.5, -30.5],
+        pos: [33.5, 1.5, -32],
         radius: 48,
         decay: 1.22,
         scale: 1.15,
-        splash: { pos: [34.5, -10.12, -30.5], w: 30, d: 28, rotX: -Math.PI / 2, opacityScale: 0.42 }
+        splash: { pos: [35, -10.12, -30.5], w: 30, d: 28, rotX: -Math.PI / 2, opacityScale: 0.42 }
       },
       {
         entity_id: "light.outdoor_shower_string_lights",
@@ -50442,11 +50442,12 @@ var HouseScene = class {
       glows: deckBulbs.map((b) => b.glowMat)
     });
     const bySpans = [
-      { a: [23.14, 2.75, -2.6], b: [23.14, 2.72, -21.94], sag: 0.2 },
-      { a: [23.14, 2.72, -21.94], b: [13.45, 2.72, -21.94], sag: 0.16 },
-      { a: [13.45, 2.85, -21.94], b: [18, 2.8, -34.5], sag: 0.85 },
-      { a: [18, 2.8, -34.5], b: [34.5, 1.8, -37], sag: 0.95 },
-      { a: [34.5, 1.8, -37], b: [45.6, 0.2, -29], sag: 0.85 }
+      // 1. Playroom corner -> back-right deck corner (along right white deck railing)
+      { a: [23.14, 2.75, -2.05], b: [23.14, 2.75, -21.94], sag: 0.16 },
+      // 2. Back-right deck corner -> tree just outside the wood privacy fence
+      { a: [23.14, 2.75, -21.94], b: [47.4, 3.2, -26.8], sag: 1.15 },
+      // 3. Exterior fence tree -> interior tree right next to trampoline & inside black fence
+      { a: [47.4, 3.2, -26.8], b: [10.8, 3.6, -42.2], sag: 1.35 }
     ];
     const byBulbPts = [];
     const byMeta = {
@@ -51226,7 +51227,9 @@ var HouseScene = class {
     shGroup.add(shWalls, pergola);
     shGroup.position.set(-1.3, -8.2, -15.3);
     g.add(shGroup);
-    const addSplitRailRun = (x1, z1, x2, z2, isGate = false) => {
+    const frontPicketMatrices = [];
+    const fpDummy = new Object3D();
+    const addFrontPicketRun = (x1, z1, x2, z2, isGate = false) => {
       const len = Math.hypot(x2 - x1, z2 - z1);
       const y1 = getTerrainY(x1, z1);
       const y2 = getTerrainY(x2, z2);
@@ -51235,51 +51238,62 @@ var HouseScene = class {
       const dir = new Vector3().subVectors(p2, p1).normalize();
       const mid = new Vector3().addVectors(p1, p2).multiplyScalar(0.5);
       const quat = new Quaternion().setFromUnitVectors(new Vector3(1, 0, 0), dir);
+      const inNorm = new Vector3(dir.z, 0, -dir.x);
       const h = 4;
-      for (const ry of [1.45, 2.85]) {
-        const rail = new Mesh(new BoxGeometry(isGate ? len - 0.24 : len, 0.32, 0.2), this.mats.wood);
-        rail.position.set(mid.x, mid.y + ry, mid.z);
+      const yaw = Math.atan2(-dir.z, dir.x);
+      for (const ry of [0.85, 3.05]) {
+        const rail = new Mesh(new BoxGeometry(isGate ? len - 0.28 : len, 0.24, 0.14), this.mats.wood);
+        rail.position.set(mid.x + inNorm.x * 0.08, mid.y + ry, mid.z + inNorm.z * 0.08);
         rail.quaternion.copy(quat);
         rail.castShadow = !isLow;
         rail.receiveShadow = true;
         g.add(rail);
       }
-      const capRail = new Mesh(new BoxGeometry(len + 0.14, 0.16, 0.44), this.mats.wood);
-      capRail.position.set(mid.x, mid.y + h + 0.02, mid.z);
+      const capRail = new Mesh(new BoxGeometry(isGate ? len - 0.26 : len, 0.12, 0.22), this.mats.wood);
+      capRail.position.set(mid.x, mid.y + h - 0.02, mid.z);
       capRail.quaternion.copy(quat);
       capRail.castShadow = !isLow;
       capRail.receiveShadow = true;
       g.add(capRail);
-      const nPosts = isGate ? 2 : Math.max(2, Math.round(len / 7.2) + 1);
+      const nPosts = isGate ? 2 : Math.max(2, Math.round(len / 7.5) + 1);
       for (let i = 0; i < nPosts; i++) {
         const t = i / (nPosts - 1);
         const px2 = x1 + (x2 - x1) * t;
         const pz2 = z1 + (z2 - z1) * t;
         const py2 = y1 + (y2 - y1) * t;
-        const post = new Mesh(new BoxGeometry(0.36, h + 0.15, 0.36), this.mats.wood);
-        post.position.set(px2, py2 + (h + 0.15) / 2, pz2);
+        const post = new Mesh(new BoxGeometry(0.34, h + 0.2, 0.34), this.mats.wood);
+        post.position.set(px2, py2 + (h + 0.2) / 2, pz2);
         post.castShadow = !isLow;
         post.receiveShadow = true;
         g.add(post);
       }
+      const usableLen = len - 0.38;
+      const nPickets = Math.max(2, Math.floor(usableLen / 0.6));
+      for (let i = 0; i < nPickets; i++) {
+        const t = (i + 0.5) / nPickets;
+        const bx = x1 + (x2 - x1) * t;
+        const bz = z1 + (z2 - z1) * t;
+        const by = y1 + (y2 - y1) * t;
+        fpDummy.position.set(bx - inNorm.x * 0.02, by + 3.92 / 2, bz - inNorm.z * 0.02);
+        fpDummy.rotation.set(0, yaw, 0);
+        fpDummy.scale.set(1, 1, 1);
+        fpDummy.updateMatrix();
+        frontPicketMatrices.push(fpDummy.matrix.clone());
+      }
       if (isGate) {
-        for (const off of [-len / 2 + 0.22, len / 2 - 0.22]) {
-          const stile = new Mesh(new BoxGeometry(0.18, h - 0.25, 0.18), this.mats.wood);
-          stile.position.set(mid.x + dir.x * off, mid.y + h / 2 - 0.05, mid.z + dir.z * off);
-          g.add(stile);
-        }
-        const diagLen = Math.hypot(len - 0.45, 2.2);
-        const diag = new Mesh(new BoxGeometry(diagLen, 0.18, 0.16), this.mats.wood);
-        diag.position.set(mid.x, mid.y + 2.15, mid.z);
-        diag.rotation.z = Math.atan2(2.2, len - 0.45);
+        const diagLen = Math.hypot(len - 0.48, 2.2);
+        const diag = new Mesh(new BoxGeometry(diagLen, 0.2, 0.12), this.mats.wood);
+        diag.position.set(mid.x + inNorm.x * 0.11, mid.y + 1.95, mid.z + inNorm.z * 0.11);
+        diag.quaternion.copy(quat);
+        diag.rotateZ(Math.atan2(2.2, len - 0.48));
         g.add(diag);
-        for (const hy of [1.25, 2.95]) {
-          const hinge = new Mesh(new BoxGeometry(0.38, 0.12, 0.28), this.mats.darkMetal);
-          hinge.position.set(x1 + dir.x * 0.22, y1 + hy, z1 + dir.z * 0.22);
+        for (const hy of [0.95, 2.95]) {
+          const hinge = new Mesh(new BoxGeometry(0.36, 0.12, 0.22), this.mats.darkMetal);
+          hinge.position.set(x1 + dir.x * 0.2 + inNorm.x * 0.1, y1 + hy, z1 + dir.z * 0.2 + inNorm.z * 0.1);
           g.add(hinge);
         }
-        const latch = new Mesh(new BoxGeometry(0.24, 0.34, 0.3), this.mats.darkMetal);
-        latch.position.set(x2 - dir.x * 0.22, y2 + 2.85, z2 - dir.z * 0.22);
+        const latch = new Mesh(new BoxGeometry(0.1, 0.75, 0.16), this.mats.darkMetal);
+        latch.position.set(x2 - dir.x * 0.26 - inNorm.x * 0.12, y2 + 2.65, z2 - dir.z * 0.26 - inNorm.z * 0.12);
         g.add(latch);
       }
     };
@@ -51287,28 +51301,43 @@ var HouseScene = class {
     const W1 = [23.25, 16.01];
     const W2 = [42.17, 16.01];
     const W3 = [46.31, -43.18];
-    addSplitRailRun(W0[0], W0[1], W1[0], W1[1], false);
-    addSplitRailRun(W1[0], W1[1], 30.71, 16.01, false);
-    addSplitRailRun(30.71, 16.01, 34.71, 16.01, true);
-    addSplitRailRun(34.71, 16.01, W2[0], W2[1], false);
+    addFrontPicketRun(W0[0], W0[1], W1[0], W1[1], false);
+    addFrontPicketRun(W1[0], W1[1], 30.71, 16.01, false);
+    addFrontPicketRun(30.71, 16.01, 34.71, 16.01, true);
+    addFrontPicketRun(34.71, 16.01, W2[0], W2[1], false);
+    if (frontPicketMatrices.length > 0) {
+      const fpInst = new InstancedMesh(
+        new BoxGeometry(0.38, 3.92, 0.09),
+        this.mats.wood,
+        frontPicketMatrices.length
+      );
+      frontPicketMatrices.forEach((m, idx) => fpInst.setMatrixAt(idx, m));
+      fpInst.instanceMatrix.needsUpdate = true;
+      fpInst.castShadow = !isLow;
+      fpInst.receiveShadow = true;
+      g.add(fpInst);
+    }
     const sideLen = Math.hypot(W3[0] - W2[0], W3[1] - W2[1]);
     const sideAngleY = Math.atan2(W3[0] - W2[0], -(W3[1] - W2[1]));
-    const sideSegs = 16;
-    const privH = 6;
+    const rampLen = 8;
+    const getSideH = (d) => d < rampLen ? 4 + 2 * (d / rampLen) : 6;
+    const sideSampleD = [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, sideLen];
     const sideFenceShape = new Shape();
-    for (let i = 0; i <= sideSegs; i++) {
-      const t = i / sideSegs;
+    for (let i = 0; i < sideSampleD.length; i++) {
+      const d = sideSampleD[i];
+      const t = d / sideLen;
       const fx = W2[0] + (W3[0] - W2[0]) * t;
       const fz = W2[1] + (W3[1] - W2[1]) * t;
-      const fy = getTerrainY(fx, fz);
-      if (i === 0) sideFenceShape.moveTo(t * sideLen, fy);
-      else sideFenceShape.lineTo(t * sideLen, fy);
+      const fy = getTerrainY(fx, fz) - 0.35;
+      if (i === 0) sideFenceShape.moveTo(d, fy);
+      else sideFenceShape.lineTo(d, fy);
     }
-    for (let i = sideSegs; i >= 0; i--) {
-      const t = i / sideSegs;
+    for (let i = sideSampleD.length - 1; i >= 0; i--) {
+      const d = sideSampleD[i];
+      const t = d / sideLen;
       const fx = W2[0] + (W3[0] - W2[0]) * t;
       const fz = W2[1] + (W3[1] - W2[1]) * t;
-      sideFenceShape.lineTo(t * sideLen, getTerrainY(fx, fz) + privH);
+      sideFenceShape.lineTo(d, getTerrainY(fx, fz) + getSideH(d));
     }
     sideFenceShape.closePath();
     const sideFenceGeo = new ExtrudeGeometry(sideFenceShape, { depth: 0.24, bevelEnabled: false });
@@ -51321,40 +51350,50 @@ var HouseScene = class {
     g.add(sideFenceMesh);
     const sideDir = new Vector3(W3[0] - W2[0], 0, W3[1] - W2[1]).normalize();
     const sideInNorm = new Vector3(sideDir.z, 0, -sideDir.x);
-    const privPosts = 8;
-    for (let i = 0; i < privPosts; i++) {
-      const t = i / (privPosts - 1);
+    const sidePostD = [0, 8, 16, 24, 32, 40, 48, sideLen];
+    for (let i = 0; i < sidePostD.length; i++) {
+      const d = sidePostD[i];
+      const t = d / sideLen;
+      const ph = getSideH(d);
       const px2 = W2[0] + (W3[0] - W2[0]) * t + sideInNorm.x * 0.14;
       const pz2 = W2[1] + (W3[1] - W2[1]) * t + sideInNorm.z * 0.14;
       const py2 = getTerrainY(px2, pz2);
-      const post = new Mesh(new BoxGeometry(0.32, privH + 0.12, 0.32), this.mats.wood);
-      post.position.set(px2, py2 + privH / 2, pz2);
+      const post = new Mesh(new BoxGeometry(0.32, ph + 0.12, 0.32), this.mats.wood);
+      post.position.set(px2, py2 + ph / 2, pz2);
       post.castShadow = !isLow;
       g.add(post);
     }
-    for (let i = 0; i < 6; i++) {
-      const t1 = i / 6;
-      const t2 = (i + 1) / 6;
+    for (let i = 0; i < sidePostD.length - 1; i++) {
+      const d1 = sidePostD[i];
+      const d2 = sidePostD[i + 1];
+      const t1 = d1 / sideLen;
+      const t2 = d2 / sideLen;
       const ax = W2[0] + (W3[0] - W2[0]) * t1;
       const az = W2[1] + (W3[1] - W2[1]) * t1;
       const bx = W2[0] + (W3[0] - W2[0]) * t2;
       const bz = W2[1] + (W3[1] - W2[1]) * t2;
       const ay = getTerrainY(ax, az);
       const by = getTerrainY(bx, bz);
-      const pA = new Vector3(ax, ay, az);
-      const pB = new Vector3(bx, by, bz);
-      const slen = pA.distanceTo(pB);
-      const sdir = new Vector3().subVectors(pB, pA).normalize();
-      const smid = new Vector3().addVectors(pA, pB).multiplyScalar(0.5);
-      const squa = new Quaternion().setFromUnitVectors(new Vector3(1, 0, 0), sdir);
-      const topCap = new Mesh(new BoxGeometry(slen, 0.16, 0.36), this.mats.wood);
-      topCap.position.set(smid.x, smid.y + privH + 0.04, smid.z);
-      topCap.quaternion.copy(squa);
+      const h1 = getSideH(d1);
+      const h2 = getSideH(d2);
+      const cA = new Vector3(ax, ay + h1 + 0.04, az);
+      const cB = new Vector3(bx, by + h2 + 0.04, bz);
+      const cLen = cA.distanceTo(cB);
+      const cDir = new Vector3().subVectors(cB, cA).normalize();
+      const cMid = new Vector3().addVectors(cA, cB).multiplyScalar(0.5);
+      const topCap = new Mesh(new BoxGeometry(cLen, 0.16, 0.36), this.mats.wood);
+      topCap.position.copy(cMid);
+      topCap.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), cDir);
       g.add(topCap);
-      for (const sry of [1.2, 4.8]) {
-        const str = new Mesh(new BoxGeometry(slen, 0.24, 0.14), this.mats.wood);
-        str.position.set(smid.x + sideInNorm.x * 0.18, smid.y + sry, smid.z + sideInNorm.z * 0.18);
-        str.quaternion.copy(squa);
+      for (const [yOffA, yOffB] of [[1.2, 1.2], [h1 - 1.2, h2 - 1.2]]) {
+        const sA = new Vector3(ax + sideInNorm.x * 0.18, ay + yOffA, az + sideInNorm.z * 0.18);
+        const sB = new Vector3(bx + sideInNorm.x * 0.18, by + yOffB, bz + sideInNorm.z * 0.18);
+        const sLen = sA.distanceTo(sB);
+        const sDir = new Vector3().subVectors(sB, sA).normalize();
+        const sMid = new Vector3().addVectors(sA, sB).multiplyScalar(0.5);
+        const str = new Mesh(new BoxGeometry(sLen, 0.24, 0.14), this.mats.wood);
+        str.position.copy(sMid);
+        str.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), sDir);
         g.add(str);
       }
     }
@@ -51845,8 +51884,8 @@ var HouseScene = class {
       [3, -72, 46, 40, "maple"],
       [13, -74, 43, 41, "maple"],
       [21, -68, 42, 42, "maple"],
-      // Right-rear & firepit hillside stand (outside black fence, visible in back_right.jpg & right_side1/3.jpg)
-      [50.2, -26.5, 38, 51, "maple"],
+      // Right-rear & firepit hillside stand (outside black/wood fence; [47.4, -26.8] anchors string lights close outside wood fence)
+      [47.4, -26.8, 38, 51, "maple"],
       [33.5, -48.5, 47, 52, "walnut"],
       [21.5, -51, 42, 53, "maple"],
       [28, -56.5, 44.5, 54, "maple"],
@@ -52878,7 +52917,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "2.0.6";
+var CARD_VERSION = "2.0.7";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
