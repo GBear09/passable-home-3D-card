@@ -1,6 +1,6 @@
 /**
  * Passable Home 3D Card
- * Version: 2.0.7
+ * Version: 2.0.8
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
@@ -15,7 +15,7 @@ import interiorOverrides from "./interior-overrides.json";
 import { HouseScene, HOUSE_MEDIA_ANCHORS } from "./scene-builder.js";
 import { formatMinutes12h } from "./vehicles-and-env.js";
 
-const CARD_VERSION = "2.0.7";
+const CARD_VERSION = "2.0.8";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -148,6 +148,7 @@ class PassableHome3DCard extends LitElement {
     this._pointer = new THREE.Vector2();
     this._downPos = { x: 0, y: 0 };
     this._rafId = null;
+    this._animTimer = null;
     this._camAnim = null;
     this._resizeObserver = null;
     this._needsRender = false;
@@ -449,6 +450,33 @@ class PassableHome3DCard extends LitElement {
       const s = states[id];
       if (!s) continue;
       const a = s.attributes;
+      if (id === "sensor.my_home_solar_power") {
+        const raw = Number(s.state);
+        const unit = String(a?.unit_of_measurement || "kW").toLowerCase();
+        const w = Number.isFinite(raw) ? (unit === "kw" ? raw * 1000 : raw) : 0;
+        const q = w <= 175 ? 0 : Math.max(1, Math.round(w / 350));
+        sig += `;${id}=${q}`;
+        continue;
+      }
+      if (id === "sensor.span_panel_kia_ev9_power") {
+        sig += `;${id}=${Number(s.state) > 150 ? 1 : 0}`;
+        continue;
+      }
+      if (id === "sensor.ev9_ev_charging_power") {
+        sig += `;${id}=${Number(s.state) > 0.15 ? 1 : 0}`;
+        continue;
+      }
+      const isTemp =
+        id.endsWith("_temperature") ||
+        a?.unit_of_measurement === "°F" ||
+        a?.unit_of_measurement === "°C";
+      if (isTemp) {
+        const raw = Number(s.state);
+        if (Number.isFinite(raw)) {
+          sig += `;${id}=${this._heatmap ? Math.round(raw * 2) : Math.round(raw)}`;
+          continue;
+        }
+      }
       sig += `;${id}=${s.state}`;
       if (a) {
         if (a.brightness !== undefined) sig += `b${a.brightness}`;
@@ -465,7 +493,14 @@ class PassableHome3DCard extends LitElement {
         if (a.volume_level !== undefined) sig += `vl${Math.round(Number(a.volume_level) * 100)}`;
         if (Array.isArray(a.group_members)) sig += `gm${a.group_members.join(",")}`;
         if (a.unit_of_measurement !== undefined) sig += `u${a.unit_of_measurement}`;
-        if (id === "sun.sun" && a.elevation !== undefined) sig += `e${a.elevation}`;
+        if (
+          id === "sun.sun" &&
+          this._lightingMode === "auto" &&
+          this._previewMinutes === null &&
+          a.elevation !== undefined
+        ) {
+          sig += `e${Math.round(Number(a.elevation) * 2)}z${Math.round(Number(a.azimuth || 0) / 2)}`;
+        }
       }
     }
     return sig;
@@ -730,6 +765,10 @@ class PassableHome3DCard extends LitElement {
 
   _requestRender() {
     this._needsRender = true;
+    if (this._animTimer != null) {
+      clearTimeout(this._animTimer);
+      this._animTimer = null;
+    }
     if (this._isRenderingFrame) return;
     if (this._rafId == null) {
       this._rafId = requestAnimationFrame((now) => this._renderFrame(now));
@@ -741,6 +780,10 @@ class PassableHome3DCard extends LitElement {
       cancelAnimationFrame(this._rafId);
       this._rafId = null;
     }
+    if (this._animTimer != null) {
+      clearTimeout(this._animTimer);
+      this._animTimer = null;
+    }
     this._needsRender = false;
   }
 
@@ -751,6 +794,7 @@ class PassableHome3DCard extends LitElement {
     this._isRenderingFrame = true;
     this._needsRender = false;
     let keepGoing = false;
+    let animOnlyLoop = false;
 
     const dtMs = this._lastFrameNow ? Math.min(80, Math.max(1, now - this._lastFrameNow)) : 16;
     this._lastFrameNow = now;
@@ -769,18 +813,17 @@ class PassableHome3DCard extends LitElement {
 
     let floorsMoving = false;
     let skipDraw = false;
+    const isLow = this._config.quality === "low";
     if (this._house) {
       floorsMoving = this._house.stepFloorTransitions(dtMs);
       if (floorsMoving) keepGoing = true;
 
-      const isLow = this._config.quality === "low";
-      const idleSleep =
-        isLow &&
-        now - Math.max(this._lastInteractionAt || 0, this._lastStateChangeAt || 0) > 30000;
-      const wantExtAnim = !idleSleep && Boolean(this._house.hasContinuousExteriorAnim?.());
+      const idleSleep = isLow && now - (this._lastInteractionAt || 0) > 30000;
+      const wantExtAnim =
+        (!idleSleep || Boolean(this._house._cameraAlertActive)) &&
+        Boolean(this._house.hasContinuousExteriorAnim?.());
       const wantRobot = Boolean(this._house.isRobotAnimating);
       if (wantExtAnim || wantRobot) {
-        keepGoing = true;
         const interval = isLow ? 160 : 50;
         if (now - (this._lastAnimT || 0) >= interval) {
           const dtSec = Math.min(0.16, (now - (this._lastAnimT || now - 50)) / 1000);
@@ -789,6 +832,10 @@ class PassableHome3DCard extends LitElement {
         } else if (!this._needsRender && !dampingChanged && !this._camAnim && !floorsMoving) {
           skipDraw = true;
         }
+        if (!keepGoing && !this._needsRender) {
+          animOnlyLoop = true;
+        }
+        keepGoing = true;
       }
     }
 
@@ -801,7 +848,16 @@ class PassableHome3DCard extends LitElement {
 
     this._isRenderingFrame = false;
 
-    if ((keepGoing || this._needsRender) && this._rafId == null) {
+    if (animOnlyLoop && !this._needsRender && this._rafId == null) {
+      const interval = isLow ? 160 : 50;
+      const remaining = Math.max(16, interval - (now - (this._lastAnimT || 0)));
+      if (this._animTimer == null) {
+        this._animTimer = setTimeout(() => {
+          this._animTimer = null;
+          this._requestRender();
+        }, remaining);
+      }
+    } else if ((keepGoing || this._needsRender) && this._rafId == null) {
       this._rafId = requestAnimationFrame((t) => this._renderFrame(t));
     }
   }
@@ -915,8 +971,8 @@ class PassableHome3DCard extends LitElement {
     if (!entries.length) return;
 
     const canvas = this._renderer.domElement;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
+    const w = this._lastW || canvas.clientWidth;
+    const h = this._lastH || canvas.clientHeight;
     if (w < 10 || h < 10) return;
 
     let cacheValid = this._labelCache.size === entries.length;
@@ -945,17 +1001,30 @@ class PassableHome3DCard extends LitElement {
       if (!el) continue;
       this._projVec.copy(entry.worldPos).project(this._camera);
       if (this._projVec.z > 1 || this._projVec.z < -1) {
-        el.style.display = "none";
+        if (el._lastDisplay !== "none") {
+          el._lastDisplay = "none";
+          el.style.display = "none";
+        }
         continue;
       }
       const sx = Math.round((this._projVec.x * 0.5 + 0.5) * w);
       const sy = Math.round((-this._projVec.y * 0.5 + 0.5) * h);
       if (sx < 10 || sx > w - 10 || sy < 40 || sy > h - bottomMargin) {
-        el.style.display = "none";
+        if (el._lastDisplay !== "none") {
+          el._lastDisplay = "none";
+          el.style.display = "none";
+        }
         continue;
       }
-      el.style.display = "inline-flex";
-      el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+      if (el._lastDisplay !== "inline-flex") {
+        el._lastDisplay = "inline-flex";
+        el.style.display = "inline-flex";
+      }
+      const tf = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+      if (el._lastTransform !== tf) {
+        el._lastTransform = tf;
+        el.style.transform = tf;
+      }
     }
   }
 
@@ -1091,8 +1160,8 @@ class PassableHome3DCard extends LitElement {
     const anchors = this._house.getMediaAnchorsForView?.() || [];
     if (!anchors.length) return;
     const canvas = this._renderer.domElement;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
+    const w = this._lastW || canvas.clientWidth;
+    const h = this._lastH || canvas.clientHeight;
     if (w < 10 || h < 10) return;
 
     let cacheValid = this._mediaCache.size === anchors.length;
@@ -1116,17 +1185,30 @@ class PassableHome3DCard extends LitElement {
       if (!el) continue;
       this._projVec.copy(a.worldPos).project(this._camera);
       if (this._projVec.z > 1 || this._projVec.z < -1) {
-        el.style.display = "none";
+        if (el._lastDisplay !== "none") {
+          el._lastDisplay = "none";
+          el.style.display = "none";
+        }
         continue;
       }
       const sx = Math.round((this._projVec.x * 0.5 + 0.5) * w);
       const sy = Math.round((-this._projVec.y * 0.5 + 0.5) * h);
       if (sx < 14 || sx > w - 14 || sy < 44 || sy > h - 62) {
-        el.style.display = "none";
+        if (el._lastDisplay !== "none") {
+          el._lastDisplay = "none";
+          el.style.display = "none";
+        }
         continue;
       }
-      el.style.display = "inline-flex";
-      el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -100%)`;
+      if (el._lastDisplay !== "inline-flex") {
+        el._lastDisplay = "inline-flex";
+        el.style.display = "inline-flex";
+      }
+      const tf = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -100%)`;
+      if (el._lastTransform !== tf) {
+        el._lastTransform = tf;
+        el.style.transform = tf;
+      }
     }
   }
 

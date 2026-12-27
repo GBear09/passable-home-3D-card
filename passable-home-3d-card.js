@@ -43051,7 +43051,166 @@ var interior_overrides_default = {
   fixtureOffsets: {}
 };
 
+// node_modules/three/examples/jsm/utils/BufferGeometryUtils.js
+function mergeGeometries(geometries, useGroups = false) {
+  const isIndexed = geometries[0].index !== null;
+  const attributesUsed = new Set(Object.keys(geometries[0].attributes));
+  const morphAttributesUsed = new Set(Object.keys(geometries[0].morphAttributes));
+  const attributes = {};
+  const morphAttributes = {};
+  const morphTargetsRelative = geometries[0].morphTargetsRelative;
+  const mergedGeometry = new BufferGeometry();
+  let offset = 0;
+  for (let i = 0; i < geometries.length; ++i) {
+    const geometry = geometries[i];
+    let attributesCount = 0;
+    if (isIndexed !== (geometry.index !== null)) {
+      console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". All geometries must have compatible attributes; make sure index attribute exists among all geometries, or in none of them.");
+      return null;
+    }
+    for (const name in geometry.attributes) {
+      if (!attributesUsed.has(name)) {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + '. All geometries must have compatible attributes; make sure "' + name + '" attribute exists among all geometries, or in none of them.');
+        return null;
+      }
+      if (attributes[name] === void 0) attributes[name] = [];
+      attributes[name].push(geometry.attributes[name]);
+      attributesCount++;
+    }
+    if (attributesCount !== attributesUsed.size) {
+      console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". Make sure all geometries have the same number of attributes.");
+      return null;
+    }
+    if (morphTargetsRelative !== geometry.morphTargetsRelative) {
+      console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". .morphTargetsRelative must be consistent throughout all geometries.");
+      return null;
+    }
+    for (const name in geometry.morphAttributes) {
+      if (!morphAttributesUsed.has(name)) {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ".  .morphAttributes must be consistent throughout all geometries.");
+        return null;
+      }
+      if (morphAttributes[name] === void 0) morphAttributes[name] = [];
+      morphAttributes[name].push(geometry.morphAttributes[name]);
+    }
+    if (useGroups) {
+      let count;
+      if (isIndexed) {
+        count = geometry.index.count;
+      } else if (geometry.attributes.position !== void 0) {
+        count = geometry.attributes.position.count;
+      } else {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". The geometry must have either an index or a position attribute");
+        return null;
+      }
+      mergedGeometry.addGroup(offset, count, i);
+      offset += count;
+    }
+  }
+  if (isIndexed) {
+    let indexOffset = 0;
+    const mergedIndex = [];
+    for (let i = 0; i < geometries.length; ++i) {
+      const index = geometries[i].index;
+      for (let j = 0; j < index.count; ++j) {
+        mergedIndex.push(index.getX(j) + indexOffset);
+      }
+      indexOffset += geometries[i].attributes.position.count;
+    }
+    mergedGeometry.setIndex(mergedIndex);
+  }
+  for (const name in attributes) {
+    const mergedAttribute = mergeAttributes(attributes[name]);
+    if (!mergedAttribute) {
+      console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed while trying to merge the " + name + " attribute.");
+      return null;
+    }
+    mergedGeometry.setAttribute(name, mergedAttribute);
+  }
+  for (const name in morphAttributes) {
+    const numMorphTargets = morphAttributes[name][0].length;
+    if (numMorphTargets === 0) break;
+    mergedGeometry.morphAttributes = mergedGeometry.morphAttributes || {};
+    mergedGeometry.morphAttributes[name] = [];
+    for (let i = 0; i < numMorphTargets; ++i) {
+      const morphAttributesToMerge = [];
+      for (let j = 0; j < morphAttributes[name].length; ++j) {
+        morphAttributesToMerge.push(morphAttributes[name][j][i]);
+      }
+      const mergedMorphAttribute = mergeAttributes(morphAttributesToMerge);
+      if (!mergedMorphAttribute) {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed while trying to merge the " + name + " morphAttribute.");
+        return null;
+      }
+      mergedGeometry.morphAttributes[name].push(mergedMorphAttribute);
+    }
+  }
+  return mergedGeometry;
+}
+function mergeAttributes(attributes) {
+  let TypedArray;
+  let itemSize;
+  let normalized;
+  let gpuType = -1;
+  let arrayLength = 0;
+  for (let i = 0; i < attributes.length; ++i) {
+    const attribute = attributes[i];
+    if (TypedArray === void 0) TypedArray = attribute.array.constructor;
+    if (TypedArray !== attribute.array.constructor) {
+      console.error("THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.array must be of consistent array types across matching attributes.");
+      return null;
+    }
+    if (itemSize === void 0) itemSize = attribute.itemSize;
+    if (itemSize !== attribute.itemSize) {
+      console.error("THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.itemSize must be consistent across matching attributes.");
+      return null;
+    }
+    if (normalized === void 0) normalized = attribute.normalized;
+    if (normalized !== attribute.normalized) {
+      console.error("THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.normalized must be consistent across matching attributes.");
+      return null;
+    }
+    if (gpuType === -1) gpuType = attribute.gpuType;
+    if (gpuType !== attribute.gpuType) {
+      console.error("THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.gpuType must be consistent across matching attributes.");
+      return null;
+    }
+    arrayLength += attribute.count * itemSize;
+  }
+  const array = new TypedArray(arrayLength);
+  const result = new BufferAttribute(array, itemSize, normalized);
+  let offset = 0;
+  for (let i = 0; i < attributes.length; ++i) {
+    const attribute = attributes[i];
+    if (attribute.isInterleavedBufferAttribute) {
+      const tupleOffset = offset / itemSize;
+      for (let j = 0, l = attribute.count; j < l; j++) {
+        for (let c = 0; c < itemSize; c++) {
+          const value = attribute.getComponent(j, c);
+          result.setComponent(j + tupleOffset, c, value);
+        }
+      }
+    } else {
+      array.set(attribute.array, offset);
+    }
+    offset += attribute.count * itemSize;
+  }
+  if (gpuType !== void 0) {
+    result.gpuType = gpuType;
+  }
+  return result;
+}
+
 // src/textures.js
+var _canvasCache = /* @__PURE__ */ new Map();
+function getCachedCanvas(key, builderFn) {
+  let canvas = _canvasCache.get(key);
+  if (!canvas) {
+    canvas = builderFn();
+    _canvasCache.set(key, canvas);
+  }
+  return canvas;
+}
 function makeCanvas(w, h) {
   const canvas = document.createElement("canvas");
   canvas.width = w;
@@ -43075,585 +43234,654 @@ function hash2D(x, y) {
   return s - Math.floor(s);
 }
 function createBrickTexture(repeatX = 1, repeatY = 1) {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = "#b9b0a6";
-  ctx.fillRect(0, 0, 256, 256);
-  const rows = 12;
-  const cols = 4;
-  const brickH = 256 / rows;
-  const brickW = 256 / cols;
-  const mortar = 2.6;
-  for (let r = 0; r < rows; r++) {
-    const offset = r % 2 === 1 ? brickW / 2 : 0;
-    for (let c = -1; c <= cols; c++) {
-      const h = hash2D(c + r * 17, r * 31);
-      const red = Math.round(118 + h * 46 - (h > 0.82 ? 28 : 0));
-      const grn = Math.round(58 + h * 26 - (h > 0.82 ? 12 : 0));
-      const blu = Math.round(48 + h * 20);
-      ctx.fillStyle = `rgb(${red},${grn},${blu})`;
-      ctx.fillRect(
-        c * brickW + offset + mortar / 2,
-        r * brickH + mortar / 2,
-        brickW - mortar,
-        brickH - mortar
-      );
-      ctx.fillStyle = `rgba(255,245,235,${(h * 0.08).toFixed(3)})`;
-      ctx.fillRect(
-        c * brickW + offset + mortar / 2,
-        r * brickH + mortar / 2,
-        brickW - mortar,
-        2
-      );
+  const canvas = getCachedCanvas("brick", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    ctx.fillStyle = "#b9b0a6";
+    ctx.fillRect(0, 0, 256, 256);
+    const rows = 12;
+    const cols = 4;
+    const brickH = 256 / rows;
+    const brickW = 256 / cols;
+    const mortar = 2.6;
+    for (let r = 0; r < rows; r++) {
+      const offset = r % 2 === 1 ? brickW / 2 : 0;
+      for (let c = -1; c <= cols; c++) {
+        const h = hash2D(c + r * 17, r * 31);
+        const red = Math.round(118 + h * 46 - (h > 0.82 ? 28 : 0));
+        const grn = Math.round(58 + h * 26 - (h > 0.82 ? 12 : 0));
+        const blu = Math.round(48 + h * 20);
+        ctx.fillStyle = `rgb(${red},${grn},${blu})`;
+        ctx.fillRect(
+          c * brickW + offset + mortar / 2,
+          r * brickH + mortar / 2,
+          brickW - mortar,
+          brickH - mortar
+        );
+        ctx.fillStyle = `rgba(255,245,235,${(h * 0.08).toFixed(3)})`;
+        ctx.fillRect(
+          c * brickW + offset + mortar / 2,
+          r * brickH + mortar / 2,
+          brickW - mortar,
+          2
+        );
+      }
     }
-  }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createSlateRoofTexture(repeatX = 3, repeatY = 2) {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = "#2b323b";
-  ctx.fillRect(0, 0, 256, 256);
-  const rows = 10;
-  const cols = 8;
-  const rowH = 256 / rows;
-  const colW = 256 / cols;
-  for (let r = 0; r < rows; r++) {
-    const offset = r % 2 === 1 ? colW / 2 : 0;
-    for (let c = -1; c <= cols; c++) {
-      const h = hash2D(c * 13 + r, r * 29);
-      const base = Math.round(58 + h * 24);
-      const blue = Math.round(base + 11 + h * 6);
-      ctx.fillStyle = `rgb(${base},${base + 5},${blue})`;
-      ctx.fillRect(c * colW + offset + 1, r * rowH + 1, colW - 2, rowH - 2);
-      ctx.fillStyle = "rgba(0,0,0,0.28)";
-      ctx.fillRect(c * colW + offset, (r + 1) * rowH - 2, colW, 2);
+  const canvas = getCachedCanvas("slate", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    ctx.fillStyle = "#2b323b";
+    ctx.fillRect(0, 0, 256, 256);
+    const rows = 10;
+    const cols = 8;
+    const rowH = 256 / rows;
+    const colW = 256 / cols;
+    for (let r = 0; r < rows; r++) {
+      const offset = r % 2 === 1 ? colW / 2 : 0;
+      for (let c = -1; c <= cols; c++) {
+        const h = hash2D(c * 13 + r, r * 29);
+        const base = Math.round(58 + h * 24);
+        const blue = Math.round(base + 11 + h * 6);
+        ctx.fillStyle = `rgb(${base},${base + 5},${blue})`;
+        ctx.fillRect(c * colW + offset + 1, r * rowH + 1, colW - 2, rowH - 2);
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.fillRect(c * colW + offset, (r + 1) * rowH - 2, colW, 2);
+      }
     }
-  }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createClapboardTexture(repeatX = 1, repeatY = 1) {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  const planks = 14;
-  const plankH = 256 / planks;
-  for (let i = 0; i < planks; i++) {
-    const grad = ctx.createLinearGradient(0, i * plankH, 0, (i + 1) * plankH);
-    grad.addColorStop(0, "#b8b0a4");
-    grad.addColorStop(0.75, "#a9a093");
-    grad.addColorStop(1, "#857d72");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, i * plankH, 256, plankH);
-    ctx.fillStyle = "rgba(0,0,0,0.25)";
-    ctx.fillRect(0, (i + 1) * plankH - 1.5, 256, 1.5);
-  }
+  const canvas = getCachedCanvas("clapboard", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    const planks = 14;
+    const plankH = 256 / planks;
+    for (let i = 0; i < planks; i++) {
+      const grad = ctx.createLinearGradient(0, i * plankH, 0, (i + 1) * plankH);
+      grad.addColorStop(0, "#b8b0a4");
+      grad.addColorStop(0.75, "#a9a093");
+      grad.addColorStop(1, "#857d72");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, i * plankH, 256, plankH);
+      ctx.fillStyle = "rgba(0,0,0,0.25)";
+      ctx.fillRect(0, (i + 1) * plankH - 1.5, 256, 1.5);
+    }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createConcreteTexture(repeatX = 2, repeatY = 2) {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = "#8a8a84";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 900; i++) {
-    const x = hash2D(i, 1) * 256;
-    const y = hash2D(i, 2) * 256;
-    const r = 1 + hash2D(i, 3) * 4;
-    const shade = 115 + Math.round(hash2D(i, 4) * 35);
-    ctx.fillStyle = `rgba(${shade},${shade},${shade - 4},0.18)`;
-    ctx.fillRect(x, y, r, r);
-  }
+  const canvas = getCachedCanvas("concrete", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    ctx.fillStyle = "#8a8a84";
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      const x = hash2D(i, 1) * 256;
+      const y = hash2D(i, 2) * 256;
+      const r = 1 + hash2D(i, 3) * 4;
+      const shade = 115 + Math.round(hash2D(i, 4) * 35);
+      ctx.fillStyle = `rgba(${shade},${shade},${shade - 4},0.18)`;
+      ctx.fillRect(x, y, r, r);
+    }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createHardwoodTexture(repeatX = 2, repeatY = 2, mode = "oak") {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  const planks = 10;
-  const plankH = 256 / planks;
-  for (let i = 0; i < planks; i++) {
-    const h = hash2D(i * 7, mode === "walnut" ? 37 : 19);
-    let r, g, b;
-    if (mode === "walnut") {
-      r = Math.round(112 + h * 30);
-      g = Math.round(92 + h * 24);
-      b = Math.round(74 + h * 18);
-    } else if (mode === "butcher") {
-      r = Math.round(168 + h * 34);
-      g = Math.round(122 + h * 26);
-      b = Math.round(76 + h * 20);
-    } else {
-      r = Math.round(182 + h * 26);
-      g = Math.round(142 + h * 22);
-      b = Math.round(92 + h * 18);
+  const canvas = getCachedCanvas(`hardwood:${mode}`, () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    const planks = 10;
+    const plankH = 256 / planks;
+    for (let i = 0; i < planks; i++) {
+      const h = hash2D(i * 7, mode === "walnut" ? 37 : 19);
+      let r, g, b;
+      if (mode === "walnut") {
+        r = Math.round(112 + h * 30);
+        g = Math.round(92 + h * 24);
+        b = Math.round(74 + h * 18);
+      } else if (mode === "butcher") {
+        r = Math.round(168 + h * 34);
+        g = Math.round(122 + h * 26);
+        b = Math.round(76 + h * 20);
+      } else {
+        r = Math.round(182 + h * 26);
+        g = Math.round(142 + h * 22);
+        b = Math.round(92 + h * 18);
+      }
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(0, i * plankH, 256, plankH);
+      ctx.fillStyle = mode === "walnut" ? "rgba(48,36,26,0.14)" : "rgba(95,62,32,0.08)";
+      for (let s = 0; s < 3; s++) {
+        const sy = i * plankH + 4 + hash2D(i, s + 5) * (plankH - 8);
+        ctx.fillRect(0, sy, 256, 1.5);
+      }
+      ctx.fillStyle = "rgba(45,30,18,0.28)";
+      ctx.fillRect(0, (i + 1) * plankH - 1, 256, 1);
+      const jointX = Math.round(hash2D(i, 11) * 220 + 18);
+      ctx.fillRect(jointX, i * plankH, 1.2, plankH);
     }
-    ctx.fillStyle = `rgb(${r},${g},${b})`;
-    ctx.fillRect(0, i * plankH, 256, plankH);
-    ctx.fillStyle = mode === "walnut" ? "rgba(48,36,26,0.14)" : "rgba(95,62,32,0.08)";
-    for (let s = 0; s < 3; s++) {
-      const sy = i * plankH + 4 + hash2D(i, s + 5) * (plankH - 8);
-      ctx.fillRect(0, sy, 256, 1.5);
-    }
-    ctx.fillStyle = "rgba(45,30,18,0.28)";
-    ctx.fillRect(0, (i + 1) * plankH - 1, 256, 1);
-    const jointX = Math.round(hash2D(i, 11) * 220 + 18);
-    ctx.fillRect(jointX, i * plankH, 1.2, plankH);
-  }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createTileTexture(repeatX = 3, repeatY = 3, tone = "light") {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  let bg = "#d8d4cc";
-  let grout = "#b8b2a8";
-  let n = 4;
-  if (tone === "bath") {
-    bg = "#cfd7dc";
-    grout = "#a5b0b8";
-  } else if (tone === "darkSquare") {
-    bg = "#323538";
-    grout = "#787c80";
-    n = 4;
-  } else if (tone === "whiteMosaic") {
-    bg = "#ecebe6";
-    grout = "#bdbcb6";
-    n = 8;
-  } else if (tone === "slateDark") {
-    bg = "#202326";
-    grout = "#45423d";
-    n = 4;
-  }
-  ctx.fillStyle = grout;
-  ctx.fillRect(0, 0, 256, 256);
-  const sz = 256 / n;
-  const gap = tone === "whiteMosaic" ? 1.5 : 2.2;
-  for (let r = 0; r < n; r++) {
-    for (let c = 0; c < n; c++) {
-      const h = hash2D(c + r * 5, r * 11);
-      ctx.fillStyle = bg;
-      ctx.fillRect(c * sz + gap, r * sz + gap, sz - gap * 2, sz - gap * 2);
-      if (tone === "slateDark") {
-        ctx.fillStyle = h > 0.65 ? "rgba(130,96,72,0.18)" : "rgba(110,122,126,0.14)";
-        ctx.fillRect(c * sz + gap + 4, r * sz + gap + 4, (sz - gap * 2) * (0.4 + h * 0.4), (sz - gap * 2) * 0.5);
-      } else {
-        ctx.fillStyle = `rgba(255,255,255,${(h * 0.08).toFixed(3)})`;
+  const canvas = getCachedCanvas(`tile:${tone}`, () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    let bg = "#d8d4cc";
+    let grout = "#b8b2a8";
+    let n = 4;
+    if (tone === "bath") {
+      bg = "#cfd7dc";
+      grout = "#a5b0b8";
+    } else if (tone === "darkSquare") {
+      bg = "#323538";
+      grout = "#787c80";
+      n = 4;
+    } else if (tone === "whiteMosaic") {
+      bg = "#ecebe6";
+      grout = "#bdbcb6";
+      n = 8;
+    } else if (tone === "slateDark") {
+      bg = "#202326";
+      grout = "#45423d";
+      n = 4;
+    }
+    ctx.fillStyle = grout;
+    ctx.fillRect(0, 0, 256, 256);
+    const sz = 256 / n;
+    const gap = tone === "whiteMosaic" ? 1.5 : 2.2;
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const h = hash2D(c + r * 5, r * 11);
+        ctx.fillStyle = bg;
         ctx.fillRect(c * sz + gap, r * sz + gap, sz - gap * 2, sz - gap * 2);
+        if (tone === "slateDark") {
+          ctx.fillStyle = h > 0.65 ? "rgba(130,96,72,0.18)" : "rgba(110,122,126,0.14)";
+          ctx.fillRect(c * sz + gap + 4, r * sz + gap + 4, (sz - gap * 2) * (0.4 + h * 0.4), (sz - gap * 2) * 0.5);
+        } else {
+          ctx.fillStyle = `rgba(255,255,255,${(h * 0.08).toFixed(3)})`;
+          ctx.fillRect(c * sz + gap, r * sz + gap, sz - gap * 2, sz - gap * 2);
+        }
       }
     }
-  }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createCarpetTexture(repeatX = 3, repeatY = 3, tone = "cream") {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = tone === "charcoal" ? "#4e5053" : "#d8d1c4";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 2400; i++) {
-    const x = hash2D(i, 31) * 256;
-    const y = hash2D(i, 47) * 256;
-    const h = hash2D(i, 61);
-    if (tone === "charcoal") {
-      const v = Math.round(62 + h * 40);
-      ctx.fillStyle = `rgba(${v},${v},${v + 2},0.35)`;
-    } else {
-      const v = Math.round(198 + h * 34);
-      ctx.fillStyle = `rgba(${v},${v - 5},${v - 14},0.38)`;
+  const canvas = getCachedCanvas(`carpet:${tone}`, () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    ctx.fillStyle = tone === "charcoal" ? "#4e5053" : "#d8d1c4";
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2400; i++) {
+      const x = hash2D(i, 31) * 256;
+      const y = hash2D(i, 47) * 256;
+      const h = hash2D(i, 61);
+      if (tone === "charcoal") {
+        const v = Math.round(62 + h * 40);
+        ctx.fillStyle = `rgba(${v},${v},${v + 2},0.35)`;
+      } else {
+        const v = Math.round(198 + h * 34);
+        ctx.fillStyle = `rgba(${v},${v - 5},${v - 14},0.38)`;
+      }
+      ctx.fillRect(x, y, 2, 2);
     }
-    ctx.fillRect(x, y, 2, 2);
-  }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createGraniteTexture(repeatX = 2, repeatY = 2) {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = "#222427";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1600; i++) {
-    const x = hash2D(i, 12) * 256;
-    const y = hash2D(i, 28) * 256;
-    const h = hash2D(i, 43);
-    const v = h > 0.85 ? 110 : Math.round(22 + h * 42);
-    ctx.fillStyle = `rgba(${v},${v},${v + 3},0.35)`;
-    ctx.fillRect(x, y, 2 + h * 2, 2 + h * 2);
-  }
+  const canvas = getCachedCanvas("granite", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    ctx.fillStyle = "#222427";
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1600; i++) {
+      const x = hash2D(i, 12) * 256;
+      const y = hash2D(i, 28) * 256;
+      const h = hash2D(i, 43);
+      const v = h > 0.85 ? 110 : Math.round(22 + h * 42);
+      ctx.fillStyle = `rgba(${v},${v},${v + 3},0.35)`;
+      ctx.fillRect(x, y, 2 + h * 2, 2 + h * 2);
+    }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createGrassTexture(repeatX = 6, repeatY = 6) {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = "#5b8045";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1400; i++) {
-    const x = hash2D(i, 7) * 256;
-    const y = hash2D(i, 13) * 256;
-    const h = hash2D(i, 23);
-    ctx.fillStyle = h > 0.5 ? "rgba(116,154,78,0.28)" : "rgba(62,92,42,0.24)";
-    ctx.fillRect(x, y, 2 + h * 3, 2 + h * 3);
-  }
+  const canvas = getCachedCanvas("grass", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    ctx.fillStyle = "#5b8045";
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1400; i++) {
+      const x = hash2D(i, 7) * 256;
+      const y = hash2D(i, 13) * 256;
+      const h = hash2D(i, 23);
+      ctx.fillStyle = h > 0.5 ? "rgba(116,154,78,0.28)" : "rgba(62,92,42,0.24)";
+      ctx.fillRect(x, y, 2 + h * 3, 2 + h * 3);
+    }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createGravelTexture(repeatX = 3, repeatY = 5) {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = "#9d9e9b";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1800; i++) {
-    const x = hash2D(i, 3) * 256;
-    const y = hash2D(i, 9) * 256;
-    const h = hash2D(i, 17);
-    const v = Math.round(125 + h * 65);
-    ctx.fillStyle = `rgb(${v},${v},${v - 2})`;
-    ctx.fillRect(x, y, 2 + h * 2.5, 2 + h * 2.5);
-  }
+  const canvas = getCachedCanvas("gravel", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    ctx.fillStyle = "#9d9e9b";
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1800; i++) {
+      const x = hash2D(i, 3) * 256;
+      const y = hash2D(i, 9) * 256;
+      const h = hash2D(i, 17);
+      const v = Math.round(125 + h * 65);
+      ctx.fillStyle = `rgb(${v},${v},${v - 2})`;
+      ctx.fillRect(x, y, 2 + h * 2.5, 2 + h * 2.5);
+    }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createWoodTexture(repeatX = 1, repeatY = 1) {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  const planks = 8;
-  const w = 256 / planks;
-  for (let i = 0; i < planks; i++) {
-    const h = hash2D(i, 41);
-    const r = Math.round(166 + h * 28);
-    const g = Math.round(122 + h * 22);
-    const b = Math.round(80 + h * 16);
-    ctx.fillStyle = `rgb(${r},${g},${b})`;
-    ctx.fillRect(i * w + 1, 0, w - 2, 256);
-    ctx.fillStyle = "rgba(80,48,20,0.3)";
-    ctx.fillRect((i + 1) * w - 1, 0, 1, 256);
-  }
+  const canvas = getCachedCanvas("wood", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    const planks = 8;
+    const w = 256 / planks;
+    for (let i = 0; i < planks; i++) {
+      const h = hash2D(i, 41);
+      const r = Math.round(166 + h * 28);
+      const g = Math.round(122 + h * 22);
+      const b = Math.round(80 + h * 16);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(i * w + 1, 0, w - 2, 256);
+      ctx.fillStyle = "rgba(80,48,20,0.3)";
+      ctx.fillRect((i + 1) * w - 1, 0, 1, 256);
+    }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createLightGlowTexture() {
-  const size = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, "rgba(255, 255, 255, 1.0)");
-  grad.addColorStop(0.22, "rgba(255, 255, 255, 0.72)");
-  grad.addColorStop(0.55, "rgba(255, 255, 255, 0.22)");
-  grad.addColorStop(1, "rgba(255, 255, 255, 0.0)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
+  const canvas = getCachedCanvas("lightGlow", () => {
+    const size = 128;
+    const canvas2 = document.createElement("canvas");
+    canvas2.width = size;
+    canvas2.height = size;
+    const ctx = canvas2.getContext("2d");
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, "rgba(255, 255, 255, 1.0)");
+    grad.addColorStop(0.22, "rgba(255, 255, 255, 0.72)");
+    grad.addColorStop(0.55, "rgba(255, 255, 255, 0.22)");
+    grad.addColorStop(1, "rgba(255, 255, 255, 0.0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    return canvas2;
+  });
   const tex = new CanvasTexture(canvas);
   tex.needsUpdate = true;
   return tex;
 }
 function createFloodStarburstTexture() {
-  const size = 256;
-  const half = size / 2;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-  grad.addColorStop(0, "rgba(255, 255, 255, 1.0)");
-  grad.addColorStop(0.12, "rgba(245, 250, 255, 0.65)");
-  grad.addColorStop(0.38, "rgba(225, 240, 255, 0.18)");
-  grad.addColorStop(1, "rgba(225, 240, 255, 0.0)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  for (let i = 0; i < 14; i++) {
-    const isLong = i % 2 === 0;
-    const len = isLong ? 118 : 82;
-    const alpha = isLong ? 0.34 : 0.18;
-    ctx.save();
-    ctx.translate(half, half);
-    ctx.rotate(i * Math.PI / 7);
-    const rg = ctx.createLinearGradient(0, 0, len, 0);
-    rg.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
-    rg.addColorStop(0.45, `rgba(235, 246, 255, ${(alpha * 0.45).toFixed(3)})`);
-    rg.addColorStop(1, "rgba(225, 240, 255, 0.0)");
-    ctx.fillStyle = rg;
-    ctx.beginPath();
-    ctx.moveTo(0, -1.1);
-    ctx.lineTo(len, -0.2);
-    ctx.lineTo(len, 0.2);
-    ctx.lineTo(0, 1.1);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
+  const canvas = getCachedCanvas("floodStarburst", () => {
+    const size = 256;
+    const half = size / 2;
+    const canvas2 = document.createElement("canvas");
+    canvas2.width = size;
+    canvas2.height = size;
+    const ctx = canvas2.getContext("2d");
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0, "rgba(255, 255, 255, 1.0)");
+    grad.addColorStop(0.12, "rgba(245, 250, 255, 0.65)");
+    grad.addColorStop(0.38, "rgba(225, 240, 255, 0.18)");
+    grad.addColorStop(1, "rgba(225, 240, 255, 0.0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 14; i++) {
+      const isLong = i % 2 === 0;
+      const len = isLong ? 118 : 82;
+      const alpha = isLong ? 0.34 : 0.18;
+      ctx.save();
+      ctx.translate(half, half);
+      ctx.rotate(i * Math.PI / 7);
+      const rg = ctx.createLinearGradient(0, 0, len, 0);
+      rg.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+      rg.addColorStop(0.45, `rgba(235, 246, 255, ${(alpha * 0.45).toFixed(3)})`);
+      rg.addColorStop(1, "rgba(225, 240, 255, 0.0)");
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.moveTo(0, -1.1);
+      ctx.lineTo(len, -0.2);
+      ctx.lineTo(len, 0.2);
+      ctx.lineTo(0, 1.1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    return canvas2;
+  });
   const tex = new CanvasTexture(canvas);
   tex.needsUpdate = true;
   return tex;
 }
 function createPowerwallFaceTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d");
-  const grad = ctx.createLinearGradient(0, 0, 256, 0);
-  grad.addColorStop(0, "#eef1f4");
-  grad.addColorStop(0.06, "#f8f9fb");
-  grad.addColorStop(0.94, "#f7f8fa");
-  grad.addColorStop(1, "#e2e6eb");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 512);
-  ctx.strokeStyle = "#d5dae0";
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, 252, 508);
-  ctx.fillStyle = "#8a9199";
-  ctx.save();
-  ctx.translate(128, 138);
-  ctx.beginPath();
-  ctx.moveTo(-36, -18);
-  ctx.quadraticCurveTo(0, -28, 36, -18);
-  ctx.lineTo(31, -11);
-  ctx.quadraticCurveTo(0, -20, -31, -11);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(-30, -8);
-  ctx.quadraticCurveTo(0, -16, 30, -8);
-  ctx.lineTo(24, -1);
-  ctx.lineTo(8, -4);
-  ctx.lineTo(0, 40);
-  ctx.lineTo(-8, -4);
-  ctx.lineTo(-24, -1);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
+  const canvas = getCachedCanvas("powerwallFace", () => {
+    const canvas2 = document.createElement("canvas");
+    canvas2.width = 256;
+    canvas2.height = 512;
+    const ctx = canvas2.getContext("2d");
+    const grad = ctx.createLinearGradient(0, 0, 256, 0);
+    grad.addColorStop(0, "#eef1f4");
+    grad.addColorStop(0.06, "#f8f9fb");
+    grad.addColorStop(0.94, "#f7f8fa");
+    grad.addColorStop(1, "#e2e6eb");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 512);
+    ctx.strokeStyle = "#d5dae0";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 252, 508);
+    ctx.fillStyle = "#8a9199";
+    ctx.save();
+    ctx.translate(128, 138);
+    ctx.beginPath();
+    ctx.moveTo(-36, -18);
+    ctx.quadraticCurveTo(0, -28, 36, -18);
+    ctx.lineTo(31, -11);
+    ctx.quadraticCurveTo(0, -20, -31, -11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-30, -8);
+    ctx.quadraticCurveTo(0, -16, 30, -8);
+    ctx.lineTo(24, -1);
+    ctx.lineTo(8, -4);
+    ctx.lineTo(0, 40);
+    ctx.lineTo(-8, -4);
+    ctx.lineTo(-24, -1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    return canvas2;
+  });
   const tex = new CanvasTexture(canvas);
   if ("SRGBColorSpace" in three_module_exports) tex.colorSpace = SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
 }
 function createSpanFaceTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 192;
-  canvas.height = 384;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#f2f4f7";
-  ctx.fillRect(0, 0, 192, 384);
-  ctx.strokeStyle = "#d0d5dd";
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 186, 378);
-  ctx.fillStyle = "#4b5563";
-  ctx.font = "600 28px Arial, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("S P A N", 96, 118);
-  ctx.fillStyle = "#e4e7ec";
-  ctx.fillRect(14, 344, 164, 18);
+  const canvas = getCachedCanvas("spanFace", () => {
+    const canvas2 = document.createElement("canvas");
+    canvas2.width = 192;
+    canvas2.height = 384;
+    const ctx = canvas2.getContext("2d");
+    ctx.fillStyle = "#f2f4f7";
+    ctx.fillRect(0, 0, 192, 384);
+    ctx.strokeStyle = "#d0d5dd";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, 186, 378);
+    ctx.fillStyle = "#4b5563";
+    ctx.font = "600 28px Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("S P A N", 96, 118);
+    ctx.fillStyle = "#e4e7ec";
+    ctx.fillRect(14, 344, 164, 18);
+    return canvas2;
+  });
   const tex = new CanvasTexture(canvas);
   if ("SRGBColorSpace" in three_module_exports) tex.colorSpace = SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
 }
 function createHouseNumberTexture(text = "20") {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 64;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#f2ece1";
-  ctx.fillRect(0, 0, 128, 64);
-  ctx.fillStyle = "#d8d0c3";
-  ctx.fillRect(0, 0, 128, 4);
-  ctx.fillRect(0, 60, 128, 4);
-  ctx.fillStyle = "#22252a";
-  ctx.font = "bold 38px Georgia, serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(text, 64, 34);
+  const canvas = getCachedCanvas(`houseNumber:${text}`, () => {
+    const canvas2 = document.createElement("canvas");
+    canvas2.width = 128;
+    canvas2.height = 64;
+    const ctx = canvas2.getContext("2d");
+    ctx.fillStyle = "#f2ece1";
+    ctx.fillRect(0, 0, 128, 64);
+    ctx.fillStyle = "#d8d0c3";
+    ctx.fillRect(0, 0, 128, 4);
+    ctx.fillRect(0, 60, 128, 4);
+    ctx.fillStyle = "#22252a";
+    ctx.font = "bold 38px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, 64, 34);
+    return canvas2;
+  });
   const tex = new CanvasTexture(canvas);
   if ("SRGBColorSpace" in three_module_exports) tex.colorSpace = SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
 }
 function createPeaGravelTexture(repeatX = 4, repeatY = 4) {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = "#b5afa4";
-  ctx.fillRect(0, 0, 256, 256);
-  const colors = ["#c8bc9e", "#d3c8b4", "#a8a7a3", "#7d776e", "#bfb5a0", "#9c968b"];
-  for (let i = 0; i < 2300; i++) {
-    const x = hash2D(i, 5) * 256;
-    const y = hash2D(i, 19) * 256;
-    const h = hash2D(i, 29);
-    const r = 1.5 + h * 2.1;
-    const col = colors[Math.floor(hash2D(i, 41) * colors.length)];
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.ellipse(x, y, r, r * (0.72 + hash2D(i, 53) * 0.45), hash2D(i, 67) * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
-    if (h > 0.55) {
-      ctx.fillStyle = "rgba(255,252,245,0.22)";
-      ctx.fillRect(x - r * 0.35, y - r * 0.35, Math.max(1, r * 0.5), Math.max(1, r * 0.4));
-    } else if (h < 0.25) {
-      ctx.fillStyle = "rgba(40,36,30,0.18)";
-      ctx.fillRect(x, y + r * 0.2, Math.max(1, r * 0.5), Math.max(1, r * 0.35));
+  const canvas = getCachedCanvas("peaGravel", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    ctx.fillStyle = "#b5afa4";
+    ctx.fillRect(0, 0, 256, 256);
+    const colors = ["#c8bc9e", "#d3c8b4", "#a8a7a3", "#7d776e", "#bfb5a0", "#9c968b"];
+    for (let i = 0; i < 2300; i++) {
+      const x = hash2D(i, 5) * 256;
+      const y = hash2D(i, 19) * 256;
+      const h = hash2D(i, 29);
+      const r = 1.5 + h * 2.1;
+      const col = colors[Math.floor(hash2D(i, 41) * colors.length)];
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r, r * (0.72 + hash2D(i, 53) * 0.45), hash2D(i, 67) * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+      if (h > 0.55) {
+        ctx.fillStyle = "rgba(255,252,245,0.22)";
+        ctx.fillRect(x - r * 0.35, y - r * 0.35, Math.max(1, r * 0.5), Math.max(1, r * 0.4));
+      } else if (h < 0.25) {
+        ctx.fillStyle = "rgba(40,36,30,0.18)";
+        ctx.fillRect(x, y + r * 0.2, Math.max(1, r * 0.5), Math.max(1, r * 0.35));
+      }
     }
-  }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createMulchTexture(repeatX = 4, repeatY = 4) {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = "#6e5338";
-  ctx.fillRect(0, 0, 256, 256);
-  const chipColors = ["#b99364", "#caa676", "#9a734a", "#d7ba8c", "#805c3b", "#c19b6c"];
-  for (let i = 0; i < 1650; i++) {
-    const x = hash2D(i, 3) * 256;
-    const y = hash2D(i, 11) * 256;
-    const w = 4 + hash2D(i, 17) * 7.5;
-    const h = 1.8 + hash2D(i, 23) * 1.6;
-    const ang = hash2D(i, 37) * Math.PI;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(ang);
-    ctx.fillStyle = chipColors[Math.floor(hash2D(i, 47) * chipColors.length)];
-    ctx.fillRect(-w / 2, -h / 2, w, h);
-    ctx.fillStyle = "rgba(50,32,16,0.2)";
-    ctx.fillRect(-w / 2, h / 2 - 0.6, w, 0.6);
-    ctx.restore();
-  }
+  const canvas = getCachedCanvas("mulch", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    ctx.fillStyle = "#6e5338";
+    ctx.fillRect(0, 0, 256, 256);
+    const chipColors = ["#b99364", "#caa676", "#9a734a", "#d7ba8c", "#805c3b", "#c19b6c"];
+    for (let i = 0; i < 1650; i++) {
+      const x = hash2D(i, 3) * 256;
+      const y = hash2D(i, 11) * 256;
+      const w = 4 + hash2D(i, 17) * 7.5;
+      const h = 1.8 + hash2D(i, 23) * 1.6;
+      const ang = hash2D(i, 37) * Math.PI;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      ctx.fillStyle = chipColors[Math.floor(hash2D(i, 47) * chipColors.length)];
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.fillStyle = "rgba(50,32,16,0.2)";
+      ctx.fillRect(-w / 2, h / 2 - 0.6, w, 0.6);
+      ctx.restore();
+    }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createHemlockTimberTexture(repeatX = 2, repeatY = 1) {
-  const { canvas, ctx } = makeCanvas(256, 128);
-  ctx.fillStyle = "#bfa57e";
-  ctx.fillRect(0, 0, 256, 128);
-  for (let i = 0; i < 70; i++) {
-    const y = hash2D(i, 13) * 128;
-    const h = 1 + hash2D(i, 29) * 2.5;
-    const dark = hash2D(i, 43) > 0.45;
-    ctx.fillStyle = dark ? "rgba(146,119,82,0.24)" : "rgba(218,196,158,0.22)";
-    ctx.fillRect(0, y, 256, h);
-  }
-  for (let i = 0; i < 16; i++) {
-    const y = i / 16 * 128 + (hash2D(i, 7) - 0.5) * 4;
-    ctx.strokeStyle = "rgba(130,102,68,0.25)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.bezierCurveTo(85, y + (hash2D(i, 19) - 0.5) * 8, 170, y + (hash2D(i, 23) - 0.5) * 8, 256, y);
-    ctx.stroke();
-  }
-  const knots = [[54, 42, 7, 4], [148, 86, 6, 3.5], [212, 30, 5, 3]];
-  for (const [kx, ky, rx, ry] of knots) {
-    ctx.fillStyle = "rgba(108,82,52,0.52)";
-    ctx.beginPath();
-    ctx.ellipse(kx, ky, rx, ry, 0.08, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "rgba(72,52,32,0.45)";
-    ctx.beginPath();
-    ctx.ellipse(kx, ky, rx * 0.48, ry * 0.48, 0.08, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  const canvas = getCachedCanvas("hemlockTimber", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 128);
+    ctx.fillStyle = "#bfa57e";
+    ctx.fillRect(0, 0, 256, 128);
+    for (let i = 0; i < 70; i++) {
+      const y = hash2D(i, 13) * 128;
+      const h = 1 + hash2D(i, 29) * 2.5;
+      const dark = hash2D(i, 43) > 0.45;
+      ctx.fillStyle = dark ? "rgba(146,119,82,0.24)" : "rgba(218,196,158,0.22)";
+      ctx.fillRect(0, y, 256, h);
+    }
+    for (let i = 0; i < 16; i++) {
+      const y = i / 16 * 128 + (hash2D(i, 7) - 0.5) * 4;
+      ctx.strokeStyle = "rgba(130,102,68,0.25)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(85, y + (hash2D(i, 19) - 0.5) * 8, 170, y + (hash2D(i, 23) - 0.5) * 8, 256, y);
+      ctx.stroke();
+    }
+    const knots = [[54, 42, 7, 4], [148, 86, 6, 3.5], [212, 30, 5, 3]];
+    for (const [kx, ky, rx, ry] of knots) {
+      ctx.fillStyle = "rgba(108,82,52,0.52)";
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, rx, ry, 0.08, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(72,52,32,0.45)";
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, rx * 0.48, ry * 0.48, 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createRetainingWallBlockTexture(repeatX = 3, repeatY = 1) {
-  const { canvas, ctx } = makeCanvas(256, 128);
-  ctx.fillStyle = "#b2a796";
-  ctx.fillRect(0, 0, 256, 128);
-  for (let i = 0; i < 420; i++) {
-    const x = hash2D(i, 7) * 256;
-    const y = hash2D(i, 17) * 128;
-    const w = 10 + hash2D(i, 23) * 28;
-    const h = 8 + hash2D(i, 31) * 22;
-    const hVal = hash2D(i, 43);
-    if (hVal > 0.62) {
-      ctx.fillStyle = `rgba(195,178,150,${(0.12 + hash2D(i, 51) * 0.14).toFixed(3)})`;
-    } else if (hVal < 0.34) {
-      ctx.fillStyle = `rgba(105,102,96,${(0.14 + hash2D(i, 59) * 0.16).toFixed(3)})`;
-    } else {
-      ctx.fillStyle = `rgba(167,166,161,${(0.12 + hash2D(i, 61) * 0.14).toFixed(3)})`;
+  const canvas = getCachedCanvas("retainingBlock", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 128);
+    ctx.fillStyle = "#b2a796";
+    ctx.fillRect(0, 0, 256, 128);
+    for (let i = 0; i < 420; i++) {
+      const x = hash2D(i, 7) * 256;
+      const y = hash2D(i, 17) * 128;
+      const w = 10 + hash2D(i, 23) * 28;
+      const h = 8 + hash2D(i, 31) * 22;
+      const hVal = hash2D(i, 43);
+      if (hVal > 0.62) {
+        ctx.fillStyle = `rgba(195,178,150,${(0.12 + hash2D(i, 51) * 0.14).toFixed(3)})`;
+      } else if (hVal < 0.34) {
+        ctx.fillStyle = `rgba(105,102,96,${(0.14 + hash2D(i, 59) * 0.16).toFixed(3)})`;
+      } else {
+        ctx.fillStyle = `rgba(167,166,161,${(0.12 + hash2D(i, 61) * 0.14).toFixed(3)})`;
+      }
+      ctx.fillRect(x - w / 2, y - h / 2, w, h);
     }
-    ctx.fillRect(x - w / 2, y - h / 2, w, h);
-  }
-  for (let i = 0; i < 650; i++) {
-    const x = hash2D(i, 71) * 256;
-    const y = hash2D(i, 79) * 128;
-    const r = 1 + hash2D(i, 83) * 2.6;
-    ctx.fillStyle = hash2D(i, 89) > 0.5 ? "rgba(240,234,222,0.16)" : "rgba(58,54,48,0.18)";
-    ctx.fillRect(x, y, r, r);
-  }
-  ctx.fillStyle = "rgba(55,50,44,0.34)";
-  ctx.fillRect(0, 0, 256, 5);
-  ctx.fillRect(0, 123, 256, 5);
-  ctx.fillStyle = "rgba(245,238,225,0.22)";
-  ctx.fillRect(0, 5, 256, 4);
+    for (let i = 0; i < 650; i++) {
+      const x = hash2D(i, 71) * 256;
+      const y = hash2D(i, 79) * 128;
+      const r = 1 + hash2D(i, 83) * 2.6;
+      ctx.fillStyle = hash2D(i, 89) > 0.5 ? "rgba(240,234,222,0.16)" : "rgba(58,54,48,0.18)";
+      ctx.fillRect(x, y, r, r);
+    }
+    ctx.fillStyle = "rgba(55,50,44,0.34)";
+    ctx.fillRect(0, 0, 256, 5);
+    ctx.fillRect(0, 123, 256, 5);
+    ctx.fillStyle = "rgba(245,238,225,0.22)";
+    ctx.fillRect(0, 5, 256, 4);
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createPaverWalkwayTexture(repeatX = 2, repeatY = 8) {
-  const { canvas, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = "#5b5954";
-  ctx.fillRect(0, 0, 256, 256);
-  const tones = ["#9c9992", "#a8a49c", "#8e8b85", "#a19d96", "#95928c"];
-  const drawPaver = (x, y, w, h, seed) => {
-    const col = tones[Math.floor(hash2D(seed, 19) * tones.length)];
-    const r = 5;
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-    ctx.fill();
-    ctx.fillStyle = "rgba(255,252,245,0.12)";
-    ctx.fillRect(x + 3, y + 2, w - 6, 3);
-    ctx.fillStyle = "rgba(40,38,34,0.15)";
-    ctx.fillRect(x + 3, y + h - 4, w - 6, 3);
-  };
-  const rows = 8;
-  const rowH = 256 / rows;
-  const borderW = 36;
-  const gap = 3;
-  for (let r = 0; r < rows; r++) {
-    drawPaver(gap, r * rowH + gap / 2, borderW - gap * 1.5, rowH - gap, r * 11 + 1);
-    drawPaver(256 - borderW + gap / 2, r * rowH + gap / 2, borderW - gap * 1.5, rowH - gap, r * 11 + 2);
-  }
-  const innerX = borderW + gap / 2;
-  const innerW = 256 - borderW * 2 - gap;
-  const cols = 4;
-  const colW = innerW / cols;
-  for (let r = 0; r < rows; r++) {
-    const offset = r % 2 === 1 ? colW / 2 : 0;
-    for (let c = -1; c <= cols; c++) {
-      const px2 = Math.max(innerX, innerX + c * colW + offset);
-      const pxEnd = Math.min(innerX + innerW, innerX + (c + 1) * colW + offset);
-      if (pxEnd - px2 > 6) {
-        drawPaver(px2 + gap / 2, r * rowH + gap / 2, pxEnd - px2 - gap, rowH - gap, r * 31 + c * 7 + 100);
+  const canvas = getCachedCanvas("paverWalkway", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(256, 256);
+    ctx.fillStyle = "#5b5954";
+    ctx.fillRect(0, 0, 256, 256);
+    const tones = ["#9c9992", "#a8a49c", "#8e8b85", "#a19d96", "#95928c"];
+    const drawPaver = (x, y, w, h, seed) => {
+      const col = tones[Math.floor(hash2D(seed, 19) * tones.length)];
+      const r = 5;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,252,245,0.12)";
+      ctx.fillRect(x + 3, y + 2, w - 6, 3);
+      ctx.fillStyle = "rgba(40,38,34,0.15)";
+      ctx.fillRect(x + 3, y + h - 4, w - 6, 3);
+    };
+    const rows = 8;
+    const rowH = 256 / rows;
+    const borderW = 36;
+    const gap = 3;
+    for (let r = 0; r < rows; r++) {
+      drawPaver(gap, r * rowH + gap / 2, borderW - gap * 1.5, rowH - gap, r * 11 + 1);
+      drawPaver(256 - borderW + gap / 2, r * rowH + gap / 2, borderW - gap * 1.5, rowH - gap, r * 11 + 2);
+    }
+    const innerX = borderW + gap / 2;
+    const innerW = 256 - borderW * 2 - gap;
+    const cols = 4;
+    const colW = innerW / cols;
+    for (let r = 0; r < rows; r++) {
+      const offset = r % 2 === 1 ? colW / 2 : 0;
+      for (let c = -1; c <= cols; c++) {
+        const px2 = Math.max(innerX, innerX + c * colW + offset);
+        const pxEnd = Math.min(innerX + innerW, innerX + (c + 1) * colW + offset);
+        if (pxEnd - px2 > 6) {
+          drawPaver(px2 + gap / 2, r * rowH + gap / 2, pxEnd - px2 - gap, rowH - gap, r * 31 + c * 7 + 100);
+        }
       }
     }
-  }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createTrampolineMatTexture() {
-  const { canvas, ctx } = makeCanvas(512, 512);
-  ctx.fillStyle = "#15171a";
-  ctx.fillRect(0, 0, 512, 512);
-  ctx.fillStyle = "rgba(255,255,255,0.035)";
-  for (let i = 0; i < 512; i += 4) {
-    ctx.fillRect(i, 0, 1, 512);
-    ctx.fillRect(0, i, 512, 1);
-  }
-  ctx.strokeStyle = "rgba(255,255,255,0.09)";
-  ctx.lineWidth = 3;
-  ctx.setLineDash([8, 6]);
-  ctx.beginPath();
-  ctx.arc(256, 256, 232, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.strokeStyle = "rgba(255,255,255,0.08)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(256, 256, 26, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.save();
-  ctx.translate(256, 256);
-  ctx.fillStyle = "rgba(242,246,248,0.92)";
-  ctx.font = "italic bold 54px Arial, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("JumpFlex", 0, 2);
-  ctx.restore();
+  const canvas = getCachedCanvas("trampolineMat", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(512, 512);
+    ctx.fillStyle = "#15171a";
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = "rgba(255,255,255,0.035)";
+    for (let i = 0; i < 512; i += 4) {
+      ctx.fillRect(i, 0, 1, 512);
+      ctx.fillRect(0, i, 512, 1);
+    }
+    ctx.strokeStyle = "rgba(255,255,255,0.09)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(256, 256, 232, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(256, 256, 26, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(256, 256);
+    ctx.fillStyle = "rgba(242,246,248,0.92)";
+    ctx.font = "italic bold 54px Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("JumpFlex", 0, 2);
+    ctx.restore();
+    return canvas2;
+  });
   const tex = finalizeTexture(canvas, 1, 1, true);
   tex.wrapS = ClampToEdgeWrapping;
   tex.wrapT = ClampToEdgeWrapping;
   return tex;
 }
 function createTrampolineNetTexture(repeatX = 18, repeatY = 4) {
-  const { canvas, ctx } = makeCanvas(128, 128);
-  ctx.clearRect(0, 0, 128, 128);
-  ctx.strokeStyle = "rgba(16, 18, 22, 0.85)";
-  ctx.lineWidth = 2.2;
-  const step = 8;
-  for (let i = -128; i < 256; i += step) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i + 128, 128);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(i, 128);
-    ctx.lineTo(i + 128, 0);
-    ctx.stroke();
-  }
+  const canvas = getCachedCanvas("trampolineNet", () => {
+    const { canvas: canvas2, ctx } = makeCanvas(128, 128);
+    ctx.clearRect(0, 0, 128, 128);
+    ctx.strokeStyle = "rgba(16, 18, 22, 0.85)";
+    ctx.lineWidth = 2.2;
+    const step = 8;
+    for (let i = -128; i < 256; i += step) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 128, 128);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(i, 128);
+      ctx.lineTo(i + 128, 0);
+      ctx.stroke();
+    }
+    return canvas2;
+  });
   return finalizeTexture(canvas, repeatX, repeatY, true);
 }
 function createTextureLibrary() {
@@ -47548,6 +47776,42 @@ function buildUprightHalfMoonWindow(xPos, ySill, zCenter, radius, facing, trimMa
   }
   return g;
 }
+function extractNormalizedSubGeometry(geo, start, count, wantUV) {
+  if (!geo || !geo.attributes?.position) return null;
+  const posAttr = geo.attributes.position;
+  let normAttr = geo.attributes.normal;
+  if (!normAttr) {
+    geo.computeVertexNormals();
+    normAttr = geo.attributes.normal;
+  }
+  const uvAttr = wantUV ? geo.attributes.uv : null;
+  const idx = geo.index;
+  const totalCount = idx ? idx.count : posAttr.count;
+  const s = start == null ? 0 : Math.max(0, start);
+  const c = count == null ? totalCount - s : Math.max(0, Math.min(count, totalCount - s));
+  if (c <= 0) return null;
+  const positions = new Float32Array(c * 3);
+  const normals = new Float32Array(c * 3);
+  const uvs = wantUV ? new Float32Array(c * 2) : null;
+  for (let i = 0; i < c; i++) {
+    const vi = idx ? idx.getX(s + i) : s + i;
+    positions[i * 3] = posAttr.getX(vi);
+    positions[i * 3 + 1] = posAttr.getY(vi);
+    positions[i * 3 + 2] = posAttr.getZ(vi);
+    normals[i * 3] = normAttr.getX(vi);
+    normals[i * 3 + 1] = normAttr.getY(vi);
+    normals[i * 3 + 2] = normAttr.getZ(vi);
+    if (uvs && uvAttr) {
+      uvs[i * 2] = uvAttr.getX(vi);
+      uvs[i * 2 + 1] = uvAttr.getY(vi);
+    }
+  }
+  const out = new BufferGeometry();
+  out.setAttribute("position", new BufferAttribute(positions, 3));
+  out.setAttribute("normal", new BufferAttribute(normals, 3));
+  if (uvs) out.setAttribute("uv", new BufferAttribute(uvs, 2));
+  return out;
+}
 var HouseScene = class {
   constructor(houseData, interiorOverrides = {}, options = {}) {
     this.houseData = houseData;
@@ -47559,6 +47823,7 @@ var HouseScene = class {
     this.houseGroup = new Group();
     this.root.add(this.houseGroup);
     this.floorGroups = [];
+    this.floorInteriorGroups = [];
     this.exteriorGroup = new Group();
     this.siteGroup = new Group();
     this.houseGroup.add(this.exteriorGroup);
@@ -47657,6 +47922,7 @@ var HouseScene = class {
     this._buildExteriorArchitecture();
     this._buildSiteAndBackyard();
     this._buildCameraPins();
+    this._mergeStaticMeshes();
     this._initFadeBindings();
   }
   _initMaterials() {
@@ -47871,6 +48137,181 @@ var HouseScene = class {
         obj.material = wrap(obj.material);
       }
     });
+  }
+  _mergeStaticGroup(rootGroup, protectedMeshes, protectedAncestors, { ignoreRootVisibility = false } = {}) {
+    if (!rootGroup) return;
+    if (!ignoreRootVisibility && !rootGroup.visible) return;
+    rootGroup.updateMatrixWorld(true);
+    const invRoot = rootGroup.matrixWorld.clone().invert();
+    const relMatrix = new Matrix4();
+    const candidates = [];
+    const hasProtectedOrHiddenAncestor = (obj) => {
+      let cur = obj.parent;
+      while (cur && cur !== rootGroup) {
+        if (!cur.visible) return true;
+        if (protectedAncestors.has(cur)) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+    rootGroup.traverse((obj) => {
+      if (!obj.isMesh || obj.isInstancedMesh || obj.isSprite || obj.isLine || obj.isPoints) return;
+      if (!obj.visible) return;
+      if (!obj.geometry || !obj.material) return;
+      if (protectedMeshes.has(obj)) return;
+      if (hasProtectedOrHiddenAncestor(obj)) return;
+      relMatrix.multiplyMatrices(invRoot, obj.matrixWorld);
+      if (relMatrix.determinant() <= 1e-9) return;
+      const geo = obj.geometry;
+      if (Array.isArray(obj.material)) {
+        const groups = geo.groups || [];
+        if (!groups.length) return;
+        for (const grp of groups) {
+          const mat = obj.material[grp.materialIndex];
+          if (!mat || mat.transparent === true) return;
+        }
+      } else {
+        if (obj.material.transparent === true) return;
+      }
+      candidates.push({ mesh: obj, matrix: relMatrix.clone() });
+    });
+    if (!candidates.length) return;
+    const bucketsByMat = /* @__PURE__ */ new Map();
+    const getBucket = (mat, castShadow, receiveShadow, hasUV) => {
+      let sub = bucketsByMat.get(mat);
+      if (!sub) {
+        sub = /* @__PURE__ */ new Map();
+        bucketsByMat.set(mat, sub);
+      }
+      const key = `${castShadow ? 1 : 0}_${receiveShadow ? 1 : 0}_${hasUV ? 1 : 0}`;
+      let b = sub.get(key);
+      if (!b) {
+        b = { mat, castShadow, receiveShadow, hasUV, items: [], fromMultiMat: false };
+        sub.set(key, b);
+      }
+      return b;
+    };
+    for (const c of candidates) {
+      const { mesh, matrix } = c;
+      const geo = mesh.geometry;
+      const hasUV = Boolean(geo.attributes?.uv);
+      const castShadow = Boolean(mesh.castShadow);
+      const receiveShadow = Boolean(mesh.receiveShadow);
+      if (Array.isArray(mesh.material)) {
+        for (const grp of geo.groups) {
+          const mat = mesh.material[grp.materialIndex];
+          const subGeo = extractNormalizedSubGeometry(geo, grp.start, grp.count, hasUV);
+          if (!subGeo) continue;
+          subGeo.applyMatrix4(matrix);
+          const b = getBucket(mat, castShadow, receiveShadow, hasUV);
+          b.fromMultiMat = true;
+          b.items.push({ mesh, geo: subGeo });
+        }
+      } else {
+        const subGeo = extractNormalizedSubGeometry(geo, null, null, hasUV);
+        if (!subGeo) continue;
+        subGeo.applyMatrix4(matrix);
+        const b = getBucket(mesh.material, castShadow, receiveShadow, hasUV);
+        b.items.push({ mesh, geo: subGeo });
+      }
+    }
+    const consumedMeshes = /* @__PURE__ */ new Set();
+    const replacedGeos = /* @__PURE__ */ new Set();
+    for (const sub of bucketsByMat.values()) {
+      for (const b of sub.values()) {
+        if (!b.fromMultiMat && b.items.length < 2) {
+          for (const it of b.items) it.geo.dispose();
+          continue;
+        }
+        const geoms = b.items.map((it) => it.geo);
+        const merged = mergeGeometries(geoms, false);
+        for (const g of geoms) g.dispose();
+        if (!merged) continue;
+        const mergedMesh = new Mesh(merged, b.mat);
+        mergedMesh.castShadow = b.castShadow;
+        mergedMesh.receiveShadow = b.receiveShadow;
+        mergedMesh.name = "merged_static";
+        rootGroup.add(mergedMesh);
+        for (const it of b.items) {
+          consumedMeshes.add(it.mesh);
+          if (it.mesh.geometry) replacedGeos.add(it.mesh.geometry);
+        }
+      }
+    }
+    for (const m of consumedMeshes) {
+      m.parent?.remove(m);
+    }
+    if (replacedGeos.size > 0) {
+      const stillUsedGeos = /* @__PURE__ */ new Set();
+      this.root.traverse((o) => {
+        if (o.geometry) stillUsedGeos.add(o.geometry);
+      });
+      for (const g of replacedGeos) {
+        if (!stillUsedGeos.has(g)) g.dispose();
+      }
+    }
+  }
+  _mergeStaticMeshes() {
+    const protectedMeshes = /* @__PURE__ */ new Set([
+      ...this.interactiveMeshes,
+      ...this.floor2CornerStubs,
+      ...this.floor2SideWallSolids
+    ]);
+    for (const entry of this.roomEntries.values()) {
+      for (const m of entry.meshes || []) protectedMeshes.add(m);
+    }
+    for (const sw of this.sensorWindows) {
+      if (sw.sashMesh) protectedMeshes.add(sw.sashMesh);
+    }
+    for (const di of this.doorIndicators) {
+      if (di.panelMesh) protectedMeshes.add(di.panelMesh);
+    }
+    for (const fx of this.lightFixtures) {
+      if (fx.splashMesh) protectedMeshes.add(fx.splashMesh);
+    }
+    if (this._solarStreak?.mesh) protectedMeshes.add(this._solarStreak.mesh);
+    const protectedAncestors = /* @__PURE__ */ new Set([
+      ...this.atticExtWalls,
+      ...this.floorInteriorGroups
+    ]);
+    if (this._robotRig?.group) protectedAncestors.add(this._robotRig.group);
+    if (this._vehicles?.ev9?.group) protectedAncestors.add(this._vehicles.ev9.group);
+    if (this._vehicles?.tacoma?.group) protectedAncestors.add(this._vehicles.tacoma.group);
+    if (this._evCable?.group) protectedAncestors.add(this._evCable.group);
+    if (this._compass?.group) protectedAncestors.add(this._compass.group);
+    if (this._fovCones?.cones) {
+      for (const c of this._fovCones.cones) {
+        if (c.group) protectedAncestors.add(c.group);
+      }
+    }
+    for (const p of this.sensorPins) {
+      if (p.group) protectedAncestors.add(p.group);
+    }
+    for (const fg of this.floorGroups) {
+      this._mergeStaticGroup(fg, protectedMeshes, protectedAncestors);
+    }
+    for (const ig of this.floorInteriorGroups) {
+      if (!ig) continue;
+      const localProtected = new Set(protectedAncestors);
+      localProtected.delete(ig);
+      this._mergeStaticGroup(ig, protectedMeshes, localProtected);
+    }
+    this._mergeStaticGroup(this.exteriorGroup, protectedMeshes, protectedAncestors);
+    this._mergeStaticGroup(this.siteGroup, protectedMeshes, protectedAncestors);
+    if (this._vehicles?.ev9?.group) {
+      const localProtected = new Set(protectedAncestors);
+      localProtected.delete(this._vehicles.ev9.group);
+      this._mergeStaticGroup(this._vehicles.ev9.group, protectedMeshes, localProtected, {
+        ignoreRootVisibility: true
+      });
+    }
+    if (this._vehicles?.tacoma?.group) {
+      const localProtected = new Set(protectedAncestors);
+      localProtected.delete(this._vehicles.tacoma.group);
+      this._mergeStaticGroup(this._vehicles.tacoma.group, protectedMeshes, localProtected, {
+        ignoreRootVisibility: true
+      });
+    }
   }
   _initFadeBindings() {
     this._groupTransitions = [];
@@ -48129,6 +48570,10 @@ var HouseScene = class {
       group.name = `floor_${floor.id}`;
       group.position.y = floor.floorY;
       group.userData = { floorIndex: floor.index, floorId: floor.id };
+      const interiorGroup = new Group();
+      interiorGroup.name = `floor_${floor.id}_interior`;
+      group.add(interiorGroup);
+      this.floorInteriorGroups[floor.index] = interiorGroup;
       for (const space of floor.spaces) {
         const subShape = polyToShape(space.polygon);
         const subGeo = new ExtrudeGeometry(subShape, { depth: 0.14, bevelEnabled: false });
@@ -48160,7 +48605,7 @@ var HouseScene = class {
         }
         for (const furn of space.fixedFurniture || []) {
           const fm = this._buildFixedFurniture(furn, floor.ceilingHeight, space.area_id, floor.index);
-          if (fm) group.add(fm);
+          if (fm) interiorGroup.add(fm);
         }
         const movable = buildRoomFurniture(
           space,
@@ -48169,10 +48614,10 @@ var HouseScene = class {
           (m, id, lbl, k, mat2, pk) => this._registerDevice(m, id, lbl, k, mat2, pk),
           (entityId, shadeMat, pos) => this._registerLampShade(entityId, shadeMat, floor.index, pos)
         );
-        if (movable) group.add(movable);
+        if (movable) interiorGroup.add(movable);
         for (const st of space.fixedStructures || []) {
           const sm = this._buildFixedStructure(st, floor.ceilingHeight, floor.index, space.area_id);
-          if (sm) group.add(sm);
+          if (sm) interiorGroup.add(sm);
         }
       }
       if (floor.index === 3) {
@@ -48202,7 +48647,7 @@ var HouseScene = class {
         group.add(this._buildWallWithOpenings(wall, floor, true));
       }
       for (const wall of floor.walls.internal) {
-        group.add(this._buildWallWithOpenings(wall, floor, false));
+        interiorGroup.add(this._buildWallWithOpenings(wall, floor, false));
       }
       this.floorGroups.push(group);
       this.houseGroup.add(group);
@@ -48218,7 +48663,7 @@ var HouseScene = class {
     });
     for (const sensor of this.tempSensors) {
       if (!sensor.enabled) continue;
-      const fg = this.floorGroups[sensor.floorIndex];
+      const fg = this.floorInteriorGroups[sensor.floorIndex] || this.floorGroups[sensor.floorIndex];
       if (!fg) continue;
       const group = new Group();
       group.position.set(sensor.pos[0], sensor.pos[1], sensor.pos[2]);
@@ -48252,7 +48697,7 @@ var HouseScene = class {
     );
     rig.group.position.set(DOCK_BOT_POSE.x, 0, DOCK_BOT_POSE.z);
     rig.group.rotation.y = DOCK_BOT_POSE.rotY;
-    const f1 = this.floorGroups[DOCK_BOT_POSE.floorIndex];
+    const f1 = this.floorInteriorGroups[DOCK_BOT_POSE.floorIndex] || this.floorGroups[DOCK_BOT_POSE.floorIndex];
     if (f1) f1.add(rig.group);
     this._robotRig = {
       ...rig,
@@ -48271,7 +48716,7 @@ var HouseScene = class {
     const rs = this._robotState;
     const rig = this._robotRig;
     if (rig.currentFloor !== pose.floorIndex) {
-      const targetFloor = this.floorGroups[pose.floorIndex];
+      const targetFloor = this.floorInteriorGroups[pose.floorIndex] || this.floorGroups[pose.floorIndex];
       if (targetFloor) {
         targetFloor.add(rig.group);
         rig.currentFloor = pose.floorIndex;
@@ -48404,7 +48849,7 @@ var HouseScene = class {
       { entity_id: "light.hue_color_lamp_2", floorIndex: 3, pos: [3.1, 3.35, -1.32], radius: 13, scale: 0.72, kind: "lamp", area_id: "madeleine_s_room" }
     ];
     for (const fx of fixtures) {
-      const fg = this.floorGroups[fx.floorIndex];
+      const fg = this.floorInteriorGroups[fx.floorIndex] || this.floorGroups[fx.floorIndex];
       if (!fg) continue;
       let bulbMat = null;
       if (fx.kind === "lamp") {
@@ -52033,10 +52478,21 @@ var HouseScene = class {
       this.cameraPins.push({ ...c, mesh: pin });
     }
   }
+  _setInteriorGroupsVisible(visible) {
+    for (let i = 0; i < 3; i++) {
+      const ig = this.floorInteriorGroups[i];
+      if (ig) ig.visible = Boolean(visible);
+    }
+  }
   setView(view, animate = false) {
     this.currentView = view;
     const isExt = view === "exterior" || view === "back";
     const showCutawayWalls = !isExt;
+    if (!isExt) {
+      this._setInteriorGroupsVisible(true);
+    } else if (!animate) {
+      this._setInteriorGroupsVisible(false);
+    }
     for (const wg of this.atticExtWalls) {
       wg.visible = view === "attic" || view === "dollhouse";
     }
@@ -52135,6 +52591,9 @@ var HouseScene = class {
       if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
       if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
       moving = true;
+    }
+    if (!moving && (this.currentView === "exterior" || this.currentView === "back")) {
+      this._setInteriorGroupsVisible(false);
     }
     return moving;
   }
@@ -52917,7 +53376,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "2.0.7";
+var CARD_VERSION = "2.0.8";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -53032,6 +53491,7 @@ var PassableHome3DCard = class extends LitElement {
     this._pointer = new Vector2();
     this._downPos = { x: 0, y: 0 };
     this._rafId = null;
+    this._animTimer = null;
     this._camAnim = null;
     this._resizeObserver = null;
     this._needsRender = false;
@@ -53300,6 +53760,30 @@ var PassableHome3DCard = class extends LitElement {
       const s = states[id];
       if (!s) continue;
       const a = s.attributes;
+      if (id === "sensor.my_home_solar_power") {
+        const raw = Number(s.state);
+        const unit = String(a?.unit_of_measurement || "kW").toLowerCase();
+        const w = Number.isFinite(raw) ? unit === "kw" ? raw * 1e3 : raw : 0;
+        const q = w <= 175 ? 0 : Math.max(1, Math.round(w / 350));
+        sig += `;${id}=${q}`;
+        continue;
+      }
+      if (id === "sensor.span_panel_kia_ev9_power") {
+        sig += `;${id}=${Number(s.state) > 150 ? 1 : 0}`;
+        continue;
+      }
+      if (id === "sensor.ev9_ev_charging_power") {
+        sig += `;${id}=${Number(s.state) > 0.15 ? 1 : 0}`;
+        continue;
+      }
+      const isTemp = id.endsWith("_temperature") || a?.unit_of_measurement === "\xB0F" || a?.unit_of_measurement === "\xB0C";
+      if (isTemp) {
+        const raw = Number(s.state);
+        if (Number.isFinite(raw)) {
+          sig += `;${id}=${this._heatmap ? Math.round(raw * 2) : Math.round(raw)}`;
+          continue;
+        }
+      }
       sig += `;${id}=${s.state}`;
       if (a) {
         if (a.brightness !== void 0) sig += `b${a.brightness}`;
@@ -53316,7 +53800,9 @@ var PassableHome3DCard = class extends LitElement {
         if (a.volume_level !== void 0) sig += `vl${Math.round(Number(a.volume_level) * 100)}`;
         if (Array.isArray(a.group_members)) sig += `gm${a.group_members.join(",")}`;
         if (a.unit_of_measurement !== void 0) sig += `u${a.unit_of_measurement}`;
-        if (id === "sun.sun" && a.elevation !== void 0) sig += `e${a.elevation}`;
+        if (id === "sun.sun" && this._lightingMode === "auto" && this._previewMinutes === null && a.elevation !== void 0) {
+          sig += `e${Math.round(Number(a.elevation) * 2)}z${Math.round(Number(a.azimuth || 0) / 2)}`;
+        }
       }
     }
     return sig;
@@ -53548,6 +54034,10 @@ var PassableHome3DCard = class extends LitElement {
   }
   _requestRender() {
     this._needsRender = true;
+    if (this._animTimer != null) {
+      clearTimeout(this._animTimer);
+      this._animTimer = null;
+    }
     if (this._isRenderingFrame) return;
     if (this._rafId == null) {
       this._rafId = requestAnimationFrame((now2) => this._renderFrame(now2));
@@ -53558,6 +54048,10 @@ var PassableHome3DCard = class extends LitElement {
       cancelAnimationFrame(this._rafId);
       this._rafId = null;
     }
+    if (this._animTimer != null) {
+      clearTimeout(this._animTimer);
+      this._animTimer = null;
+    }
     this._needsRender = false;
   }
   _renderFrame(now2) {
@@ -53566,6 +54060,7 @@ var PassableHome3DCard = class extends LitElement {
     this._isRenderingFrame = true;
     this._needsRender = false;
     let keepGoing = false;
+    let animOnlyLoop = false;
     const dtMs = this._lastFrameNow ? Math.min(80, Math.max(1, now2 - this._lastFrameNow)) : 16;
     this._lastFrameNow = now2;
     if (this._camAnim) {
@@ -53580,15 +54075,14 @@ var PassableHome3DCard = class extends LitElement {
     if (dampingChanged) keepGoing = true;
     let floorsMoving = false;
     let skipDraw = false;
+    const isLow = this._config.quality === "low";
     if (this._house) {
       floorsMoving = this._house.stepFloorTransitions(dtMs);
       if (floorsMoving) keepGoing = true;
-      const isLow = this._config.quality === "low";
-      const idleSleep = isLow && now2 - Math.max(this._lastInteractionAt || 0, this._lastStateChangeAt || 0) > 3e4;
-      const wantExtAnim = !idleSleep && Boolean(this._house.hasContinuousExteriorAnim?.());
+      const idleSleep = isLow && now2 - (this._lastInteractionAt || 0) > 3e4;
+      const wantExtAnim = (!idleSleep || Boolean(this._house._cameraAlertActive)) && Boolean(this._house.hasContinuousExteriorAnim?.());
       const wantRobot = Boolean(this._house.isRobotAnimating);
       if (wantExtAnim || wantRobot) {
-        keepGoing = true;
         const interval = isLow ? 160 : 50;
         if (now2 - (this._lastAnimT || 0) >= interval) {
           const dtSec = Math.min(0.16, (now2 - (this._lastAnimT || now2 - 50)) / 1e3);
@@ -53597,6 +54091,10 @@ var PassableHome3DCard = class extends LitElement {
         } else if (!this._needsRender && !dampingChanged && !this._camAnim && !floorsMoving) {
           skipDraw = true;
         }
+        if (!keepGoing && !this._needsRender) {
+          animOnlyLoop = true;
+        }
+        keepGoing = true;
       }
     }
     if (!skipDraw) {
@@ -53606,7 +54104,16 @@ var PassableHome3DCard = class extends LitElement {
       this._updateCompassDial();
     }
     this._isRenderingFrame = false;
-    if ((keepGoing || this._needsRender) && this._rafId == null) {
+    if (animOnlyLoop && !this._needsRender && this._rafId == null) {
+      const interval = isLow ? 160 : 50;
+      const remaining = Math.max(16, interval - (now2 - (this._lastAnimT || 0)));
+      if (this._animTimer == null) {
+        this._animTimer = setTimeout(() => {
+          this._animTimer = null;
+          this._requestRender();
+        }, remaining);
+      }
+    } else if ((keepGoing || this._needsRender) && this._rafId == null) {
       this._rafId = requestAnimationFrame((t) => this._renderFrame(t));
     }
   }
@@ -53698,8 +54205,8 @@ var PassableHome3DCard = class extends LitElement {
     const entries = this._house.getRoomLabelsForView();
     if (!entries.length) return;
     const canvas = this._renderer.domElement;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
+    const w = this._lastW || canvas.clientWidth;
+    const h = this._lastH || canvas.clientHeight;
     if (w < 10 || h < 10) return;
     let cacheValid = this._labelCache.size === entries.length;
     if (cacheValid) {
@@ -53722,17 +54229,30 @@ var PassableHome3DCard = class extends LitElement {
       if (!el) continue;
       this._projVec.copy(entry.worldPos).project(this._camera);
       if (this._projVec.z > 1 || this._projVec.z < -1) {
-        el.style.display = "none";
+        if (el._lastDisplay !== "none") {
+          el._lastDisplay = "none";
+          el.style.display = "none";
+        }
         continue;
       }
       const sx = Math.round((this._projVec.x * 0.5 + 0.5) * w);
       const sy = Math.round((-this._projVec.y * 0.5 + 0.5) * h);
       if (sx < 10 || sx > w - 10 || sy < 40 || sy > h - bottomMargin) {
-        el.style.display = "none";
+        if (el._lastDisplay !== "none") {
+          el._lastDisplay = "none";
+          el.style.display = "none";
+        }
         continue;
       }
-      el.style.display = "inline-flex";
-      el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+      if (el._lastDisplay !== "inline-flex") {
+        el._lastDisplay = "inline-flex";
+        el.style.display = "inline-flex";
+      }
+      const tf = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+      if (el._lastTransform !== tf) {
+        el._lastTransform = tf;
+        el.style.transform = tf;
+      }
     }
   }
   _resolveMediaState(anchor, states) {
@@ -53843,8 +54363,8 @@ var PassableHome3DCard = class extends LitElement {
     const anchors = this._house.getMediaAnchorsForView?.() || [];
     if (!anchors.length) return;
     const canvas = this._renderer.domElement;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
+    const w = this._lastW || canvas.clientWidth;
+    const h = this._lastH || canvas.clientHeight;
     if (w < 10 || h < 10) return;
     let cacheValid = this._mediaCache.size === anchors.length;
     if (cacheValid) {
@@ -53866,17 +54386,30 @@ var PassableHome3DCard = class extends LitElement {
       if (!el) continue;
       this._projVec.copy(a.worldPos).project(this._camera);
       if (this._projVec.z > 1 || this._projVec.z < -1) {
-        el.style.display = "none";
+        if (el._lastDisplay !== "none") {
+          el._lastDisplay = "none";
+          el.style.display = "none";
+        }
         continue;
       }
       const sx = Math.round((this._projVec.x * 0.5 + 0.5) * w);
       const sy = Math.round((-this._projVec.y * 0.5 + 0.5) * h);
       if (sx < 14 || sx > w - 14 || sy < 44 || sy > h - 62) {
-        el.style.display = "none";
+        if (el._lastDisplay !== "none") {
+          el._lastDisplay = "none";
+          el.style.display = "none";
+        }
         continue;
       }
-      el.style.display = "inline-flex";
-      el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -100%)`;
+      if (el._lastDisplay !== "inline-flex") {
+        el._lastDisplay = "inline-flex";
+        el.style.display = "inline-flex";
+      }
+      const tf = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -100%)`;
+      if (el._lastTransform !== tf) {
+        el._lastTransform = tf;
+        el.style.transform = tf;
+      }
     }
   }
   _toggleMediaPlayPause(e, entityId) {

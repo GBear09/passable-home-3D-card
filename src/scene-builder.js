@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createTextureLibrary } from "./textures.js";
 import {
   createFurniturePalette,
@@ -464,6 +465,47 @@ function buildUprightHalfMoonWindow(xPos, ySill, zCenter, radius, facing, trimMa
   return g;
 }
 
+function extractNormalizedSubGeometry(geo, start, count, wantUV) {
+  if (!geo || !geo.attributes?.position) return null;
+  const posAttr = geo.attributes.position;
+  let normAttr = geo.attributes.normal;
+  if (!normAttr) {
+    geo.computeVertexNormals();
+    normAttr = geo.attributes.normal;
+  }
+  const uvAttr = wantUV ? geo.attributes.uv : null;
+  const idx = geo.index;
+
+  const totalCount = idx ? idx.count : posAttr.count;
+  const s = start == null ? 0 : Math.max(0, start);
+  const c = count == null ? totalCount - s : Math.max(0, Math.min(count, totalCount - s));
+  if (c <= 0) return null;
+
+  const positions = new Float32Array(c * 3);
+  const normals = new Float32Array(c * 3);
+  const uvs = wantUV ? new Float32Array(c * 2) : null;
+
+  for (let i = 0; i < c; i++) {
+    const vi = idx ? idx.getX(s + i) : s + i;
+    positions[i * 3] = posAttr.getX(vi);
+    positions[i * 3 + 1] = posAttr.getY(vi);
+    positions[i * 3 + 2] = posAttr.getZ(vi);
+    normals[i * 3] = normAttr.getX(vi);
+    normals[i * 3 + 1] = normAttr.getY(vi);
+    normals[i * 3 + 2] = normAttr.getZ(vi);
+    if (uvs && uvAttr) {
+      uvs[i * 2] = uvAttr.getX(vi);
+      uvs[i * 2 + 1] = uvAttr.getY(vi);
+    }
+  }
+
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  out.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+  if (uvs) out.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  return out;
+}
+
 export class HouseScene {
   constructor(houseData, interiorOverrides = {}, options = {}) {
     this.houseData = houseData;
@@ -477,6 +519,7 @@ export class HouseScene {
     this.root.add(this.houseGroup);
 
     this.floorGroups = [];
+    this.floorInteriorGroups = [];
     this.exteriorGroup = new THREE.Group();
     this.siteGroup = new THREE.Group();
     this.houseGroup.add(this.exteriorGroup);
@@ -580,6 +623,7 @@ export class HouseScene {
     this._buildExteriorArchitecture();
     this._buildSiteAndBackyard();
     this._buildCameraPins();
+    this._mergeStaticMeshes();
     this._initFadeBindings();
   }
 
@@ -807,6 +851,210 @@ export class HouseScene {
         obj.material = wrap(obj.material);
       }
     });
+  }
+
+  _mergeStaticGroup(rootGroup, protectedMeshes, protectedAncestors, { ignoreRootVisibility = false } = {}) {
+    if (!rootGroup) return;
+    if (!ignoreRootVisibility && !rootGroup.visible) return;
+    rootGroup.updateMatrixWorld(true);
+    const invRoot = rootGroup.matrixWorld.clone().invert();
+    const relMatrix = new THREE.Matrix4();
+
+    const candidates = [];
+    const hasProtectedOrHiddenAncestor = (obj) => {
+      let cur = obj.parent;
+      while (cur && cur !== rootGroup) {
+        if (!cur.visible) return true;
+        if (protectedAncestors.has(cur)) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+
+    rootGroup.traverse((obj) => {
+      if (!obj.isMesh || obj.isInstancedMesh || obj.isSprite || obj.isLine || obj.isPoints) return;
+      if (!obj.visible) return;
+      if (!obj.geometry || !obj.material) return;
+      if (protectedMeshes.has(obj)) return;
+      if (hasProtectedOrHiddenAncestor(obj)) return;
+
+      relMatrix.multiplyMatrices(invRoot, obj.matrixWorld);
+      if (relMatrix.determinant() <= 1e-9) return;
+
+      const geo = obj.geometry;
+      if (Array.isArray(obj.material)) {
+        const groups = geo.groups || [];
+        if (!groups.length) return;
+        for (const grp of groups) {
+          const mat = obj.material[grp.materialIndex];
+          if (!mat || mat.transparent === true) return;
+        }
+      } else {
+        if (obj.material.transparent === true) return;
+      }
+
+      candidates.push({ mesh: obj, matrix: relMatrix.clone() });
+    });
+
+    if (!candidates.length) return;
+
+    // Bucket by exact material object identity -> shadow/UV flags
+    const bucketsByMat = new Map();
+    const getBucket = (mat, castShadow, receiveShadow, hasUV) => {
+      let sub = bucketsByMat.get(mat);
+      if (!sub) {
+        sub = new Map();
+        bucketsByMat.set(mat, sub);
+      }
+      const key = `${castShadow ? 1 : 0}_${receiveShadow ? 1 : 0}_${hasUV ? 1 : 0}`;
+      let b = sub.get(key);
+      if (!b) {
+        b = { mat, castShadow, receiveShadow, hasUV, items: [], fromMultiMat: false };
+        sub.set(key, b);
+      }
+      return b;
+    };
+
+    for (const c of candidates) {
+      const { mesh, matrix } = c;
+      const geo = mesh.geometry;
+      const hasUV = Boolean(geo.attributes?.uv);
+      const castShadow = Boolean(mesh.castShadow);
+      const receiveShadow = Boolean(mesh.receiveShadow);
+
+      if (Array.isArray(mesh.material)) {
+        for (const grp of geo.groups) {
+          const mat = mesh.material[grp.materialIndex];
+          const subGeo = extractNormalizedSubGeometry(geo, grp.start, grp.count, hasUV);
+          if (!subGeo) continue;
+          subGeo.applyMatrix4(matrix);
+          const b = getBucket(mat, castShadow, receiveShadow, hasUV);
+          b.fromMultiMat = true;
+          b.items.push({ mesh, geo: subGeo });
+        }
+      } else {
+        const subGeo = extractNormalizedSubGeometry(geo, null, null, hasUV);
+        if (!subGeo) continue;
+        subGeo.applyMatrix4(matrix);
+        const b = getBucket(mesh.material, castShadow, receiveShadow, hasUV);
+        b.items.push({ mesh, geo: subGeo });
+      }
+    }
+
+    const consumedMeshes = new Set();
+    const replacedGeos = new Set();
+
+    for (const sub of bucketsByMat.values()) {
+      for (const b of sub.values()) {
+        if (!b.fromMultiMat && b.items.length < 2) {
+          for (const it of b.items) it.geo.dispose();
+          continue;
+        }
+        const geoms = b.items.map((it) => it.geo);
+        const merged = mergeGeometries(geoms, false);
+        for (const g of geoms) g.dispose();
+        if (!merged) continue;
+
+        const mergedMesh = new THREE.Mesh(merged, b.mat);
+        mergedMesh.castShadow = b.castShadow;
+        mergedMesh.receiveShadow = b.receiveShadow;
+        mergedMesh.name = "merged_static";
+        rootGroup.add(mergedMesh);
+
+        for (const it of b.items) {
+          consumedMeshes.add(it.mesh);
+          if (it.mesh.geometry) replacedGeos.add(it.mesh.geometry);
+        }
+      }
+    }
+
+    for (const m of consumedMeshes) {
+      m.parent?.remove(m);
+    }
+
+    if (replacedGeos.size > 0) {
+      const stillUsedGeos = new Set();
+      this.root.traverse((o) => {
+        if (o.geometry) stillUsedGeos.add(o.geometry);
+      });
+      for (const g of replacedGeos) {
+        if (!stillUsedGeos.has(g)) g.dispose();
+      }
+    }
+  }
+
+  _mergeStaticMeshes() {
+    const protectedMeshes = new Set([
+      ...this.interactiveMeshes,
+      ...this.floor2CornerStubs,
+      ...this.floor2SideWallSolids,
+    ]);
+    for (const entry of this.roomEntries.values()) {
+      for (const m of entry.meshes || []) protectedMeshes.add(m);
+    }
+    for (const sw of this.sensorWindows) {
+      if (sw.sashMesh) protectedMeshes.add(sw.sashMesh);
+    }
+    for (const di of this.doorIndicators) {
+      if (di.panelMesh) protectedMeshes.add(di.panelMesh);
+    }
+    for (const fx of this.lightFixtures) {
+      if (fx.splashMesh) protectedMeshes.add(fx.splashMesh);
+    }
+    if (this._solarStreak?.mesh) protectedMeshes.add(this._solarStreak.mesh);
+
+    const protectedAncestors = new Set([
+      ...this.atticExtWalls,
+      ...this.floorInteriorGroups,
+    ]);
+    if (this._robotRig?.group) protectedAncestors.add(this._robotRig.group);
+    if (this._vehicles?.ev9?.group) protectedAncestors.add(this._vehicles.ev9.group);
+    if (this._vehicles?.tacoma?.group) protectedAncestors.add(this._vehicles.tacoma.group);
+    if (this._evCable?.group) protectedAncestors.add(this._evCable.group);
+    if (this._compass?.group) protectedAncestors.add(this._compass.group);
+    if (this._fovCones?.cones) {
+      for (const c of this._fovCones.cones) {
+        if (c.group) protectedAncestors.add(c.group);
+      }
+    }
+    for (const p of this.sensorPins) {
+      if (p.group) protectedAncestors.add(p.group);
+    }
+
+    // 1. Floor exterior shells (interiorGroup excluded via protectedAncestors)
+    for (const fg of this.floorGroups) {
+      this._mergeStaticGroup(fg, protectedMeshes, protectedAncestors);
+    }
+
+    // 2. Floor interior groups (exclude the interiorGroup itself from protectedAncestors)
+    for (const ig of this.floorInteriorGroups) {
+      if (!ig) continue;
+      const localProtected = new Set(protectedAncestors);
+      localProtected.delete(ig);
+      this._mergeStaticGroup(ig, protectedMeshes, localProtected);
+    }
+
+    // 3. Exterior architecture group
+    this._mergeStaticGroup(this.exteriorGroup, protectedMeshes, protectedAncestors);
+
+    // 4. Site group (vehicles, compass, cable, FOV cones remain protected)
+    this._mergeStaticGroup(this.siteGroup, protectedMeshes, protectedAncestors);
+
+    // 5. Static opaque parts inside Kia EV9 & Toyota Tacoma (clickable hulls stay protected)
+    if (this._vehicles?.ev9?.group) {
+      const localProtected = new Set(protectedAncestors);
+      localProtected.delete(this._vehicles.ev9.group);
+      this._mergeStaticGroup(this._vehicles.ev9.group, protectedMeshes, localProtected, {
+        ignoreRootVisibility: true,
+      });
+    }
+    if (this._vehicles?.tacoma?.group) {
+      const localProtected = new Set(protectedAncestors);
+      localProtected.delete(this._vehicles.tacoma.group);
+      this._mergeStaticGroup(this._vehicles.tacoma.group, protectedMeshes, localProtected, {
+        ignoreRootVisibility: true,
+      });
+    }
   }
 
   _initFadeBindings() {
@@ -1092,7 +1340,12 @@ export class HouseScene {
       group.position.y = floor.floorY;
       group.userData = { floorIndex: floor.index, floorId: floor.id };
 
-      // 1. Per-room subfloor slab
+      const interiorGroup = new THREE.Group();
+      interiorGroup.name = `floor_${floor.id}_interior`;
+      group.add(interiorGroup);
+      this.floorInteriorGroups[floor.index] = interiorGroup;
+
+      // 1. Per-room subfloor slab (kept on outer floor group to prevent window gaps)
       for (const space of floor.spaces) {
         const subShape = polyToShape(space.polygon);
         const subGeo = new THREE.ExtrudeGeometry(subShape, { depth: 0.14, bevelEnabled: false });
@@ -1103,7 +1356,7 @@ export class HouseScene {
         group.add(slab);
       }
 
-      // 2. Room floor polygons + fixed furniture + photo-accurate movable furniture & smart devices
+      // 2. Room floor polygons (outer floor group for exterior click-to-room) + interior furniture/structures
       for (const space of floor.spaces) {
         const shape = polyToShape(space.polygon);
         const geo = new THREE.ShapeGeometry(shape);
@@ -1128,7 +1381,7 @@ export class HouseScene {
 
         for (const furn of space.fixedFurniture || []) {
           const fm = this._buildFixedFurniture(furn, floor.ceilingHeight, space.area_id, floor.index);
-          if (fm) group.add(fm);
+          if (fm) interiorGroup.add(fm);
         }
 
         const movable = buildRoomFurniture(
@@ -1138,11 +1391,11 @@ export class HouseScene {
           (m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk),
           (entityId, shadeMat, pos) => this._registerLampShade(entityId, shadeMat, floor.index, pos)
         );
-        if (movable) group.add(movable);
+        if (movable) interiorGroup.add(movable);
 
         for (const st of space.fixedStructures || []) {
           const sm = this._buildFixedStructure(st, floor.ceilingHeight, floor.index, space.area_id);
-          if (sm) group.add(sm);
+          if (sm) interiorGroup.add(sm);
         }
       }
 
@@ -1162,7 +1415,7 @@ export class HouseScene {
         group.add(this._buildWallWithOpenings(wall, floor, true));
       }
       for (const wall of floor.walls.internal) {
-        group.add(this._buildWallWithOpenings(wall, floor, false));
+        interiorGroup.add(this._buildWallWithOpenings(wall, floor, false));
       }
 
       this.floorGroups.push(group);
@@ -1181,7 +1434,7 @@ export class HouseScene {
 
     for (const sensor of this.tempSensors) {
       if (!sensor.enabled) continue;
-      const fg = this.floorGroups[sensor.floorIndex];
+      const fg = this.floorInteriorGroups[sensor.floorIndex] || this.floorGroups[sensor.floorIndex];
       if (!fg) continue;
 
       const group = new THREE.Group();
@@ -1220,7 +1473,9 @@ export class HouseScene {
     );
     rig.group.position.set(DOCK_BOT_POSE.x, 0, DOCK_BOT_POSE.z);
     rig.group.rotation.y = DOCK_BOT_POSE.rotY;
-    const f1 = this.floorGroups[DOCK_BOT_POSE.floorIndex];
+    const f1 =
+      this.floorInteriorGroups[DOCK_BOT_POSE.floorIndex] ||
+      this.floorGroups[DOCK_BOT_POSE.floorIndex];
     if (f1) f1.add(rig.group);
     this._robotRig = {
       ...rig,
@@ -1243,7 +1498,8 @@ export class HouseScene {
 
     // Reparent robot to the active floor group & snap immediately on floor change
     if (rig.currentFloor !== pose.floorIndex) {
-      const targetFloor = this.floorGroups[pose.floorIndex];
+      const targetFloor =
+        this.floorInteriorGroups[pose.floorIndex] || this.floorGroups[pose.floorIndex];
       if (targetFloor) {
         targetFloor.add(rig.group);
         rig.currentFloor = pose.floorIndex;
@@ -1396,7 +1652,7 @@ export class HouseScene {
     ];
 
     for (const fx of fixtures) {
-      const fg = this.floorGroups[fx.floorIndex];
+      const fg = this.floorInteriorGroups[fx.floorIndex] || this.floorGroups[fx.floorIndex];
       if (!fg) continue;
 
       let bulbMat = null;
@@ -5535,10 +5791,23 @@ export class HouseScene {
     }
   }
 
+  _setInteriorGroupsVisible(visible) {
+    for (let i = 0; i < 3; i++) {
+      const ig = this.floorInteriorGroups[i];
+      if (ig) ig.visible = Boolean(visible);
+    }
+  }
+
   setView(view, animate = false) {
     this.currentView = view;
     const isExt = view === "exterior" || view === "back";
     const showCutawayWalls = !isExt;
+
+    if (!isExt) {
+      this._setInteriorGroupsVisible(true);
+    } else if (!animate) {
+      this._setInteriorGroupsVisible(false);
+    }
 
     for (const wg of this.atticExtWalls) {
       wg.visible = view === "attic" || view === "dollhouse";
@@ -5649,6 +5918,9 @@ export class HouseScene {
       if (tr.uniforms.uFloorFade) tr.uniforms.uFloorFade.value = tr.fade;
       if (tr.uniforms.uFloorDeltaY) tr.uniforms.uFloorDeltaY.value = tr.trueFloorY - tr.y;
       moving = true;
+    }
+    if (!moving && (this.currentView === "exterior" || this.currentView === "back")) {
+      this._setInteriorGroupsVisible(false);
     }
     return moving;
   }
