@@ -707,6 +707,31 @@ export class HouseScene {
         color: 0x9b9891,
         roughness: 0.9,
       }),
+      peaGravel: new THREE.MeshStandardMaterial({
+        map: this.textures.peaGravel,
+        roughness: 0.95,
+        metalness: 0.0,
+      }),
+      mulch: new THREE.MeshStandardMaterial({
+        map: this.textures.mulch,
+        roughness: 0.96,
+        metalness: 0.0,
+      }),
+      hemlockTimber: new THREE.MeshStandardMaterial({
+        map: this.textures.hemlockTimber,
+        roughness: 0.86,
+        metalness: 0.0,
+      }),
+      retainingBlock: new THREE.MeshStandardMaterial({
+        map: this.textures.retainingBlock,
+        roughness: 0.92,
+        metalness: 0.0,
+      }),
+      paverWalkway: new THREE.MeshStandardMaterial({
+        map: this.textures.paverWalkway,
+        roughness: 0.88,
+        metalness: 0.0,
+      }),
       navyChair: new THREE.MeshStandardMaterial({
         color: 0x263547,
         roughness: 0.75,
@@ -1455,16 +1480,16 @@ export class HouseScene {
       },
       {
         entity_id: "light.back_deck_deck_lights",
-        pos: [13.5, 3.2, -16.2],
-        radius: 24,
-        decay: 1.45,
-        scale: 0.85,
-        splash: { pos: [13.5, -0.1, -15.2], w: 18, d: 9, rotX: -Math.PI / 2, opacityScale: 0.55 },
+        pos: [13.75, 3.2, -17.2],
+        radius: 26,
+        decay: 1.42,
+        scale: 0.9,
+        splash: { pos: [13.75, -0.1, -17.2], w: 19, d: 10, rotX: -Math.PI / 2, opacityScale: 0.55 },
       },
       {
         entity_id: "light.backyard_switch_string_lights",
         fixedColor: 0xffbe6b,
-        pos: [16.5, 3.2, -16.8],
+        pos: [16.5, 3.2, -21.8],
         radius: 30,
         decay: 1.35,
         scale: 0.92,
@@ -1472,11 +1497,11 @@ export class HouseScene {
       {
         entity_id: "light.backyard_switch_string_lights",
         fixedColor: 0xffbe6b,
-        pos: [30.5, -0.5, -28.5],
+        pos: [32.0, 0.5, -30.5],
         radius: 48,
         decay: 1.22,
         scale: 1.15,
-        splash: { pos: [31.0, -10.12, -28.0], w: 30, d: 28, rotX: -Math.PI / 2, opacityScale: 0.42 },
+        splash: { pos: [34.5, -10.12, -30.5], w: 30, d: 28, rotX: -Math.PI / 2, opacityScale: 0.42 },
       },
       {
         entity_id: "light.outdoor_shower_string_lights",
@@ -3685,10 +3710,10 @@ export class HouseScene {
 
     // 4 post-cap globe lights mounted directly on top of the white deck railing corners
     const deckBulbs = [
-      mkBulb(4.5, 2.85, -17.45, 0.2, 0xffdca0, 3.2),
-      mkBulb(7.0, 2.85, -17.45, 0.2, 0xffdca0, 3.2),
-      mkBulb(10.2, 2.85, -17.45, 0.2, 0xffdca0, 3.2),
-      mkBulb(22.6, 2.85, -17.45, 0.2, 0xffdca0, 3.2),
+      mkBulb(4.36, 2.85, -21.94, 0.2, 0xffdca0, 3.2),
+      mkBulb(10.15, 2.85, -21.94, 0.2, 0xffdca0, 3.2),
+      mkBulb(13.45, 2.85, -21.94, 0.2, 0xffdca0, 3.2),
+      mkBulb(23.14, 2.85, -21.94, 0.2, 0xffdca0, 3.2),
     ];
     this.exteriorLights.push({
       entity_id: "light.back_deck_deck_lights",
@@ -3696,13 +3721,13 @@ export class HouseScene {
       glows: deckBulbs.map((b) => b.glowMat),
     });
 
-    // Backyard catenary string lights matching Photos 3 & 4: draped along white deck railing & across rear yard to right fence
+    // Backyard catenary string lights: draped along deck railing & across rear yard clearing trampoline net (+0.25)
     const bySpans = [
-      { a: [22.65, 2.75, -2.6], b: [22.65, 2.72, -17.45], sag: 0.18 },
-      { a: [22.65, 2.72, -17.45], b: [10.3, 2.72, -17.52], sag: 0.22 },
-      { a: [10.3, 2.72, -17.52], b: [15.5, -0.5, -33.5], sag: 1.15 },
-      { a: [15.5, -0.5, -33.5], b: [34.0, -0.8, -36.0], sag: 1.35 },
-      { a: [34.0, -0.8, -36.0], b: [46.2, -0.9, -24.5], sag: 1.15 },
+      { a: [23.14, 2.75, -2.6], b: [23.14, 2.72, -21.94], sag: 0.20 },
+      { a: [23.14, 2.72, -21.94], b: [13.45, 2.72, -21.94], sag: 0.16 },
+      { a: [13.45, 2.85, -21.94], b: [18.0, 2.8, -34.5], sag: 0.85 },
+      { a: [18.0, 2.8, -34.5], b: [34.5, 1.8, -37.0], sag: 0.95 },
+      { a: [34.5, 1.8, -37.0], b: [45.6, 0.2, -29.0], sag: 0.85 },
     ];
     const byBulbPts = [];
     const byMeta = {
@@ -3841,31 +3866,58 @@ export class HouseScene {
     const clamp01 = (v) => Math.max(0, Math.min(1, v));
     const smoothstep = (t) => t * t * (3 - 2 * t);
 
-    // Sunken hillside firepit coordinates
-    const fpX = 34.5;
-    const fpZ = -28.5;
+    // Sunken hillside firepit coordinates (16 ft diameter)
+    const fpX = 35.4;
+    const fpZ = -30.5;
     const fpY = -10.5;
-    const fpR = 8.2;
+    const fpR = 8.0;
 
-    // Retaining wall arc Z profile behind back-left yard (orange line in annotated map)
-    const getRetainingWallZ = (x) => {
-      if (x < -11.5) return -40.5;
-      if (x <= -4.5) {
-        const t = (x - -11.5) / 7.0;
-        return -40.5 + t * (-45.5 - -40.5);
+    // Hemlock 5x5 timber-framed mulch play area behind deck (for 15 ft JumpFlex trampoline)
+    const mulchPoly = [
+      [5.2, -25.4],  // T0 front-left (uphill)
+      [21.2, -25.4], // T1 front-right (16.0 ft front edge)
+      [23.2, -36.8], // T2 back-right (alongside paver walkway)
+      [18.8, -40.6], // T3 back-center-right
+      [9.8, -40.6],  // T4 back-center-left
+      [5.2, -37.4],  // T5 back-left (12.0 ft left edge; ~20.4 ft bowed back edge)
+    ];
+    const mulchTopY = -8.75;
+
+    const isInsidePoly = (x, z, poly) => {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, zi] = poly[i];
+        const [xj, zj] = poly[j];
+        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) {
+          inside = !inside;
+        }
       }
-      if (x <= 5.5) {
-        const t = (x - -4.5) / 10.0;
-        return -45.5 + t * (-48.5 - -45.5);
-      }
-      if (x <= 16.5) {
-        const t = (x - 5.5) / 11.0;
-        return -48.5 + t * (-49.0 - -48.5);
-      }
-      return -49.0;
+      return inside;
     };
 
-    // Unified terrain elevation helper used by ground mesh, fences, retaining walls, paths, firepit, and trees
+    // Retaining wall arc Z profile behind back-left yard (follows updated black fence arc)
+    const getRetainingWallZ = (x) => {
+      if (x < -3.31) return -29.4;
+      if (x <= -1.0) {
+        const t = (x - -3.31) / (-1.0 - -3.31);
+        return -29.39 + t * (-37.0 - -29.39);
+      }
+      if (x <= 4.5) {
+        const t = (x - -1.0) / (4.5 - -1.0);
+        return -37.0 + t * (-42.5 - -37.0);
+      }
+      if (x <= 14.5) {
+        const t = (x - 4.5) / (14.5 - 4.5);
+        return -42.5 + t * (-44.8 - -42.5);
+      }
+      if (x <= 25.5) {
+        const t = (x - 14.5) / (25.5 - 14.5);
+        return -44.8 + t * (-45.2 - -44.8);
+      }
+      return -45.2;
+    };
+
+    // Unified terrain elevation helper used by ground mesh, fences, retaining walls, paths, firepit, trampoline & trees
     const getTerrainY = (x, z) => {
       let y = -1.25;
       if (x <= -14.8) {
@@ -3885,14 +3937,18 @@ export class HouseScene {
           const t = (6.0 - z) / 20.0;
           y = -1.25 - t * 6.95;
         } else if (z <= -14.0) {
-          // Upper backyard terrace flat at y = -8.2 until z = -20.0
+          // Upper backyard terrace flat at y = -8.2 until z = -20.5
           y = -8.2;
-          if (z < -20.0) {
-            // Hillside slope down to -10.5 toward firepit & rear yard, preserving walkout patio flat around x < 20, z > -22.5
-            const hillT = smoothstep(clamp01((-20.0 - z) / 9.0));
-            const rightT = z > -27.0 ? smoothstep(clamp01((x - 16.0) / 8.0)) : 1.0;
-            const dropFactor = z <= -27.0 ? hillT : hillT * rightT;
-            y -= dropFactor * 2.3;
+          if (z < -20.5) {
+            // Smooth hillside slope down to -10.4 from z = -20.5 to -38.5
+            // Keeps under-deck walkout patio flat around x <= 22.8, z >= -23.5
+            const rawSlopeT = smoothstep(clamp01((-20.5 - z) / 18.0));
+            const patioBlend =
+              x <= 22.8 && z > -24.5
+                ? smoothstep(clamp01((-23.0 - z) / 2.0))
+                : 1.0;
+            const dropFactor = z <= -24.5 ? rawSlopeT : rawSlopeT * (0.38 + 0.62 * patioBlend);
+            y -= dropFactor * 2.2;
           }
           // Gentle continued downhill slope past z = -37.0 (hilltop dropoff!)
           if (z < -37.0) {
@@ -3904,8 +3960,8 @@ export class HouseScene {
         }
       }
 
-      // Drop an extra ~2.4 ft outside/behind the curved orange retaining wall
-      if (x >= -13.0 && x <= 18.5) {
+      // Drop an extra ~2.4 ft outside/behind the curved retaining wall
+      if (x >= -4.5 && x <= 27.0) {
         const wz = getRetainingWallZ(x);
         if (z < wz) {
           const dropT = smoothstep(clamp01((wz - z) / 3.2));
@@ -3913,7 +3969,12 @@ export class HouseScene {
         }
       }
 
-      // Carve sunken firepit basin flush to fpY - 0.18 so grass triangles never clip into patio pavers
+      // Depress terrain cleanly underneath level trampoline mulch pad so grass never clips through
+      if (isInsidePoly(x, z, mulchPoly)) {
+        y = Math.min(y, mulchTopY - 0.18);
+      }
+
+      // Carve sunken firepit basin flush to fpY - 0.18 so grass triangles never clip into pea gravel
       const distFp = Math.hypot(x - fpX, z - fpZ);
       if (distFp < fpR + 1.0) {
         const innerY = fpY - 0.18;
@@ -3927,8 +3988,8 @@ export class HouseScene {
       return y;
     };
 
-    // 1. Sloped front-to-back terrain (expanded to 168x156 ft to frame full hilltop maple forest!)
-    const groundGeo = new THREE.PlaneGeometry(168, 156, 72, 64);
+    // 1. Sloped front-to-back terrain (168x156 ft, higher subdivision for clean retaining wall & mulch contours)
+    const groundGeo = new THREE.PlaneGeometry(168, 156, 96, 88);
     groundGeo.rotateX(-Math.PI / 2);
     groundGeo.translate(8, 0, -18);
     const pos = groundGeo.attributes.position;
@@ -4098,180 +4159,405 @@ export class HouseScene {
     walkway.position.set(-7.8, -1.15, 20.5);
     g.add(walkway);
 
-    // 3m: TRUE Back-Right Wrap-Around Deck flush against house walls + white railings + support posts!
-    const deckMain = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.55, 5.55), this.mats.redDeckBase);
-    deckMain.position.set(13.6, -0.45, -14.78);
+    // 3m: Exact 20 ft x 19 ft Back-Right Wrap-Around Deck flush with right side of playroom (x = 23.25)
+    const deckRightX = 23.25;
+    const deckLeftX = 4.25;   // 19.0 ft across back
+    const deckBackZ = -22.05; // 20.0 ft from sunroom back (-2.05) to deck back railing (-22.05)
+    const deckWoodMat = new THREE.MeshStandardMaterial({
+      color: 0x6b5c4d,
+      roughness: 0.9,
+      metalness: 0.0,
+    });
+
+    const deckMain = new THREE.Mesh(new THREE.BoxGeometry(19.0, 0.55, 9.80), this.mats.redDeckBase);
+    deckMain.position.set(13.75, -0.45, -17.15);
     deckMain.castShadow = !isLow;
     deckMain.receiveShadow = true;
-    const deckWing = new THREE.Mesh(new THREE.BoxGeometry(8.75, 0.55, 10.65), this.mats.redDeckBase);
-    deckWing.position.set(18.32, -0.45, -6.78);
+    const deckMainTop = new THREE.Mesh(new THREE.BoxGeometry(18.92, 0.06, 9.72), deckWoodMat);
+    deckMainTop.position.set(13.75, -0.15, -17.15);
+    deckMainTop.receiveShadow = true;
+
+    const deckWing = new THREE.Mesh(new THREE.BoxGeometry(9.05, 0.55, 10.35), this.mats.redDeckBase);
+    deckWing.position.set(18.725, -0.45, -7.075);
     deckWing.castShadow = !isLow;
     deckWing.receiveShadow = true;
-    g.add(deckMain, deckWing);
+    const deckWingTop = new THREE.Mesh(new THREE.BoxGeometry(8.98, 0.06, 10.28), deckWoodMat);
+    deckWingTop.position.set(18.725, -0.15, -7.075);
+    deckWingTop.receiveShadow = true;
+    g.add(deckMain, deckMainTop, deckWing, deckWingTop);
 
-    // White deck railings (back split cleanly around parallel stair landing opening at x: 7.0..10.2)
+    // Realistic white deck railings (posts + top/bottom rails + instanced vertical balusters)
     const rMat = this.mats.trim;
-    const rBackL = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.0, 0.22), rMat);
-    rBackL.position.set(5.75, 1.25, -17.45);
-    const rBackR = new THREE.Mesh(new THREE.BoxGeometry(12.4, 3.0, 0.22), rMat);
-    rBackR.position.set(16.4, 1.25, -17.45);
-    const rLeft = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.0, 5.55), rMat);
-    rLeft.position.set(4.5, 1.25, -14.78);
-    const rRight = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.0, 16.0), rMat);
-    rRight.position.set(22.6, 1.25, -9.48);
-    g.add(rBackL, rBackR, rLeft, rRight);
+    const balusterMatrices = [];
+    const balDummy = new THREE.Object3D();
+    const xAxisRef = new THREE.Vector3(1, 0, 0);
 
-    // 4 white deck support posts down to backyard grade (y = -8.2)
+    const addDeckRailing = (x1, z1, x2, z2) => {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      if (len < 0.2) return;
+      const mx = (x1 + x2) / 2;
+      const mz = (z1 + z2) / 2;
+      const dir = new THREE.Vector3(x2 - x1, 0, z2 - z1).normalize();
+      const quat = new THREE.Quaternion().setFromUnitVectors(xAxisRef, dir);
+
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.16, 0.22), rMat);
+      topRail.position.set(mx, 2.82, mz);
+      topRail.quaternion.copy(quat);
+      const botRail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.14, 0.18), rMat);
+      botRail.position.set(mx, 0.20, mz);
+      botRail.quaternion.copy(quat);
+      g.add(topRail, botRail);
+
+      const nPosts = Math.max(2, Math.round(len / 8.5) + 1);
+      for (let i = 0; i < nPosts; i++) {
+        const t = i / (nPosts - 1);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.1, 0.32), rMat);
+        post.position.set(x1 + (x2 - x1) * t, 1.38, z1 + (z2 - z1) * t);
+        post.castShadow = !isLow;
+        g.add(post);
+      }
+
+      const nBal = Math.max(2, Math.floor(len / 0.55));
+      for (let i = 1; i < nBal; i++) {
+        const t = i / nBal;
+        balDummy.position.set(x1 + (x2 - x1) * t, 1.50, z1 + (z2 - z1) * t);
+        balDummy.rotation.set(0, 0, 0);
+        balDummy.scale.set(1, 1, 1);
+        balDummy.updateMatrix();
+        balusterMatrices.push(balDummy.matrix.clone());
+      }
+    };
+
+    addDeckRailing(23.14, -2.05, 23.14, -21.94);   // right side
+    addDeckRailing(4.36, -12.42, 4.36, -21.94);   // left side
+    addDeckRailing(4.36, -21.94, 10.05, -21.94);  // back left of stair opening
+    addDeckRailing(13.45, -21.94, 23.14, -21.94); // back right of stair opening
+
+    // 5 white deck support posts down to backyard grade
     for (const [px, pz] of [
-      [4.7, -17.25],
-      [14.0, -17.25],
-      [22.4, -17.25],
-      [22.4, -8.5],
+      [4.45, -21.80],
+      [10.15, -21.80],
+      [13.45, -21.80],
+      [23.05, -21.80],
+      [23.05, -12.20],
     ]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7.6, 0.45), rMat);
       post.position.set(px, -4.4, pz);
       g.add(post);
     }
 
-    // Parallel Deck Stairs: landing outside x: 7.0..10.2, then 9 steps descending EAST (+X) parallel to back deck edge!
+    // Parallel Deck Stairs: landing extending 3.1 ft past back edge, 10 steps descending +X flush with x = 23.25
     const stairLanding = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.55, 3.1), this.mats.redDeckBase);
-    stairLanding.position.set(8.6, -0.45, -19.0);
+    stairLanding.position.set(11.75, -0.45, -23.60);
     stairLanding.castShadow = !isLow;
     stairLanding.receiveShadow = true;
-    const landRailL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.0, 3.1), rMat);
-    landRailL.position.set(6.95, 1.25, -19.0);
-    const landRailBack = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.0, 0.22), rMat);
-    landRailBack.position.set(8.6, 1.25, -20.5);
-    g.add(stairLanding, landRailL, landRailBack);
+    const stairLandingTop = new THREE.Mesh(new THREE.BoxGeometry(3.32, 0.06, 3.02), deckWoodMat);
+    stairLandingTop.position.set(11.75, -0.15, -23.60);
+    g.add(stairLanding, stairLandingTop);
+
+    addDeckRailing(10.15, -22.05, 10.15, -25.05);
+    addDeckRailing(10.15, -25.05, 13.45, -25.05);
     for (const [px, pz] of [
-      [7.1, -20.3],
-      [10.1, -20.3],
+      [10.25, -24.95],
+      [13.30, -24.95],
     ]) {
       const lp = new THREE.Mesh(new THREE.BoxGeometry(0.4, 7.6, 0.4), rMat);
       lp.position.set(px, -4.4, pz);
       g.add(lp);
     }
 
-    for (let s = 0; s < 9; s++) {
-      const ds = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.35, 3.1), rMat);
-      ds.position.set(10.75 + s * 1.1, -0.85 - s * 0.9, -19.0);
+    const stairBotY = getTerrainY(23.25, -23.60);
+    const stairSteps = 10;
+    const stepW = (deckRightX - 13.45) / stairSteps; // 0.98 ft each -> bottom edge flush at 23.25!
+    for (let s = 0; s < stairSteps; s++) {
+      const sx = 13.45 + (s + 0.5) * stepW;
+      const sy = -0.35 - ((s + 1) / stairSteps) * (-0.35 - (stairBotY + 0.25));
+      const ds = new THREE.Mesh(new THREE.BoxGeometry(stepW + 0.08, 0.30, 3.05), rMat);
+      ds.position.set(sx, sy, -23.60);
       ds.receiveShadow = true;
-      g.add(ds);
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(stepW + 0.04, 0.06, 2.98), deckWoodMat);
+      tread.position.set(sx, sy + 0.16, -23.60);
+      g.add(ds, tread);
     }
 
-    // Sloped outer white handrail & stringer + bottom newel post along z = -20.45
-    const railStart = new THREE.Vector3(10.2, 2.2, -20.45);
-    const railEnd = new THREE.Vector3(20.1, -5.0, -20.45);
+    // Sloped outer white handrail, lower rail, stringer beam, sloped balusters & bottom newel post
+    const railStart = new THREE.Vector3(13.45, 2.82, -25.05);
+    const railEnd = new THREE.Vector3(23.25, stairBotY + 3.15, -25.05);
     const railLen = railStart.distanceTo(railEnd);
     const railMid = new THREE.Vector3().addVectors(railStart, railEnd).multiplyScalar(0.5);
     const railDir = new THREE.Vector3().subVectors(railEnd, railStart).normalize();
-    const stairHandrail = new THREE.Mesh(new THREE.BoxGeometry(railLen, 0.22, 0.22), rMat);
+    const stairHandrail = new THREE.Mesh(new THREE.BoxGeometry(railLen, 0.20, 0.22), rMat);
     stairHandrail.position.copy(railMid);
-    stairHandrail.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), railDir);
-    const botNewel = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.4, 0.32), rMat);
-    botNewel.position.set(20.1, -6.5, -20.45);
-    g.add(stairHandrail, botNewel);
+    stairHandrail.quaternion.setFromUnitVectors(xAxisRef, railDir);
+
+    const lowRailStart = new THREE.Vector3(13.45, 0.25, -25.05);
+    const lowRailEnd = new THREE.Vector3(23.25, stairBotY + 0.55, -25.05);
+    const lowRailMid = new THREE.Vector3().addVectors(lowRailStart, lowRailEnd).multiplyScalar(0.5);
+    const stairLowRail = new THREE.Mesh(new THREE.BoxGeometry(railLen, 0.14, 0.16), rMat);
+    stairLowRail.position.copy(lowRailMid);
+    stairLowRail.quaternion.setFromUnitVectors(xAxisRef, railDir);
+
+    const botNewel = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.35, 0.32), rMat);
+    botNewel.position.set(23.25, stairBotY + 1.65, -25.05);
+    g.add(stairHandrail, stairLowRail, botNewel);
+
+    for (let i = 1; i < 16; i++) {
+      const t = i / 16;
+      const bx = 13.45 + (23.25 - 13.45) * t;
+      const topY = railStart.y + (railEnd.y - railStart.y) * t;
+      const botY = lowRailStart.y + (lowRailEnd.y - lowRailStart.y) * t;
+      balDummy.position.set(bx, (topY + botY) / 2, -25.05);
+      balDummy.rotation.set(0, 0, 0);
+      balDummy.scale.set(1, (topY - botY) / 2.55, 1);
+      balDummy.updateMatrix();
+      balusterMatrices.push(balDummy.matrix.clone());
+    }
+
+    if (balusterMatrices.length > 0) {
+      const balInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.10, 2.55, 0.10),
+        rMat,
+        balusterMatrices.length
+      );
+      balusterMatrices.forEach((m, idx) => balInst.setMatrixAt(idx, m));
+      balInst.instanceMatrix.needsUpdate = true;
+      g.add(balInst);
+    }
 
     // Stringer beam underneath parallel steps
-    const strStart = new THREE.Vector3(10.2, -0.95, -20.45);
-    const strEnd = new THREE.Vector3(20.1, -8.15, -20.45);
+    const strStart = new THREE.Vector3(13.45, -0.55, -25.05);
+    const strEnd = new THREE.Vector3(23.25, stairBotY + 0.15, -25.05);
     const strLen = strStart.distanceTo(strEnd);
     const strMid = new THREE.Vector3().addVectors(strStart, strEnd).multiplyScalar(0.5);
     const strDir = new THREE.Vector3().subVectors(strEnd, strStart).normalize();
-    const stairStringer = new THREE.Mesh(new THREE.BoxGeometry(strLen, 0.36, 0.2), rMat);
+    const stairStringer = new THREE.Mesh(new THREE.BoxGeometry(strLen, 0.36, 0.22), rMat);
     stairStringer.position.copy(strMid);
-    stairStringer.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), strDir);
+    stairStringer.quaternion.setFromUnitVectors(xAxisRef, strDir);
     g.add(stairStringer);
 
-    // Concrete walkout patio underneath the deck (exposing Bonus Room French doors!)
-    const patio = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.22, 9.5), this.mats.concrete);
-    patio.position.set(12.2, -8.15, -16.8);
+    // Concrete walkout patio underneath the deck (fits cleanly inside z: -22.05)
+    const patio = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.22, 9.6), this.mats.concrete);
+    patio.position.set(13.65, -8.15, -17.2);
     patio.receiveShadow = true;
     g.add(patio);
 
-    // Sloped paver walkway descending from bottom of parallel deck stairs directly into sunken firepit!
-    // Built as overlapping terrain-following paver segments so grass never buries the walkway.
-    const pathStart = new THREE.Vector3(20.0, -8.12, -19.0);
-    const pathEnd = new THREE.Vector3(27.9, fpY + 0.14, -24.5);
-    const pathSegs = 10;
-    const pathPts = [];
-    for (let i = 0; i <= pathSegs; i++) {
-      const t = i / pathSegs;
-      const px = pathStart.x + (pathEnd.x - pathStart.x) * t;
-      const pz = pathStart.z + (pathEnd.z - pathStart.z) * t;
-      const linY = pathStart.y + (pathEnd.y - pathStart.y) * t;
-      const py = Math.max(linY, getTerrainY(px, pz) + 0.22);
-      pathPts.push(new THREE.Vector3(px, py, pz));
+    // Curved terrain-following tumbled grey paver walkway from deck stairs (23.25, -23.60) around firepit
+    const walkCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(23.25, 0, -23.60),
+      new THREE.Vector3(24.15, 0, -26.80),
+      new THREE.Vector3(24.65, 0, -30.50),
+      new THREE.Vector3(25.55, 0, -34.40),
+      new THREE.Vector3(28.10, 0, -37.80),
+    ]);
+    const walkSegs = 18;
+    const walkPts = [];
+    for (let i = 0; i <= walkSegs; i++) {
+      const p = walkCurve.getPoint(i / walkSegs);
+      const t = i / walkSegs;
+      const smoothLinY = stairBotY * (1 - t) + (fpY + 0.10) * t;
+      const py = Math.max(smoothLinY, getTerrainY(p.x, p.z) + 0.16);
+      walkPts.push(new THREE.Vector3(p.x, py, p.z));
     }
-    for (let i = 0; i < pathSegs; i++) {
-      const a = pathPts[i];
-      const b = pathPts[i + 1];
-      const segLen = a.distanceTo(b) + 0.35;
+    for (let i = 0; i < walkSegs; i++) {
+      const a = walkPts[i];
+      const b = walkPts[i + 1];
+      const segLen = a.distanceTo(b) + 0.34;
       const segMid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
       const segDir = new THREE.Vector3().subVectors(b, a).normalize();
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.28, 3.2), paverMat);
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.26, 3.2), this.mats.paverWalkway);
       slab.position.copy(segMid);
-      slab.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), segDir);
+      slab.quaternion.setFromUnitVectors(xAxisRef, segDir);
       slab.receiveShadow = true;
       g.add(slab);
     }
 
-    // Sunken Hillside Firepit: front side (~2-3 ft below grade) retains upper slope; back side open at grade level!
-    const fpBase = new THREE.Mesh(new THREE.CylinderGeometry(fpR, fpR, 0.36, 24), paverMat);
+    // Flared paver apron into the firepit entrance opening at (26.2, -30.5) -> (27.8, -30.5)
+    const fpApron = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.26, 3.4), this.mats.paverWalkway);
+    fpApron.position.set(26.5, fpY + 0.08, -30.5);
+    fpApron.receiveShadow = true;
+    g.add(fpApron);
+
+    // Irregular flat grey flagstone stepping slabs at downhill end of walkway
+    const flagMat = new THREE.MeshStandardMaterial({ color: 0x808384, roughness: 0.92 });
+    const flagSpecs = [
+      [27.8, -38.4, 1.35, 1.0, 0.15],
+      [29.1, -38.9, 1.15, 0.88, -0.4],
+      [28.5, -39.9, 1.45, 0.95, 0.6],
+      [30.0, -40.2, 1.05, 0.82, 1.1],
+    ];
+    for (const [fx, fz, sx, sz, ry] of flagSpecs) {
+      const flag = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.04, 0.18, 7), flagMat);
+      flag.scale.set(sx, 1, sz);
+      flag.rotation.y = ry;
+      flag.position.set(fx, getTerrainY(fx, fz) + 0.09, fz);
+      flag.receiveShadow = true;
+      g.add(flag);
+    }
+
+    // Hemlock 5x5 timber-framed mulch play area + realistic 15 ft JumpFlex trampoline
+    this._buildTrampolinePlayArea(g, mulchPoly, mulchTopY, getTerrainY, isLow);
+
+    // Sunken 16 ft diameter Hillside Firepit Patio: pea gravel base + staggered tumbled block retaining wall + Solo Stove
+    const fpBase = new THREE.Mesh(new THREE.CylinderGeometry(fpR, fpR, 0.36, 36), this.mats.peaGravel);
     fpBase.position.set(fpX, fpY, fpZ);
     fpBase.receiveShadow = true;
-    const fpPit = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 1.4, 16), this.mats.stoneWall);
-    fpPit.position.set(fpX, fpY + 0.78, fpZ);
-    g.add(fpBase, fpPit);
+    g.add(fpBase);
 
-    // Helper: solid 3D extruded curved stone retaining wall arc in world XZ around (fpX, fpZ)
-    // angleDeg: 0 = +X (right), 90 = +Z (front facing house!), 180 = -X (left), -90 = -Z (back open!)
-    const buildFirepitRetainingArc = (startDeg, endDeg, rIn, rOut, h, yBottom) => {
-      const segs = Math.max(6, Math.round(Math.abs(endDeg - startDeg) / 5));
-      const shape = new THREE.Shape();
-      for (let i = 0; i <= segs; i++) {
-        const a = ((startDeg + (endDeg - startDeg) * (i / segs)) * Math.PI) / 180;
-        const px = rOut * Math.cos(a);
-        const py = -rOut * Math.sin(a); // rotateX(-PI/2) maps -sin -> +Z!
-        if (i === 0) shape.moveTo(px, py);
-        else shape.lineTo(px, py);
-      }
-      for (let i = segs; i >= 0; i--) {
-        const a = ((startDeg + (endDeg - startDeg) * (i / segs)) * Math.PI) / 180;
-        shape.lineTo(rIn * Math.cos(a), -rIn * Math.sin(a));
-      }
-      shape.closePath();
+    // Staggered 3D retaining wall blocks matching reference photo (open entrance gap 160°..202° facing walkway)
+    const blockW = 1.18;
+    const blockH = 0.56;
+    const blockD = 0.84;
+    const wallR = fpR + 0.42;
+    const blockMatrices = [];
+    const blockColors = [];
+    const bDummy = new THREE.Object3D();
+    const blockPalette = [0xdccfb8, 0xcac6be, 0xb0b2b0, 0xd4c6ae, 0xbdbab3];
+    const tmpBlockCol = new THREE.Color();
 
-      const wallGeo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
-      wallGeo.rotateX(-Math.PI / 2);
-      const wall = new THREE.Mesh(wallGeo, this.mats.stoneWall);
-      wall.position.set(fpX, yBottom, fpZ);
-      wall.castShadow = !isLow;
-      wall.receiveShadow = true;
-      g.add(wall);
-
-      // Coping cap stone along top of arc
-      const capGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.16, bevelEnabled: false });
-      capGeo.rotateX(-Math.PI / 2);
-      const cap = new THREE.Mesh(capGeo, paverMat);
-      cap.position.set(fpX, yBottom + h, fpZ);
-      cap.scale.set(1.015, 1, 1.015);
-      cap.receiveShadow = true;
-      g.add(cap);
+    const getCourseCountAtDeg = (deg) => {
+      // Normalize to [0, 360) where 0=+X, 90=+Z (house/uphill), 180=-X (walkway), 270=-Z (downhill/open)
+      const a = ((deg % 360) + 360) % 360;
+      if (a >= 160 && a <= 202) return 0; // clean walkway entrance gap
+      if (a > 240 && a < 335) return 0;   // open downhill rear side
+      if (a >= 10 && a <= 142) return 4;  // uphill front retaining wall
+      if ((a > 142 && a <= 156) || (a >= 335 || a < 10)) return 3;
+      if ((a > 156 && a < 160) || (a > 202 && a <= 225)) return 2;
+      return 1; // low tapering edging along 225..240
     };
 
-    // Main curved retaining wall along FRONT (+Z facing house) with entry gap around 148° for sloped paver path
-    buildFirepitRetainingArc(0, 128, 8.05, 8.9, 2.55, fpY);
-    // Short wing wall on front-left side of paver entry
-    buildFirepitRetainingArc(166, 198, 8.05, 8.9, 2.55, fpY);
-
-    for (let i = 0; i < 4; i++) {
-      const ang = (i / 4) * Math.PI * 2 + 0.5;
-      const chair = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.2, 2.0), this.mats.navyChair);
-      chair.position.set(fpX + Math.cos(ang) * 4.5, fpY + 1.12, fpZ + Math.sin(ang) * 4.5);
-      chair.rotation.y = -ang;
-      g.add(chair);
+    const stepDeg = ((blockW + 0.03) / wallR) * (180 / Math.PI);
+    const numAngles = Math.round(360 / stepDeg);
+    for (let course = 0; course < 4; course++) {
+      const stagger = course % 2 === 1 ? stepDeg * 0.5 : 0;
+      for (let i = 0; i < numAngles; i++) {
+        const deg = i * stepDeg + stagger;
+        const maxCourses = getCourseCountAtDeg(deg);
+        if (course >= maxCourses) continue;
+        const rad = (deg * Math.PI) / 180;
+        const bx = fpX + Math.cos(rad) * wallR;
+        const bz = fpZ + Math.sin(rad) * wallR;
+        const by = fpY + 0.14 + course * blockH + blockH / 2;
+        bDummy.position.set(bx, by, bz);
+        bDummy.rotation.set(0, -rad + Math.PI / 2, 0);
+        bDummy.scale.set(1, 1, 1);
+        bDummy.updateMatrix();
+        blockMatrices.push(bDummy.matrix.clone());
+        const hashIdx = Math.abs(Math.floor(Math.sin((i + 1) * 19.3 + course * 41.7) * 1000)) % blockPalette.length;
+        tmpBlockCol.setHex(blockPalette[hashIdx]);
+        blockColors.push(tmpBlockCol.clone());
+      }
     }
+    if (blockMatrices.length > 0) {
+      const blockInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(blockW, blockH - 0.02, blockD),
+        this.mats.retainingBlock,
+        blockMatrices.length
+      );
+      blockMatrices.forEach((m, idx) => {
+        blockInst.setMatrixAt(idx, m);
+        blockInst.setColorAt(idx, blockColors[idx]);
+      });
+      blockInst.instanceMatrix.needsUpdate = true;
+      if (blockInst.instanceColor) blockInst.instanceColor.needsUpdate = true;
+      blockInst.castShadow = !isLow;
+      blockInst.receiveShadow = true;
+      g.add(blockInst);
+    }
+
+    // Large Solo Stove (Yukon 27") in center of pea gravel patio
+    const soloGroup = new THREE.Group();
+    soloGroup.position.set(fpX, fpY + 0.18, fpZ);
+    const soloOuterMat = new THREE.MeshStandardMaterial({
+      color: 0xb6b0a6,
+      metalness: 0.72,
+      roughness: 0.34,
+      side: THREE.DoubleSide,
+    });
+    const soloBandMat = new THREE.MeshStandardMaterial({
+      color: 0x7a6552,
+      metalness: 0.6,
+      roughness: 0.48,
+      side: THREE.DoubleSide,
+    });
+    const soloDrum = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 1.38, 24, 1, true), soloOuterMat);
+    soloDrum.position.y = 0.69;
+    soloDrum.castShadow = !isLow;
+    const soloBand = new THREE.Mesh(new THREE.CylinderGeometry(1.158, 1.158, 0.45, 24, 1, true), soloBandMat);
+    soloBand.position.y = 0.28;
+    const soloTopRing = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 1.15, 0.18, 24, 1, true), soloOuterMat);
+    soloTopRing.position.y = 1.47;
+    const soloCavity = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.96, 0.92, 20), this.mats.fireboxDark);
+    soloCavity.position.y = 0.56;
+    const logMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.95 });
+    for (let li = 0; li < 3; li++) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.25, 7), logMat);
+      log.position.set(Math.cos(li * 2.1) * 0.18, 1.05, Math.sin(li * 2.1) * 0.18);
+      log.rotation.set(Math.PI / 2 - 0.15, li * 1.1, 0.2);
+      soloGroup.add(log);
+    }
+    const ventInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.06, 8),
+      this.mats.fireboxDark,
+      20
+    );
+    const vDummy = new THREE.Object3D();
+    for (let vi = 0; vi < 20; vi++) {
+      const va = (vi / 20) * Math.PI * 2;
+      vDummy.position.set(Math.cos(va) * 1.155, 0.12, Math.sin(va) * 1.155);
+      vDummy.rotation.set(0, -va, Math.PI / 2);
+      vDummy.updateMatrix();
+      ventInst.setMatrixAt(vi, vDummy.matrix);
+    }
+    ventInst.instanceMatrix.needsUpdate = true;
+    soloGroup.add(soloDrum, soloBand, soloTopRing, soloCavity, ventInst);
+    g.add(soloGroup);
+
+    // 4 Navy Adirondack chairs + small navy side bench (avoiding 180° walkway entrance)
+    const makeAdirondackChair = () => {
+      const cg = new THREE.Group();
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.12, 1.75), this.mats.navyChair);
+      seat.position.set(0, 1.05, 0.1);
+      seat.rotation.x = 0.22;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(1.65, 2.25, 0.12), this.mats.navyChair);
+      back.position.set(0, 2.05, -0.78);
+      back.rotation.x = -0.32;
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 2.05), this.mats.navyChair);
+      armL.position.set(-0.98, 1.72, 0.05);
+      const armR = armL.clone();
+      armR.position.x = 0.98;
+      const legFL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.72, 0.20), this.mats.navyChair);
+      legFL.position.set(-0.88, 0.86, 0.78);
+      const legFR = legFL.clone();
+      legFR.position.x = 0.88;
+      const legRL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, 0.22), this.mats.navyChair);
+      legRL.position.set(-0.82, 0.5, -0.68);
+      legRL.rotation.x = -0.35;
+      const legRR = legRL.clone();
+      legRR.position.x = 0.82;
+      cg.add(seat, back, armL, armR, legFL, legFR, legRL, legRR);
+      cg.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = !isLow;
+          obj.receiveShadow = true;
+        }
+      });
+      return cg;
+    };
+
+    const chairAnglesDeg = [35, 118, 240, 315];
+    for (const deg of chairAnglesDeg) {
+      const ang = (deg * Math.PI) / 180;
+      const ch = makeAdirondackChair();
+      ch.position.set(fpX + Math.cos(ang) * 4.6, fpY + 0.18, fpZ + Math.sin(ang) * 4.6);
+      ch.rotation.y = Math.atan2(-Math.cos(ang), -Math.sin(ang));
+      g.add(ch);
+    }
+    const sideBench = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.15, 1.1), this.mats.navyChair);
+    sideBench.position.set(fpX + 4.3, fpY + 0.76, fpZ + 4.3);
+    sideBench.rotation.y = -0.78;
+    sideBench.castShadow = !isLow;
+    sideBench.receiveShadow = true;
+    g.add(sideBench);
 
     // 6. Two Lennox AC / Heat Pump Units
     const buildAcUnit = (x, z, entityId) => {
@@ -4319,53 +4605,166 @@ export class HouseScene {
     shGroup.position.set(-1.3, -8.2, -15.3);
     g.add(shGroup);
 
-    // 8. Wood front + continuously sloped wood right fence following exact terrain height to (46.5, -41.5)
-    const fenceRightX = 46.5;
-    const frontFenceW = fenceRightX - 22.8;
-    const fenceFront = new THREE.Mesh(new THREE.BoxGeometry(frontFenceW, 4.2, 0.3), this.mats.wood);
-    fenceFront.position.set(22.8 + frontFenceW / 2, 0.85, 11.2);
-    fenceFront.castShadow = !isLow;
-    fenceFront.receiveShadow = true;
-    g.add(fenceFront);
+    // 8. Wood fence: 4' capped split-rail front (42" + 227" w/ 4' gate) + 6' solid wood privacy side (712", 94° inside corner)
+    const addSplitRailRun = (x1, z1, x2, z2, isGate = false) => {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const y1 = getTerrainY(x1, z1);
+      const y2 = getTerrainY(x2, z2);
+      const p1 = new THREE.Vector3(x1, y1, z1);
+      const p2 = new THREE.Vector3(x2, y2, z2);
+      const dir = new THREE.Vector3().subVectors(p2, p1).normalize();
+      const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+      const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir);
+      const h = 4.0;
 
-    // Continuous sloped wood fence running from front-right (z=11.2) to back-right corner (z=-41.5)
-    // rotation.y = +PI/2 maps local (x, y, z) -> world (+z, y, -x), so local x = -worldZ
-    const sideZs = [11.2, 6.0, -14.0, -20.0, -29.0, -41.5];
+      // Chunky horizontal split rails + continuous flat top cap rail
+      for (const ry of [1.45, 2.85]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(isGate ? len - 0.24 : len, 0.32, 0.20), this.mats.wood);
+        rail.position.set(mid.x, mid.y + ry, mid.z);
+        rail.quaternion.copy(quat);
+        rail.castShadow = !isLow;
+        rail.receiveShadow = true;
+        g.add(rail);
+      }
+      const capRail = new THREE.Mesh(new THREE.BoxGeometry(len + 0.14, 0.16, 0.44), this.mats.wood);
+      capRail.position.set(mid.x, mid.y + h + 0.02, mid.z);
+      capRail.quaternion.copy(quat);
+      capRail.castShadow = !isLow;
+      capRail.receiveShadow = true;
+      g.add(capRail);
+
+      // Posts
+      const nPosts = isGate ? 2 : Math.max(2, Math.round(len / 7.2) + 1);
+      for (let i = 0; i < nPosts; i++) {
+        const t = i / (nPosts - 1);
+        const px = x1 + (x2 - x1) * t;
+        const pz = z1 + (z2 - z1) * t;
+        const py = y1 + (y2 - y1) * t;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.36, h + 0.15, 0.36), this.mats.wood);
+        post.position.set(px, py + (h + 0.15) / 2, pz);
+        post.castShadow = !isLow;
+        post.receiveShadow = true;
+        g.add(post);
+      }
+
+      if (isGate) {
+        // Gate inner stiles, diagonal cross-brace, and black iron hinges/latch
+        for (const off of [-len / 2 + 0.22, len / 2 - 0.22]) {
+          const stile = new THREE.Mesh(new THREE.BoxGeometry(0.18, h - 0.25, 0.18), this.mats.wood);
+          stile.position.set(mid.x + dir.x * off, mid.y + h / 2 - 0.05, mid.z + dir.z * off);
+          g.add(stile);
+        }
+        const diagLen = Math.hypot(len - 0.45, 2.2);
+        const diag = new THREE.Mesh(new THREE.BoxGeometry(diagLen, 0.18, 0.16), this.mats.wood);
+        diag.position.set(mid.x, mid.y + 2.15, mid.z);
+        diag.rotation.z = Math.atan2(2.2, len - 0.45);
+        g.add(diag);
+        for (const hy of [1.25, 2.95]) {
+          const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.28), this.mats.darkMetal);
+          hinge.position.set(x1 + dir.x * 0.22, y1 + hy, z1 + dir.z * 0.22);
+          g.add(hinge);
+        }
+        const latch = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.30), this.mats.darkMetal);
+        latch.position.set(x2 - dir.x * 0.22, y2 + 2.85, z2 - dir.z * 0.22);
+        g.add(latch);
+      }
+    };
+
+    // Front 4' capped split-rail segments: W0->W1 (42"), W1->gate (89.5"), gate (48"), gate->W2 (89.5")
+    const W0 = [23.25, 12.51];
+    const W1 = [23.25, 16.01];
+    const W2 = [42.17, 16.01];
+    const W3 = [46.31, -43.18];
+    addSplitRailRun(W0[0], W0[1], W1[0], W1[1], false);
+    addSplitRailRun(W1[0], W1[1], 30.71, 16.01, false);
+    addSplitRailRun(30.71, 16.01, 34.71, 16.01, true);
+    addSplitRailRun(34.71, 16.01, W2[0], W2[1], false);
+
+    // Side 6' solid wood privacy fence (712" = 59.33 ft) along exact 4° outward splay W2 -> W3
+    const sideLen = Math.hypot(W3[0] - W2[0], W3[1] - W2[1]);
+    const sideAngleY = Math.atan2(W3[0] - W2[0], -(W3[1] - W2[1]));
+    const sideSegs = 16;
+    const privH = 6.0;
     const sideFenceShape = new THREE.Shape();
-    sideZs.forEach((z, idx) => {
-      const y = getTerrainY(fenceRightX, z);
-      if (idx === 0) sideFenceShape.moveTo(-z, y);
-      else sideFenceShape.lineTo(-z, y);
-    });
-    for (let idx = sideZs.length - 1; idx >= 0; idx--) {
-      const z = sideZs[idx];
-      sideFenceShape.lineTo(-z, getTerrainY(fenceRightX, z) + 4.2);
+    for (let i = 0; i <= sideSegs; i++) {
+      const t = i / sideSegs;
+      const fx = W2[0] + (W3[0] - W2[0]) * t;
+      const fz = W2[1] + (W3[1] - W2[1]) * t;
+      const fy = getTerrainY(fx, fz);
+      if (i === 0) sideFenceShape.moveTo(t * sideLen, fy);
+      else sideFenceShape.lineTo(t * sideLen, fy);
+    }
+    for (let i = sideSegs; i >= 0; i--) {
+      const t = i / sideSegs;
+      const fx = W2[0] + (W3[0] - W2[0]) * t;
+      const fz = W2[1] + (W3[1] - W2[1]) * t;
+      sideFenceShape.lineTo(t * sideLen, getTerrainY(fx, fz) + privH);
     }
     sideFenceShape.closePath();
 
-    const sideFenceGeo = new THREE.ExtrudeGeometry(sideFenceShape, { depth: 0.3, bevelEnabled: false });
+    const sideFenceGeo = new THREE.ExtrudeGeometry(sideFenceShape, { depth: 0.24, bevelEnabled: false });
     scaleShapeUVs(sideFenceGeo, 4.0);
     const sideFenceMesh = new THREE.Mesh(sideFenceGeo, this.mats.wood);
-    sideFenceMesh.rotation.y = Math.PI / 2;
-    sideFenceMesh.position.set(fenceRightX - 0.15, 0, 0);
+    sideFenceMesh.rotation.y = Math.PI / 2 - sideAngleY;
+    sideFenceMesh.position.set(W2[0], 0, W2[1]);
     sideFenceMesh.castShadow = !isLow;
     sideFenceMesh.receiveShadow = true;
     g.add(sideFenceMesh);
 
-    // Curved Black Aluminum Fence (blue line from annotated screenshot: starts between outdoor shower & deck,
-    // arcs outward around the back retaining wall, and ties into the back-right wood fence corner!)
+    // Interior 4x4 posts every ~8 ft + top trim cap + 2 yard-facing stringer rails along 712" privacy fence
+    const sideDir = new THREE.Vector3(W3[0] - W2[0], 0, W3[1] - W2[1]).normalize();
+    const sideInNorm = new THREE.Vector3(sideDir.z, 0, -sideDir.x); // points toward yard (-X side)
+    const privPosts = 8;
+    for (let i = 0; i < privPosts; i++) {
+      const t = i / (privPosts - 1);
+      const px = W2[0] + (W3[0] - W2[0]) * t + sideInNorm.x * 0.14;
+      const pz = W2[1] + (W3[1] - W2[1]) * t + sideInNorm.z * 0.14;
+      const py = getTerrainY(px, pz);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, privH + 0.12, 0.32), this.mats.wood);
+      post.position.set(px, py + privH / 2, pz);
+      post.castShadow = !isLow;
+      g.add(post);
+    }
+    for (let i = 0; i < 6; i++) {
+      const t1 = i / 6;
+      const t2 = (i + 1) / 6;
+      const ax = W2[0] + (W3[0] - W2[0]) * t1;
+      const az = W2[1] + (W3[1] - W2[1]) * t1;
+      const bx = W2[0] + (W3[0] - W2[0]) * t2;
+      const bz = W2[1] + (W3[1] - W2[1]) * t2;
+      const ay = getTerrainY(ax, az);
+      const by = getTerrainY(bx, bz);
+      const pA = new THREE.Vector3(ax, ay, az);
+      const pB = new THREE.Vector3(bx, by, bz);
+      const slen = pA.distanceTo(pB);
+      const sdir = new THREE.Vector3().subVectors(pB, pA).normalize();
+      const smid = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
+      const squa = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), sdir);
+      const topCap = new THREE.Mesh(new THREE.BoxGeometry(slen, 0.16, 0.36), this.mats.wood);
+      topCap.position.set(smid.x, smid.y + privH + 0.04, smid.z);
+      topCap.quaternion.copy(squa);
+      g.add(topCap);
+      for (const sry of [1.2, 4.8]) {
+        const str = new THREE.Mesh(new THREE.BoxGeometry(slen, 0.24, 0.14), this.mats.wood);
+        str.position.set(smid.x + sideInNorm.x * 0.18, smid.y + sry, smid.z + sideInNorm.z * 0.18);
+        str.quaternion.copy(squa);
+        g.add(str);
+      }
+    }
+
+    // Curved Black Aluminum Fence (purple dimensions: 114", 34", 4' gate, 33", then arc meeting W3)
     const blackFencePts = [
-      [2.2, -12.1],
-      [2.2, -23.0],
-      [1.2, -29.5],
-      [-3.0, -35.5],
-      [-11.0, -40.5],
-      [-4.5, -45.5],
-      [5.5, -48.5],
-      [16.5, -49.0],
-      [27.5, -46.8],
-      [37.5, -44.2],
-      [46.5, -41.5],
+      [2.20, -12.42],  // B0: attached to house back brick wall
+      [2.20, -21.92],  // B1: 114" (9.50 ft) straight out
+      [1.32, -24.61],  // B2: 34" (2.83 ft) slight angle left (18°)
+      [-1.03, -27.85], // B3: 4' gate (4.00 ft) further angle left (36°) — index i === 2 is the GATE!
+      [-3.31, -29.39], // B4: 33" (2.75 ft) additional angle left (56°)
+      [-1.00, -37.00], // B5: back arc along retaining wall
+      [4.50, -42.50],  // B6
+      [14.50, -44.80], // B7 (behind trampoline)
+      [25.50, -45.20], // B8
+      [36.50, -44.40], // B9
+      [46.31, -43.18], // W3: meets exact end of 712" wood fence!
     ];
     const fenceHeight = 4.0;
     const postMatrices = [];
@@ -4394,20 +4793,39 @@ export class HouseScene {
       botRail.quaternion.setFromUnitVectors(xAxis, segDir);
       g.add(topRail, botRail);
 
-      // Collect post transforms (start of segment + final corner)
+      // 4' black gate detail on segment i === 2 (B2 -> B3)
+      if (i === 2) {
+        const midRail = new THREE.Mesh(new THREE.BoxGeometry(segLen - 0.2, 0.12, 0.12), this.mats.darkMetal);
+        midRail.position.set(segMid.x, segMid.y + 2.0, segMid.z);
+        midRail.quaternion.setFromUnitVectors(xAxis, segDir);
+        g.add(midRail);
+        for (const off of [-segLen / 2 + 0.22, segLen / 2 - 0.22]) {
+          const stile = new THREE.Mesh(new THREE.BoxGeometry(0.14, fenceHeight - 0.15, 0.14), this.mats.darkMetal);
+          stile.position.set(segMid.x + segDir.x * off, segMid.y + fenceHeight / 2, segMid.z + segDir.z * off);
+          g.add(stile);
+        }
+        const latch = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.30, 0.22), this.mats.stainless);
+        latch.position.set(segMid.x + segDir.x * (segLen / 2 - 0.25), segMid.y + 2.5, segMid.z + segDir.z * (segLen / 2 - 0.25));
+        g.add(latch);
+      }
+
+      // Collect post transforms (slightly heavier posts at gate flanks)
+      const isGateFlank = i === 2 || i === 3;
       dummy.position.set(x1, y1 + fenceHeight / 2, z1);
       dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.set(isGateFlank ? 1.28 : 1, isGateFlank ? 1.04 : 1, isGateFlank ? 1.28 : 1);
       dummy.updateMatrix();
       postMatrices.push(dummy.matrix.clone());
       if (i === blackFencePts.length - 2) {
         dummy.position.set(x2, y2 + fenceHeight / 2, z2);
+        dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         postMatrices.push(dummy.matrix.clone());
       }
 
       // Collect vertical picket transforms every ~1.5 ft
       const picketCount = Math.max(2, Math.floor(segLen / 1.5));
+      dummy.scale.set(1, 1, 1);
       for (let k = 1; k < picketCount; k++) {
         const t = k / picketCount;
         const px = x1 + (x2 - x1) * t;
@@ -4438,12 +4856,13 @@ export class HouseScene {
     picketInst.instanceMatrix.needsUpdate = true;
     g.add(picketInst);
 
-    // Orange Retaining Wall along the curved back-left arc (holding back the upper yard from the drop-off!)
+    // Existing rear stone retaining wall along updated curved back-left black fence arc
     const rwPts = [
-      [-11.0, -40.5],
-      [-4.5, -45.5],
-      [5.5, -48.5],
-      [16.5, -49.0],
+      [-3.31, -29.39],
+      [-1.00, -37.00],
+      [4.50, -42.50],
+      [14.50, -44.80],
+      [25.50, -45.20],
     ];
     for (let i = 0; i < rwPts.length - 1; i++) {
       const [x1, z1] = rwPts[i];
@@ -4469,7 +4888,7 @@ export class HouseScene {
       "sonos_outdoor",
       14.0,
       -0.62,
-      -17.32,
+      -21.82,
       Math.PI,
       this.furnPalette,
       (m, id, lbl, k, mat, pk) => this._registerDevice(m, id, lbl, k, mat, pk),
@@ -4524,6 +4943,336 @@ export class HouseScene {
     this._weather = buildWeatherSystem(g, this.options.quality);
   }
 
+  _buildTrampolinePlayArea(parent, mulchPoly, mulchTopY, getTerrainY, isLow) {
+    // 1. Level playground mulch pad extruded below terrain
+    const mulchShape = new THREE.Shape();
+    mulchPoly.forEach(([x, z], idx) => {
+      if (idx === 0) mulchShape.moveTo(x, -z);
+      else mulchShape.lineTo(x, -z);
+    });
+    mulchShape.closePath();
+    const mulchGeo = new THREE.ExtrudeGeometry(mulchShape, { depth: 2.2, bevelEnabled: false });
+    mulchGeo.rotateX(-Math.PI / 2);
+    scaleShapeUVs(mulchGeo, 4.0);
+    const mulchMesh = new THREE.Mesh(mulchGeo, this.mats.mulch);
+    mulchMesh.position.y = mulchTopY - 2.2;
+    mulchMesh.receiveShadow = true;
+    parent.add(mulchMesh);
+
+    // 2. Hemlock 5x5 timber retaining wall (1 timber high uphill -> 3 timbers high downhill, stepped along slope)
+    const timberS = 0.42; // 5" x 5"
+    const topCourseTopY = mulchTopY + 0.10; // crisp retaining lip above mulch
+    const timberMat = this.mats.hemlockTimber;
+    const xAxis = new THREE.Vector3(1, 0, 0);
+
+    const addTimberBar = (ax, az, bx, bz, yCenter, shade = 1.0) => {
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 0.15) return;
+      const dir = new THREE.Vector3(bx - ax, 0, bz - az).normalize();
+      const mat = shade === 1.0 ? timberMat : timberMat.clone();
+      if (shade !== 1.0) mat.color.multiplyScalar(shade);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, timberS - 0.015, timberS), mat);
+      mesh.position.set((ax + bx) / 2, yCenter, (az + bz) / 2);
+      mesh.quaternion.setFromUnitVectors(xAxis, dir);
+      mesh.castShadow = !isLow;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+    };
+
+    for (let i = 0; i < mulchPoly.length; i++) {
+      const A = mulchPoly[i];
+      const B = mulchPoly[(i + 1) % mulchPoly.length];
+      const dx = B[0] - A[0];
+      const dz = B[1] - A[1];
+      const edgeLen = Math.hypot(dx, dz);
+      const ux = dx / edgeLen;
+      const uz = dz / edgeLen;
+
+      // Sample terrain along edge to determine course depth (split long side edges so bottom steps follow slope)
+      const subSegs = i === 1 || i === 5 ? 3 : 1;
+      for (let c = 0; c < 4; c++) {
+        const yBottom = topCourseTopY - (c + 1) * timberS;
+        const yCenter = yBottom + timberS / 2;
+        const ext = (i + c) % 2 === 0 ? timberS * 0.5 : -timberS * 0.2;
+
+        for (let s = 0; s < subSegs; s++) {
+          const t1 = s / subSegs;
+          const t2 = (s + 1) / subSegs;
+          const sx = A[0] + dx * t1 - (s === 0 ? ux * ext : 0);
+          const sz = A[1] + dz * t1 - (s === 0 ? uz * ext : 0);
+          const ex = A[0] + dx * t2 + (s === subSegs - 1 ? ux * ext : 0);
+          const ez = A[1] + dz * t2 + (s === subSegs - 1 ? uz * ext : 0);
+          const mx = (sx + ex) / 2;
+          const mz = (sz + ez) / 2;
+          const minTerr = Math.min(getTerrainY(sx, sz), getTerrainY(mx, mz), getTerrainY(ex, ez));
+          // Always draw top course (c === 0); draw lower courses whenever exposed or slightly buried for no gaps
+          if (c === 0 || yBottom + timberS > minTerr - 0.14) {
+            const shade = c === 0 ? 1.0 : c === 1 ? 0.94 : c === 2 ? 0.89 : 0.82;
+            addTimberBar(sx, sz, ex, ez, yCenter, shade);
+          }
+        }
+      }
+    }
+
+    // 3. Downhill river cobbles/boulders tucked along outer base of T1->T2->T3
+    const rockDefs = [];
+    for (const [edgeIdx, count] of [[1, 8], [2, 6]]) {
+      const A = mulchPoly[edgeIdx];
+      const B = mulchPoly[(edgeIdx + 1) % mulchPoly.length];
+      const dx = B[0] - A[0];
+      const dz = B[1] - A[1];
+      const elen = Math.hypot(dx, dz);
+      // Outward normal for CCW/CW polygon check: push away from trampoline center (14.2, -33.0)
+      let nx = -dz / elen;
+      let nz = dx / elen;
+      const midX = (A[0] + B[0]) / 2;
+      const midZ = (A[1] + B[1]) / 2;
+      if ((midX - 14.2) * nx + (midZ - -33.0) * nz < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      for (let k = 0; k < count; k++) {
+        const t = (k + 0.5) / count;
+        const rx = A[0] + dx * t + nx * (0.48 + ((k * 7) % 3) * 0.08);
+        const rz = A[1] + dz * t + nz * (0.48 + ((k * 7) % 3) * 0.08);
+        const ry = getTerrainY(rx, rz);
+        const sc = 0.72 + ((k * 13) % 5) * 0.16;
+        rockDefs.push({ x: rx, y: ry + sc * 0.16, z: rz, sx: sc * 1.15, sy: sc * 0.62, sz: sc * 0.95, ry: k * 1.1 });
+      }
+    }
+    const rockInst = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(0.45, 1),
+      new THREE.MeshStandardMaterial({ color: 0x8d8880, roughness: 0.92 }),
+      rockDefs.length
+    );
+    const rDummy = new THREE.Object3D();
+    rockDefs.forEach((r, idx) => {
+      rDummy.position.set(r.x, r.y, r.z);
+      rDummy.rotation.set(0, r.ry, 0);
+      rDummy.scale.set(r.sx, r.sy, r.sz);
+      rDummy.updateMatrix();
+      rockInst.setMatrixAt(idx, rDummy.matrix);
+    });
+    rockInst.instanceMatrix.needsUpdate = true;
+    rockInst.receiveShadow = true;
+    parent.add(rockInst);
+
+    // 4. Realistic 15 ft JumpFlex Trampoline (center = (14.2, mulchTopY, -33.0))
+    const trX = 14.2;
+    const trZ = -33.0;
+    const trampGroup = new THREE.Group();
+    trampGroup.position.set(trX, mulchTopY, trZ);
+
+    const blackSteelMat = new THREE.MeshStandardMaterial({ color: 0x1a1d21, roughness: 0.42, metalness: 0.55 });
+    const jumpGreenMat = new THREE.MeshStandardMaterial({ color: 0x74b72e, roughness: 0.52, metalness: 0.05 });
+    const padBlackMat = new THREE.MeshStandardMaterial({ color: 0x181a1e, roughness: 0.68, metalness: 0.04 });
+    const orangeStrapMat = new THREE.MeshStandardMaterial({ color: 0xe67e22, roughness: 0.6 });
+    const matMeshMat = new THREE.MeshStandardMaterial({
+      map: this.textures.trampolineMat,
+      roughness: 0.85,
+      metalness: 0.02,
+    });
+    const netMat = new THREE.MeshStandardMaterial({
+      map: this.textures.trampolineNet,
+      transparent: true,
+      opacity: 0.78,
+      alphaTest: 0.05,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      roughness: 0.9,
+    });
+
+    const frameR = 7.35;
+    const legRingR = 6.85;
+    const matH = 3.0;
+    const netH = 6.0;
+    // Entrance faces the paver walkway toward (22.8, -28.0)
+    const entranceAngle = Math.atan2(-28.0 - trZ, 22.8 - trX); // ~+0.527 rad
+
+    // Ground base ring & top tubular steel frame ring
+    const baseRing = new THREE.Mesh(new THREE.TorusGeometry(legRingR, 0.08, 8, 36), blackSteelMat);
+    baseRing.rotation.x = Math.PI / 2;
+    baseRing.position.y = 0.08;
+    const frameRing = new THREE.Mesh(new THREE.TorusGeometry(frameR, 0.11, 8, 36), blackSteelMat);
+    frameRing.rotation.x = Math.PI / 2;
+    frameRing.position.y = matH - 0.08;
+    trampGroup.add(baseRing, frameRing);
+
+    // 6 splayed black legs + 6 curved JumpFlex HERO enclosure poles positioned cleanly around entrance
+    const poleAngles = [];
+    const poleTopPts = [];
+    const upAxis = new THREE.Vector3(0, 1, 0);
+    for (let k = 0; k < 6; k++) {
+      const ang = entranceAngle + (k + 0.5) * (Math.PI / 3);
+      poleAngles.push(ang);
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+
+      // Splayed leg
+      const pBot = new THREE.Vector3(legRingR * ca, 0.08, legRingR * sa);
+      const pTop = new THREE.Vector3(frameR * ca, matH - 0.08, frameR * sa);
+      const legDir = new THREE.Vector3().subVectors(pTop, pBot);
+      const legLen = legDir.length();
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, legLen, 8), blackSteelMat);
+      leg.position.addVectors(pBot, pTop).multiplyScalar(0.5);
+      leg.quaternion.setFromUnitVectors(upAxis, legDir.normalize());
+      leg.castShadow = !isLow;
+      trampGroup.add(leg);
+
+      // Curved enclosure pole
+      const poleCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(7.35 * ca, matH, 7.35 * sa),
+        new THREE.Vector3(7.72 * ca, matH + 2.2, 7.72 * sa),
+        new THREE.Vector3(7.62 * ca, matH + 4.4, 7.62 * sa),
+        new THREE.Vector3(7.22 * ca, matH + netH, 7.22 * sa),
+      ]);
+      const pole = new THREE.Mesh(new THREE.TubeGeometry(poleCurve, 14, 0.11, 7, false), blackSteelMat);
+      pole.castShadow = !isLow;
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), blackSteelMat);
+      const topPt = new THREE.Vector3(7.22 * ca, matH + netH, 7.22 * sa);
+      cap.position.copy(topPt);
+      poleTopPts.push(topPt);
+      trampGroup.add(pole, cap);
+    }
+
+    // Circular black JumpFlex jumping mat + lime-green inner accent ring + black spring pad skirt
+    const jumpMat = new THREE.Mesh(new THREE.CircleGeometry(6.45, 36), matMeshMat);
+    jumpMat.rotation.x = -Math.PI / 2;
+    jumpMat.position.y = matH + 0.03;
+    jumpMat.receiveShadow = true;
+
+    const greenRing = new THREE.Mesh(new THREE.RingGeometry(6.28, 6.62, 36), jumpGreenMat);
+    greenRing.rotation.x = -Math.PI / 2;
+    greenRing.position.y = matH + 0.045;
+
+    const outerPad = new THREE.Mesh(new THREE.RingGeometry(6.60, 7.52, 36), padBlackMat);
+    outerPad.rotation.x = -Math.PI / 2;
+    outerPad.position.y = matH + 0.04;
+
+    const valance = new THREE.Mesh(new THREE.CylinderGeometry(7.52, 7.56, 0.48, 36, 1, true), padBlackMat);
+    valance.position.y = matH - 0.18;
+
+    // Bright lime-green entrance pad strip spanning +-16° centered on entranceAngle
+    const entStrip = new THREE.Mesh(
+      new THREE.RingGeometry(6.62, 7.54, 10, 1, -entranceAngle - 0.28, 0.56),
+      jumpGreenMat
+    );
+    entStrip.rotation.x = -Math.PI / 2;
+    entStrip.position.y = matH + 0.055;
+    trampGroup.add(jumpMat, greenRing, outerPad, valance, entStrip);
+
+    // Semi-transparent safety enclosure net (LatheGeometry matching curved pole profile)
+    const netProfile = [
+      new THREE.Vector2(7.32, matH + 0.05),
+      new THREE.Vector2(7.60, matH + 1.8),
+      new THREE.Vector2(7.66, matH + 3.2),
+      new THREE.Vector2(7.54, matH + 4.7),
+      new THREE.Vector2(7.20, matH + netH - 0.08),
+    ];
+    const netMesh = new THREE.Mesh(new THREE.LatheGeometry(netProfile, 36), netMat);
+    trampGroup.add(netMesh);
+
+    // Lime-green top rim band connecting the 6 pole tops
+    for (let k = 0; k < 6; k++) {
+      const a = poleTopPts[k];
+      const b = poleTopPts[(k + 1) % 6];
+      const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+      mid.y -= 0.14;
+      const bandCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(a.x, a.y - 0.06, a.z),
+        mid,
+        new THREE.Vector3(b.x, b.y - 0.06, b.z),
+      ]);
+      const band = new THREE.Mesh(new THREE.TubeGeometry(bandCurve, 10, 0.09, 6, false), jumpGreenMat);
+      trampGroup.add(band);
+    }
+
+    // Accessory 1: Lime-green JumpFlex Ladder (house/stairs side of entrance)
+    const ladderAng = entranceAngle + 0.19;
+    const ladderGrp = new THREE.Group();
+    const lBot = new THREE.Vector3(8.25, 0.05, 0);
+    const lTop = new THREE.Vector3(7.45, matH, 0);
+    const lDir = new THREE.Vector3().subVectors(lTop, lBot);
+    const lLen = lDir.length();
+    const lNorm = lDir.clone().normalize();
+    for (const lz of [-0.62, 0.62]) {
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, lLen, 8), jumpGreenMat);
+      rail.position.set((lBot.x + lTop.x) / 2, (lBot.y + lTop.y) / 2, lz);
+      rail.quaternion.setFromUnitVectors(upAxis, lNorm);
+      const hook = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.08), jumpGreenMat);
+      hook.position.set(lTop.x - 0.12, lTop.y + 0.05, lz);
+      ladderGrp.add(rail, hook);
+    }
+    for (const rt of [0.34, 0.66]) {
+      const rung = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 1.24), padBlackMat);
+      rung.position.set(lBot.x + lDir.x * rt, lBot.y + lDir.y * rt, 0);
+      ladderGrp.add(rung);
+    }
+    ladderGrp.rotation.y = -ladderAng;
+    trampGroup.add(ladderGrp);
+
+    // Accessory 2: Black padded Slide with orange side straps landing on paver walkway
+    const slideAng = entranceAngle - 0.12;
+    const slideEndR = 11.4;
+    const slideEndWX = trX + Math.cos(slideAng) * slideEndR;
+    const slideEndWZ = trZ + Math.sin(slideAng) * slideEndR;
+    const slideEndLocalY = getTerrainY(slideEndWX, slideEndWZ) + 0.24 - mulchTopY;
+
+    const slideGrp = new THREE.Group();
+    const sStart = new THREE.Vector3(7.42, matH, 0);
+    const sEnd = new THREE.Vector3(slideEndR, slideEndLocalY, 0);
+    const sDir = new THREE.Vector3().subVectors(sEnd, sStart);
+    const sLen = sDir.length();
+    const sMid = new THREE.Vector3().addVectors(sStart, sEnd).multiplyScalar(0.5);
+    const sQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), sDir.clone().normalize());
+
+    const chute = new THREE.Mesh(new THREE.BoxGeometry(sLen, 0.08, 1.75), padBlackMat);
+    chute.position.copy(sMid);
+    chute.quaternion.copy(sQuat);
+    slideGrp.add(chute);
+    for (const sz of [-0.88, 0.88]) {
+      const bolster = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, sLen, 8), padBlackMat);
+      bolster.position.set(sMid.x, sMid.y + 0.09, sz);
+      bolster.quaternion.setFromUnitVectors(upAxis, sDir.clone().normalize());
+      slideGrp.add(bolster);
+      // 3 pairs of bright orange strap tabs along outer edges
+      for (const st of [0.22, 0.50, 0.78]) {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.12), orangeStrapMat);
+        strap.position.set(
+          sStart.x + sDir.x * st,
+          sStart.y + sDir.y * st + 0.10,
+          sz > 0 ? sz + 0.06 : sz - 0.06
+        );
+        strap.quaternion.copy(sQuat);
+        slideGrp.add(strap);
+      }
+    }
+    slideGrp.rotation.y = -slideAng;
+    trampGroup.add(slideGrp);
+
+    // Accessory 3: ProJam Basketball Hoop mounted on enclosure pole closest to deck stairs
+    const hoopAng = poleAngles[0];
+    const hoopGrp = new THREE.Group();
+    const hoopPos = new THREE.Vector3(7.10, matH + netH - 0.8, 0);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 2.2), padBlackMat);
+    board.position.copy(hoopPos);
+    const boardBorder = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.62, 2.32), jumpGreenMat);
+    boardBorder.position.set(hoopPos.x + 0.03, hoopPos.y, 0);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.04, 8, 18), jumpGreenMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(hoopPos.x - 0.55, hoopPos.y - 0.25, 0);
+    const bNet = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.46, 0.28, 0.85, 10, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xe8edf0, wireframe: true, transparent: true, opacity: 0.75 })
+    );
+    bNet.position.set(hoopPos.x - 0.55, hoopPos.y - 0.68, 0);
+    hoopGrp.add(boardBorder, board, rim, bNet);
+    hoopGrp.rotation.y = -hoopAng;
+    trampGroup.add(hoopGrp);
+
+    parent.add(trampGroup);
+  }
+
   _buildSeasonalForest(parent, getTerrainY, isLow) {
     const barkMat = new THREE.MeshStandardMaterial({ color: 0x52453b, roughness: 0.96 });
     const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
@@ -4549,10 +5298,10 @@ export class HouseScene {
       [-11.0, -56.0, 42.0, 25, "maple"],
       [-21.0, -64.0, 45.0, 26, "maple"],
       [-32.0, -58.0, 39.0, 27, "maple"],
-      // Center-rear stand (tall maple cluster peeking over solar ridge in front2.jpg & back.jpg)
-      [1.5, -44.5, 44.0, 31, "maple"],
+      // Center-rear stand (2 interior maples kept cleanly inside moved black fence arc!)
+      [2.2, -37.5, 44.0, 31, "maple"],
       [4.2, -48.5, 46.5, 32, "maple"],
-      [11.8, -47.5, 47.0, 33, "maple"],
+      [10.8, -42.2, 47.0, 33, "maple"],
       [14.2, -50.5, 41.5, 34, "maple"],
       [-4.5, -49.5, 40.5, 35, "maple"],
       [-1.0, -60.0, 43.0, 36, "maple"],
@@ -4568,7 +5317,7 @@ export class HouseScene {
       [21.5, -51.0, 42.0, 53, "maple"],
       [28.0, -56.5, 44.5, 54, "maple"],
       [39.5, -46.5, 41.0, 55, "maple"],
-      [46.5, -44.0, 40.0, 56, "maple"],
+      [47.2, -45.2, 40.0, 56, "maple"],
       [53.5, -38.0, 42.0, 57, "maple"],
       [26.0, -67.0, 44.0, 58, "maple"],
       [36.0, -64.0, 46.0, 59, "walnut"],

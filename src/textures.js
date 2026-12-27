@@ -454,6 +454,241 @@ function createHouseNumberTexture(text = "20") {
   return tex;
 }
 
+export function createPeaGravelTexture(repeatX = 4, repeatY = 4) {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = "#b5afa4";
+  ctx.fillRect(0, 0, 256, 256);
+
+  const colors = ["#c8bc9e", "#d3c8b4", "#a8a7a3", "#7d776e", "#bfb5a0", "#9c968b"];
+  for (let i = 0; i < 2300; i++) {
+    const x = hash2D(i, 5) * 256;
+    const y = hash2D(i, 19) * 256;
+    const h = hash2D(i, 29);
+    const r = 1.5 + h * 2.1;
+    const col = colors[Math.floor(hash2D(i, 41) * colors.length)];
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * (0.72 + hash2D(i, 53) * 0.45), hash2D(i, 67) * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+    if (h > 0.55) {
+      ctx.fillStyle = "rgba(255,252,245,0.22)";
+      ctx.fillRect(x - r * 0.35, y - r * 0.35, Math.max(1, r * 0.5), Math.max(1, r * 0.4));
+    } else if (h < 0.25) {
+      ctx.fillStyle = "rgba(40,36,30,0.18)";
+      ctx.fillRect(x, y + r * 0.2, Math.max(1, r * 0.5), Math.max(1, r * 0.35));
+    }
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createMulchTexture(repeatX = 4, repeatY = 4) {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = "#6e5338";
+  ctx.fillRect(0, 0, 256, 256);
+
+  const chipColors = ["#b99364", "#caa676", "#9a734a", "#d7ba8c", "#805c3b", "#c19b6c"];
+  for (let i = 0; i < 1650; i++) {
+    const x = hash2D(i, 3) * 256;
+    const y = hash2D(i, 11) * 256;
+    const w = 4 + hash2D(i, 17) * 7.5;
+    const h = 1.8 + hash2D(i, 23) * 1.6;
+    const ang = hash2D(i, 37) * Math.PI;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    ctx.fillStyle = chipColors[Math.floor(hash2D(i, 47) * chipColors.length)];
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.fillStyle = "rgba(50,32,16,0.2)";
+    ctx.fillRect(-w / 2, h / 2 - 0.6, w, 0.6);
+    ctx.restore();
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createHemlockTimberTexture(repeatX = 2, repeatY = 1) {
+  const { canvas, ctx } = makeCanvas(256, 128);
+  ctx.fillStyle = "#bfa57e";
+  ctx.fillRect(0, 0, 256, 128);
+
+  // Subtle horizontal wood grain streaks & growth lines
+  for (let i = 0; i < 70; i++) {
+    const y = hash2D(i, 13) * 128;
+    const h = 1 + hash2D(i, 29) * 2.5;
+    const dark = hash2D(i, 43) > 0.45;
+    ctx.fillStyle = dark ? "rgba(146,119,82,0.24)" : "rgba(218,196,158,0.22)";
+    ctx.fillRect(0, y, 256, h);
+  }
+  for (let i = 0; i < 16; i++) {
+    const y = (i / 16) * 128 + (hash2D(i, 7) - 0.5) * 4;
+    ctx.strokeStyle = "rgba(130,102,68,0.25)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(85, y + (hash2D(i, 19) - 0.5) * 8, 170, y + (hash2D(i, 23) - 0.5) * 8, 256, y);
+    ctx.stroke();
+  }
+  // 3 small organic knots
+  const knots = [[54, 42, 7, 4], [148, 86, 6, 3.5], [212, 30, 5, 3]];
+  for (const [kx, ky, rx, ry] of knots) {
+    ctx.fillStyle = "rgba(108,82,52,0.52)";
+    ctx.beginPath();
+    ctx.ellipse(kx, ky, rx, ry, 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(72,52,32,0.45)";
+    ctx.beginPath();
+    ctx.ellipse(kx, ky, rx * 0.48, ry * 0.48, 0.08, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createRetainingWallBlockTexture(repeatX = 3, repeatY = 1) {
+  const { canvas, ctx } = makeCanvas(256, 128);
+  ctx.fillStyle = "#b2a796";
+  ctx.fillRect(0, 0, 256, 128);
+
+  // Split-face tumbled rock facets with buff/tan to weathered grey variegation
+  for (let i = 0; i < 420; i++) {
+    const x = hash2D(i, 7) * 256;
+    const y = hash2D(i, 17) * 128;
+    const w = 10 + hash2D(i, 23) * 28;
+    const h = 8 + hash2D(i, 31) * 22;
+    const hVal = hash2D(i, 43);
+    if (hVal > 0.62) {
+      ctx.fillStyle = `rgba(195,178,150,${(0.12 + hash2D(i, 51) * 0.14).toFixed(3)})`;
+    } else if (hVal < 0.34) {
+      ctx.fillStyle = `rgba(105,102,96,${(0.14 + hash2D(i, 59) * 0.16).toFixed(3)})`;
+    } else {
+      ctx.fillStyle = `rgba(167,166,161,${(0.12 + hash2D(i, 61) * 0.14).toFixed(3)})`;
+    }
+    ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  }
+  // Chiseled specular/shadow speckles
+  for (let i = 0; i < 650; i++) {
+    const x = hash2D(i, 71) * 256;
+    const y = hash2D(i, 79) * 128;
+    const r = 1 + hash2D(i, 83) * 2.6;
+    ctx.fillStyle = hash2D(i, 89) > 0.5 ? "rgba(240,234,222,0.16)" : "rgba(58,54,48,0.18)";
+    ctx.fillRect(x, y, r, r);
+  }
+  // Subtle tumbled edge bevel shadow top & bottom
+  ctx.fillStyle = "rgba(55,50,44,0.34)";
+  ctx.fillRect(0, 0, 256, 5);
+  ctx.fillRect(0, 123, 256, 5);
+  ctx.fillStyle = "rgba(245,238,225,0.22)";
+  ctx.fillRect(0, 5, 256, 4);
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createPaverWalkwayTexture(repeatX = 2, repeatY = 8) {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = "#5b5954";
+  ctx.fillRect(0, 0, 256, 256);
+
+  const tones = ["#9c9992", "#a8a49c", "#8e8b85", "#a19d96", "#95928c"];
+  const drawPaver = (x, y, w, h, seed) => {
+    const col = tones[Math.floor(hash2D(seed, 19) * tones.length)];
+    const r = 5;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,252,245,0.12)";
+    ctx.fillRect(x + 3, y + 2, w - 6, 3);
+    ctx.fillStyle = "rgba(40,38,34,0.15)";
+    ctx.fillRect(x + 3, y + h - 4, w - 6, 3);
+  };
+
+  // Soldier-course border blocks along left & right edges
+  const rows = 8;
+  const rowH = 256 / rows;
+  const borderW = 36;
+  const gap = 3;
+  for (let r = 0; r < rows; r++) {
+    drawPaver(gap, r * rowH + gap / 2, borderW - gap * 1.5, rowH - gap, r * 11 + 1);
+    drawPaver(256 - borderW + gap / 2, r * rowH + gap / 2, borderW - gap * 1.5, rowH - gap, r * 11 + 2);
+  }
+  // Running-bond interior pavers
+  const innerX = borderW + gap / 2;
+  const innerW = 256 - borderW * 2 - gap;
+  const cols = 4;
+  const colW = innerW / cols;
+  for (let r = 0; r < rows; r++) {
+    const offset = r % 2 === 1 ? colW / 2 : 0;
+    for (let c = -1; c <= cols; c++) {
+      const px = Math.max(innerX, innerX + c * colW + offset);
+      const pxEnd = Math.min(innerX + innerW, innerX + (c + 1) * colW + offset);
+      if (pxEnd - px > 6) {
+        drawPaver(px + gap / 2, r * rowH + gap / 2, pxEnd - px - gap, rowH - gap, r * 31 + c * 7 + 100);
+      }
+    }
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
+export function createTrampolineMatTexture() {
+  const { canvas, ctx } = makeCanvas(512, 512);
+  ctx.fillStyle = "#15171a";
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle woven polypropylene cross-hatch
+  ctx.fillStyle = "rgba(255,255,255,0.035)";
+  for (let i = 0; i < 512; i += 4) {
+    ctx.fillRect(i, 0, 1, 512);
+    ctx.fillRect(0, i, 512, 1);
+  }
+  // Faint radial stitch ring
+  ctx.strokeStyle = "rgba(255,255,255,0.09)";
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  ctx.arc(256, 256, 232, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Faint center cross target
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(256, 256, 26, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Crisp white centered "JumpFlex" wordmark
+  ctx.save();
+  ctx.translate(256, 256);
+  ctx.fillStyle = "rgba(242,246,248,0.92)";
+  ctx.font = "italic bold 54px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("JumpFlex", 0, 2);
+  ctx.restore();
+
+  const tex = finalizeTexture(canvas, 1, 1, true);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+export function createTrampolineNetTexture(repeatX = 18, repeatY = 4) {
+  const { canvas, ctx } = makeCanvas(128, 128);
+  ctx.clearRect(0, 0, 128, 128);
+  ctx.strokeStyle = "rgba(16, 18, 22, 0.85)";
+  ctx.lineWidth = 2.2;
+
+  const step = 8;
+  for (let i = -128; i < 256; i += step) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 128, 128);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(i, 128);
+    ctx.lineTo(i + 128, 0);
+    ctx.stroke();
+  }
+  return finalizeTexture(canvas, repeatX, repeatY, true);
+}
+
 export function createTextureLibrary() {
   return {
     brick: createBrickTexture(1, 1),
@@ -473,6 +708,13 @@ export function createTextureLibrary() {
     carpetCharcoal: createCarpetTexture(3, 3, "charcoal"),
     grass: createGrassTexture(6, 6),
     gravel: createGravelTexture(3, 5),
+    peaGravel: createPeaGravelTexture(4, 4),
+    mulch: createMulchTexture(4, 4),
+    hemlockTimber: createHemlockTimberTexture(2, 1),
+    retainingBlock: createRetainingWallBlockTexture(3, 1),
+    paverWalkway: createPaverWalkwayTexture(1, 6),
+    trampolineMat: createTrampolineMatTexture(),
+    trampolineNet: createTrampolineNetTexture(18, 4),
     wood: createWoodTexture(1, 1),
     lightGlow: createLightGlowTexture(),
     floodStarburst: createFloodStarburstTexture(),
