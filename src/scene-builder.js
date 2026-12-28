@@ -311,6 +311,92 @@ function buildRakeTrim(xCenter, z1, y1, z2, y2, thicknessX, heightY, mat) {
 }
 
 /**
+ * Extrude a 2D [z, y] polygon along the X axis centered at xCenter.
+ * With rotation.y = -Math.PI/2, shape (x, y) maps to world (z, y) and local z maps to world -x.
+ */
+function buildExtrudedZYPolygon(xCenter, pts, thicknessX, mat) {
+  const shape = new THREE.Shape();
+  shape.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) {
+    shape.lineTo(pts[i][0], pts[i][1]);
+  }
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: thicknessX, bevelEnabled: false });
+  geo.translate(0, 0, -thicknessX / 2);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.rotation.y = -Math.PI / 2;
+  mesh.position.set(xCenter, 0, 0);
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * Continuous mitered gambrel bargeboard / rake trim extruded across X.
+ * outerPts: 5 [z, y] points ordered from back eave (-Z) to front eave (+Z).
+ */
+function buildMiteredGambrelRakeTrim(xCenter, outerPts, boardH, thicknessX, eaveBottomY, mat) {
+  const intersectLines = (p1, d1, p2, d2) => {
+    const det = d1[0] * d2[1] - d1[1] * d2[0];
+    if (Math.abs(det) < 1e-6) return [p2[0], p2[1]];
+    const dz = p2[0] - p1[0];
+    const dy = p2[1] - p1[1];
+    const t = (dz * d2[1] - dy * d2[0]) / det;
+    return [p1[0] + t * d1[0], p1[1] + t * d1[1]];
+  };
+
+  const segDirs = [];
+  const innerOrigin = [];
+  for (let i = 0; i < outerPts.length - 1; i++) {
+    const a = outerPts[i];
+    const b = outerPts[i + 1];
+    const dz = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dz, dy) || 1;
+    const tz = dz / len;
+    const ty = dy / len;
+    // Inward/downward unit normal (since dz > 0, -tz < 0 so normal points downward)
+    const nz = ty;
+    const ny = -tz;
+    segDirs.push([tz, ty]);
+    innerOrigin.push([a[0] + nz * boardH, a[1] + ny * boardH]);
+  }
+
+  const I1 = intersectLines(innerOrigin[0], segDirs[0], innerOrigin[1], segDirs[1]);
+  const I2 = intersectLines(innerOrigin[1], segDirs[1], innerOrigin[2], segDirs[2]);
+  const I3 = intersectLines(innerOrigin[2], segDirs[2], innerOrigin[3], segDirs[3]);
+
+  const iStart = innerOrigin[0];
+  const dStart = segDirs[0];
+  const tStart = Math.abs(dStart[1]) > 1e-6 ? (eaveBottomY - iStart[1]) / dStart[1] : 0;
+  const I0 = [iStart[0] + tStart * dStart[0], eaveBottomY];
+
+  const iEnd = innerOrigin[3];
+  const dEnd = segDirs[3];
+  const tEnd = Math.abs(dEnd[1]) > 1e-6 ? (eaveBottomY - iEnd[1]) / dEnd[1] : 0;
+  const I4 = [iEnd[0] + tEnd * dEnd[0], eaveBottomY];
+
+  const E0 = [outerPts[0][0], eaveBottomY];
+  const E4 = [outerPts[4][0], eaveBottomY];
+
+  const poly = [
+    E0,
+    outerPts[0],
+    outerPts[1],
+    outerPts[2],
+    outerPts[3],
+    outerPts[4],
+    E4,
+    I4,
+    I3,
+    I2,
+    I1,
+    I0,
+  ];
+  return buildExtrudedZYPolygon(xCenter, poly, thicknessX, mat);
+}
+
+/**
  * 3-sided pitched hip roof attached to a main house wall (supports +X and -X bump-outs),
  * complete with boxed white cornice/soffit, crown moulding lip, planar slate UVs,
  * and crisp dark-metal hip/ridge flashing caps.
@@ -2252,6 +2338,15 @@ export class HouseScene {
             // Higher sill matching back.jpg
             sillY = 3.55;
             headY = 6.65;
+          } else if (
+            floor.index === 2 &&
+            isExternal &&
+            Math.abs(Math.sin(wall.angle)) <= 0.7 &&
+            op.area_id !== "upstairs_bath"
+          ) {
+            // Raise front/back 2nd-floor windows cleanly above the steeper 1st-floor pent roof
+            sillY = 3.05;
+            headY = 7.05;
           } else if (floor.index === 1 && op.sensor === "binary_sensor.kitchen_window_sink_open") {
             sillY = 3.3;
             headY = 6.7;
@@ -3155,9 +3250,15 @@ export class HouseScene {
     pentCrownBack.position.set(mainCX, soffitY + 0.09, soffitBackZ - 0.05);
     g.add(soffitBand, pentCrownFront, pentCrownBack);
 
-    // 2. Lower Front & Back Slate Pent-Roof Skirt (belt skirt at continuous brick face)
-    g.add(buildRoofSlope(roofMinX, roofMaxX, soffitFrontZ, 8.95, brickMaxZ - 0.30, 10.74, 0.26, this.mats.slate, 4.0));
-    g.add(buildRoofSlope(roofMinX, roofMaxX, soffitBackZ, 8.95, brickMinZ + 0.30, 10.74, 0.26, this.mats.slate, 4.0));
+    // 2. Lower Front & Back Slate Pent-Roof Skirt (coplanar with steep gambrel side cheeks)
+    const steepFrontSlope = (breakY - 8.95) / (soffitFrontZ - breakFrontZ);
+    const steepBackSlope = (breakY - 8.95) / (breakBackZ - soffitBackZ);
+    const pentFrontTopZ = brickMaxZ - 0.155;
+    const pentFrontTopY = 8.95 + (soffitFrontZ - pentFrontTopZ) * steepFrontSlope;
+    const pentBackTopZ = brickMinZ + 0.155;
+    const pentBackTopY = 8.95 + (pentBackTopZ - soffitBackZ) * steepBackSlope;
+    g.add(buildRoofSlope(brickMinX, brickMaxX, pentFrontTopZ, pentFrontTopY, soffitFrontZ, 8.95, 0.32, this.mats.slate, 4.0));
+    g.add(buildRoofSlope(brickMinX, brickMaxX, pentBackTopZ, pentBackTopY, soffitBackZ, 8.95, 0.32, this.mats.slate, 4.0));
 
     // 3. Upper Roof Plane (FULL WIDTH from peak down to the gambrel break)
     g.add(buildRoofSlope(roofMinX, roofMaxX, peakZ, peakY, breakFrontZ, breakY, 0.34, this.mats.slate, 4.2));
@@ -3184,16 +3285,67 @@ export class HouseScene {
     g.add(buildRoofSlope(brickMaxX, roofMaxX, breakFrontZ, breakY - 0.22, soffitFrontZ, 8.95 - 0.22, 0.14, this.mats.trim, 4.0));
     g.add(buildRoofSlope(brickMaxX, roofMaxX, breakBackZ, breakY - 0.22, soffitBackZ, 8.95 - 0.22, 0.14, this.mats.trim, 4.0));
 
-    // Kinked 2-segment white diagonal bargeboards on both gable ends!
+    // Continuous mitered white diagonal bargeboards on both gable ends!
+    const gambrelRakePts = [
+      [soffitBackZ - 0.14, 9.02],
+      [breakBackZ, breakY + 0.25],
+      [peakZ, peakY + 0.25],
+      [breakFrontZ, breakY + 0.25],
+      [soffitFrontZ + 0.14, 9.02],
+    ];
     for (const xEdge of [roofMinX - 0.08, roofMaxX + 0.08]) {
-      g.add(buildRakeTrim(xEdge, peakZ, peakY + 0.14, breakFrontZ, breakY + 0.12, 0.28, 0.56, this.mats.trim));
-      g.add(buildRakeTrim(xEdge, breakFrontZ, breakY + 0.12, soffitFrontZ, 8.85, 0.28, 0.56, this.mats.trim));
-      g.add(buildRakeTrim(xEdge, peakZ, peakY + 0.14, breakBackZ, breakY + 0.12, 0.28, 0.56, this.mats.trim));
-      g.add(buildRakeTrim(xEdge, breakBackZ, breakY + 0.12, soffitBackZ, 8.85, 0.28, 0.56, this.mats.trim));
+      g.add(buildMiteredGambrelRakeTrim(xEdge, gambrelRakePts, 0.62, 0.28, soffitY - 0.18, this.mats.trim));
     }
 
+    // Off-white sloping rake trim & boxed soffit underside along both sides of the 2nd-floor main/dormer roof
+    const zEndF = dormerEaveFrontZ + 0.13;
+    const mDormerF = (breakY - dormerTopY) / (dormerEaveFrontZ - breakFrontZ);
+    const yTopBreak = breakY + 0.23;
+    const yTopEndF = yTopBreak - mDormerF * (zEndF - breakFrontZ);
+    const yBotEndF = dormerTopY - 0.29;
+    const yBotBreakF = yTopBreak - (yTopEndF - yBotEndF);
+    const dzIntF = (breakY - yBotBreakF) / (steepFrontSlope - mDormerF);
+    const zIntF = breakFrontZ + dzIntF;
+    const yIntF = breakY - steepFrontSlope * dzIntF;
+    const dormerTrimFrontPoly = [
+      [breakFrontZ, yTopBreak],
+      [zEndF, yTopEndF],
+      [zEndF, yBotEndF],
+      [zIntF, yIntF],
+    ];
+
+    const zEndB = dormerEaveBackZ - 0.13;
+    const mDormerB = (breakY - dormerTopY) / (breakBackZ - dormerEaveBackZ);
+    const yTopEndB = yTopBreak - mDormerB * (breakBackZ - zEndB);
+    const yBotEndB = dormerTopY - 0.29;
+    const yBotBreakB = yTopBreak - (yTopEndB - yBotEndB);
+    const dzIntB = (breakY - yBotBreakB) / (steepBackSlope - mDormerB);
+    const zIntB = breakBackZ - dzIntB;
+    const yIntB = breakY - steepBackSlope * dzIntB;
+    const dormerTrimBackPoly = [
+      [breakBackZ, yTopBreak],
+      [zEndB, yTopEndB],
+      [zEndB, yBotEndB],
+      [zIntB, yIntB],
+    ];
+
+    for (const xDormerEdge of [dormerRoofMinX - 0.05, dormerRoofMaxX + 0.05]) {
+      g.add(buildExtrudedZYPolygon(xDormerEdge, dormerTrimFrontPoly, 0.24, this.mats.trim));
+      g.add(buildExtrudedZYPolygon(xDormerEdge, dormerTrimBackPoly, 0.24, this.mats.trim));
+    }
+
+    // White soffit underside slabs under the 11" dormer side overhangs (front & back, left & right)
+    const soffitFrontStartZ = zIntF + 0.15;
+    const soffitFrontStartY = breakY - mDormerF * (soffitFrontStartZ - breakFrontZ) - 0.22;
+    const soffitBackStartZ = zIntB - 0.15;
+    const soffitBackStartY = breakY - mDormerB * (breakBackZ - soffitBackStartZ) - 0.22;
+    g.add(buildRoofSlope(dormerRoofMinX, brickMinX, soffitFrontStartZ, soffitFrontStartY, dormerEaveFrontZ, dormerTopY - 0.22, 0.14, this.mats.trim, 4.0));
+    g.add(buildRoofSlope(brickMaxX, dormerRoofMaxX, soffitFrontStartZ, soffitFrontStartY, dormerEaveFrontZ, dormerTopY - 0.22, 0.14, this.mats.trim, 4.0));
+    g.add(buildRoofSlope(dormerRoofMinX, brickMinX, soffitBackStartZ, soffitBackStartY, dormerEaveBackZ, dormerTopY - 0.22, 0.14, this.mats.trim, 4.0));
+    g.add(buildRoofSlope(brickMaxX, dormerRoofMaxX, soffitBackStartZ, soffitBackStartY, dormerEaveBackZ, dormerTopY - 0.22, 0.14, this.mats.trim, 4.0));
+
     // Crisp white horizontal fascia/eave bars, 15" boxed soffit plates & side returns on 2nd-floor overhang
-    const dormerFasciaW = dormerRoofMaxX - dormerRoofMinX + 0.16;
+    const dormerFasciaW = dormerRoofMaxX - dormerRoofMinX + 0.34;
     const dormerMidX = (dormerRoofMinX + dormerRoofMaxX) / 2;
     const fasciaGeo = new THREE.BoxGeometry(dormerFasciaW, 0.42, 0.26);
     const fFront = new THREE.Mesh(fasciaGeo, this.mats.trim);
@@ -3207,20 +3359,20 @@ export class HouseScene {
     const dsBack = new THREE.Mesh(dormerSoffitGeo, this.mats.trim);
     dsBack.position.set(dormerMidX, dormerTopY - 0.22, (brickMinZ + dormerEaveBackZ) / 2);
 
-    const returnCapGeo = new THREE.BoxGeometry(0.22, 0.42, 1.45);
+    const returnCapGeo = new THREE.BoxGeometry(0.24, 0.42, 1.45);
     const rcFL = new THREE.Mesh(returnCapGeo, this.mats.trim);
-    rcFL.position.set(dormerRoofMinX, dormerTopY - 0.08, (brickMaxZ + dormerEaveFrontZ) / 2);
+    rcFL.position.set(dormerRoofMinX - 0.05, dormerTopY - 0.08, (brickMaxZ + dormerEaveFrontZ) / 2);
     const rcFR = new THREE.Mesh(returnCapGeo, this.mats.trim);
-    rcFR.position.set(dormerRoofMaxX, dormerTopY - 0.08, (brickMaxZ + dormerEaveFrontZ) / 2);
+    rcFR.position.set(dormerRoofMaxX + 0.05, dormerTopY - 0.08, (brickMaxZ + dormerEaveFrontZ) / 2);
     const rcBL = new THREE.Mesh(returnCapGeo, this.mats.trim);
-    rcBL.position.set(dormerRoofMinX, dormerTopY - 0.08, (brickMinZ + dormerEaveBackZ) / 2);
+    rcBL.position.set(dormerRoofMinX - 0.05, dormerTopY - 0.08, (brickMinZ + dormerEaveBackZ) / 2);
     const rcBR = new THREE.Mesh(returnCapGeo, this.mats.trim);
-    rcBR.position.set(dormerRoofMaxX, dormerTopY - 0.08, (brickMinZ + dormerEaveBackZ) / 2);
+    rcBR.position.set(dormerRoofMaxX + 0.05, dormerTopY - 0.08, (brickMinZ + dormerEaveBackZ) / 2);
     g.add(fFront, fBack, dsFront, dsBack, rcFL, rcFR, rcBL, rcBR);
 
     // Ridge cap
     const ridgeCap = new THREE.Mesh(
-      new THREE.BoxGeometry(roofMaxX - roofMinX + 0.2, 0.28, 0.52),
+      new THREE.BoxGeometry(roofMaxX - roofMinX - 0.04, 0.28, 0.52),
       this.mats.darkMetal
     );
     ridgeCap.position.set(mainCX, peakY + 0.14, peakZ);

@@ -1722,15 +1722,20 @@ export function buildPowerwallAndEnergyFlow(
 
   // ── C. Solar DC Conduit Run (Green line tucked under overhangs & rakes) ──
   const SOLAR_CONDUIT_PTS = [
-    [-11.20, 20.96, 6.95],  // exits left edge of front solar array
-    [-16.26, 20.88, 6.95],  // left roof overhang edge at front gambrel break
-    [-16.26, 20.36, 6.95],  // wraps around left rake fascia edge
-    [-14.86, 20.22, 6.95],  // tucks under left soffit flush against brick gable wall
-    [-14.86, 24.22, 0.05],  // up under front-left gambrel rake to peak (above half-moon window)
-    [-14.86, 20.22, -6.85], // down under back-left upper gambrel rake to back knuckle
-    [-14.86, 11.45, -12.22],// down under steep back-left gambrel rake to rear corner of hip roof
-    [-14.86, 8.40, -12.22], // drops behind addition rear fascia to soffit underside
-    [-14.86, 8.40, -11.08], // tucks forward against bathroom back brick wall under rear overhang
+    [-12.88, 23.35, 2.96],  // exits left edge of top-left landscape solar panel
+    [-16.20, 23.36, 2.96],  // across upper roof slate to left gable overhang edge
+    [-16.52, 23.36, 2.96],  // clears top outer edge of front-upper white bargeboard
+    [-16.56, 22.95, 2.86],  // wraps down & around outer face of upper rake trim (upper green line)
+    [-16.54, 22.58, 2.75],  // clears underside of front-upper bargeboard
+    [-14.86, 22.58, 2.75],  // tucks under left soffit flush against brick gable wall
+    [-14.86, 24.15, 0.05],  // up under front-left upper gambrel rake to peak (above half-moon window)
+    [-14.86, 20.15, -6.85], // down under back-left upper gambrel rake to back knuckle
+    [-14.86, 11.20, -12.28],// down under steep back-left gambrel rake toward rear corner
+    [-14.86, 9.55, -12.42], // vertical drop along brick gable behind bathroom roof
+    [-16.52, 9.45, -12.42], // exits out through open cavity above main cornice / below steep rake
+    [-16.56, 8.85, -12.34], // wraps out & around white roof trim near mudroom/bath roofline (lower green line)
+    [-16.52, 8.40, -12.26], // clears underside of rear fascia / main cornice
+    [-16.52, 8.40, -11.08], // tucks forward under bathroom rear soffit to back brick wall
     [-21.08, 8.40, -11.08], // along bathroom back brick wall to back-left corner
     [-21.08, 8.40, -4.86],  // forward along bathroom left brick wall to brick/siding divider
     [-21.08, 3.65, -4.86],  // vertical drop along brick/siding transition
