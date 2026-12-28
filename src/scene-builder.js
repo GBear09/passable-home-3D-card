@@ -35,6 +35,7 @@ import {
   buildCompassAndSunArc,
   buildCameraFovCones,
   buildSolarStreak,
+  buildPowerwallEffects,
   buildWeatherSystem,
 } from "./vehicles-and-env.js";
 
@@ -608,6 +609,9 @@ export class HouseScene {
     this._compass = null;
     this._fovCones = null;
     this._solarStreak = null;
+    this._pwEffects = null;
+    this._pwActiveFlow = false;
+    this._pwStormWatch = false;
     this._weather = null;
     this._groundMat = null;
     this.speakerIndicators = [];
@@ -1043,6 +1047,7 @@ export class HouseScene {
     if (this._vehicles?.ev9?.group) protectedAncestors.add(this._vehicles.ev9.group);
     if (this._vehicles?.tacoma?.group) protectedAncestors.add(this._vehicles.tacoma.group);
     if (this._evCable?.group) protectedAncestors.add(this._evCable.group);
+    if (this._pwEffects?.group) protectedAncestors.add(this._pwEffects.group);
     if (this._spanDockedPlug) protectedAncestors.add(this._spanDockedPlug);
     if (this._compass?.group) protectedAncestors.add(this._compass.group);
     if (this._fovCones?.cones) {
@@ -3772,15 +3777,19 @@ export class HouseScene {
     ];
     const pwBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.70, 2.16), pwBodyMats);
     pwBox.position.set(-21.30, 2.25, -1.4);
-    const pwLedMat = new THREE.MeshStandardMaterial({
-      color: 0x22c55e,
-      emissive: new THREE.Color(0x22c55e),
-      emissiveIntensity: 0.85,
-    });
-    const pwLed = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.06), pwLedMat);
-    pwLed.position.set(-21.46, 2.25, -0.34);
-    pwGroup.add(pwHeatsink, pwBox, pwLed);
-    this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall 3", "battery", pwLedMat, "powerwall");
+    pwGroup.add(pwHeatsink, pwBox);
+    this._pwEffects = buildPowerwallEffects(pwGroup, this.textures.lightGlow, this.options.quality);
+    this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall 3", "battery", null, "powerwall");
+    if (this._pwEffects?.stormBadge) {
+      this._registerDevice(
+        this._pwEffects.stormBadge,
+        "sensor.my_home_percentage_charged",
+        "Tesla Powerwall 3",
+        "battery",
+        null,
+        "powerwall"
+      );
+    }
 
     // Grey PVC conduit connecting Powerwall 3 to SPAN Drive charger along exterior siding
     const condH = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.45, 8), this.mats.concrete);
@@ -6445,6 +6454,9 @@ export class HouseScene {
       "light.backyard_floodlight",
       "weather.home",
       "sensor.my_home_solar_power",
+      "sensor.my_home_percentage_charged",
+      "sensor.my_home_battery_power",
+      "binary_sensor.my_home_storm_watch_active",
       "sensor.span_panel_pv_nameplate_capacity",
       "input_boolean.megan_car_home",
       "input_boolean.myles_car_home",
@@ -6543,6 +6555,9 @@ export class HouseScene {
       if (this._solarStreak && this._solarRatio > 0.02 && !this._lastSunInfo.isNight) {
         if (this._solarStreak.update(this._solarRatio, true, t)) any = true;
       }
+      if (this._pwEffects && (this._pwActiveFlow || this._pwStormWatch) && this.options.quality !== "low") {
+        if (this._pwEffects.tick(t)) any = true;
+      }
       if (this._fovCones && this._cameraAlertActive && this._lastStates) {
         this._fovCones.update(this._lastStates, this.showCameraFov, this.options.quality === "low", t);
         any = true;
@@ -6560,10 +6575,12 @@ export class HouseScene {
   hasContinuousExteriorAnim() {
     if (this.currentView !== "exterior" && this.currentView !== "back") return false;
     const allowSolarAnim = this.options.quality !== "low";
+    const allowPwAnim = this.options.quality !== "low";
     return Boolean(
       this.isAnimating ||
       this._evCharging ||
       (allowSolarAnim && this._solarRatio > 0.02 && !this._lastSunInfo.isNight) ||
+      (allowPwAnim && (this._pwActiveFlow || this._pwStormWatch)) ||
       this._cameraAlertActive ||
       this._weather?.isAnimating()
     );
@@ -7065,6 +7082,22 @@ export class HouseScene {
       this._solarStreak.update(this._solarRatio, !isNight, performance.now() / 1000);
     }
 
+    // Update Tesla Powerwall 3 SoC LED, directional energy sweep, conduit pulses & Storm Watch
+    const pwSocRaw = Number(states["sensor.my_home_percentage_charged"]?.state);
+    const pwSoc = Number.isFinite(pwSocRaw) ? pwSocRaw : 100;
+    const pwBattState = states["sensor.my_home_battery_power"];
+    let pwBattKw = Number(pwBattState?.state || 0);
+    if (!Number.isFinite(pwBattKw)) pwBattKw = 0;
+    const pwBattUnit = String(pwBattState?.attributes?.unit_of_measurement || "kW").toLowerCase();
+    if (pwBattUnit === "w") pwBattKw /= 1000;
+    const pwStormWatch = states["binary_sensor.my_home_storm_watch_active"]?.state === "on";
+    this._pwActiveFlow = Math.abs(pwBattKw) >= 0.05;
+    this._pwStormWatch = pwStormWatch;
+    this._pwEffects?.update(
+      { soc: pwSoc, battKw: pwBattKw, stormWatch: pwStormWatch, isNight },
+      performance.now() / 1000
+    );
+
     // Update Camera 3D Field-of-View Cones
     if (this._fovCones) {
       this._cameraAlertActive = this._fovCones.update(
@@ -7098,6 +7131,7 @@ export class HouseScene {
   }
 
   dispose() {
+    this._pwEffects?.dispose?.();
     this.root.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();
       if (obj.material) {

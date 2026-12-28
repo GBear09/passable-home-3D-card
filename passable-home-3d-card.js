@@ -47480,6 +47480,315 @@ function buildSolarStreak(solarGroup, width = 23, depth = 13.5) {
     }
   };
 }
+function buildPowerwallEffects(parent, glowTex = null, quality = "auto") {
+  const isLow = quality === "low";
+  const group = new Group();
+  parent.add(group);
+  const LED_BOTTOM_Y = 0.85;
+  const LED_MAX_H = 2.8;
+  const ledTrack = new Mesh(
+    new BoxGeometry(0.05, 2.84, 0.06),
+    new MeshBasicMaterial({ color: 1976635 })
+  );
+  ledTrack.position.set(-21.465, 2.25, -0.34);
+  const ledBar = new Mesh(
+    new BoxGeometry(0.068, 1, 0.068),
+    new MeshBasicMaterial({ color: 2278750 })
+  );
+  ledBar.position.set(-21.472, 2.25, -0.34);
+  const ledShimmer = new Mesh(
+    new BoxGeometry(0.095, 0.34, 0.095),
+    new MeshBasicMaterial({
+      color: 16777215,
+      transparent: true,
+      opacity: 0.9,
+      blending: AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  ledShimmer.position.set(-21.482, 2.25, -0.34);
+  ledShimmer.visible = false;
+  let ledGlow = null;
+  if (glowTex) {
+    ledGlow = new Sprite(
+      new SpriteMaterial({
+        map: glowTex,
+        color: 2278750,
+        transparent: true,
+        opacity: 0.45,
+        blending: AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    ledGlow.position.set(-21.56, 2.25, -0.34);
+    ledGlow.scale.set(1.5, 2.8, 1);
+    group.add(ledGlow);
+  }
+  group.add(ledTrack, ledBar, ledShimmer);
+  const sweepCv = document.createElement("canvas");
+  sweepCv.width = 64;
+  sweepCv.height = 256;
+  const sCtx = sweepCv.getContext("2d");
+  const vGrad = sCtx.createLinearGradient(0, 0, 0, 256);
+  vGrad.addColorStop(0, "rgba(255, 255, 255, 0.0)");
+  vGrad.addColorStop(0.28, "rgba(255, 255, 255, 0.0)");
+  vGrad.addColorStop(0.5, "rgba(255, 255, 255, 0.95)");
+  vGrad.addColorStop(0.72, "rgba(255, 255, 255, 0.0)");
+  vGrad.addColorStop(1, "rgba(255, 255, 255, 0.0)");
+  sCtx.fillStyle = vGrad;
+  sCtx.fillRect(0, 0, 64, 256);
+  sCtx.globalCompositeOperation = "destination-in";
+  const hGrad = sCtx.createLinearGradient(0, 0, 64, 0);
+  hGrad.addColorStop(0, "rgba(255, 255, 255, 0.0)");
+  hGrad.addColorStop(0.14, "rgba(255, 255, 255, 1.0)");
+  hGrad.addColorStop(0.86, "rgba(255, 255, 255, 1.0)");
+  hGrad.addColorStop(1, "rgba(255, 255, 255, 0.0)");
+  sCtx.fillStyle = hGrad;
+  sCtx.fillRect(0, 0, 64, 256);
+  sCtx.globalCompositeOperation = "source-over";
+  const sweepTex = new CanvasTexture(sweepCv);
+  sweepTex.wrapS = ClampToEdgeWrapping;
+  sweepTex.wrapT = RepeatWrapping;
+  const sweepMat = new MeshBasicMaterial({
+    map: sweepTex,
+    color: 1096065,
+    transparent: true,
+    opacity: 0,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    side: DoubleSide
+  });
+  const sweepMesh = new Mesh(new PlaneGeometry(2.06, 3.6), sweepMat);
+  sweepMesh.rotation.y = -Math.PI / 2;
+  sweepMesh.position.set(-21.476, 2.25, -1.4);
+  sweepMesh.visible = false;
+  group.add(sweepMesh);
+  const beadGeo = new SphereGeometry(0.085, 8, 8);
+  const beadMat = new MeshBasicMaterial({
+    color: 1096065,
+    transparent: true,
+    opacity: 0.92,
+    blending: AdditiveBlending,
+    depthWrite: false
+  });
+  const P0 = new Vector3(-21.12, 2.55, 0.65);
+  const P1 = new Vector3(-21.12, 0.72, 0.65);
+  const P2 = new Vector3(-21.12, 0.72, -0.78);
+  const SEG1 = 1.83;
+  const SEG2 = 1.43;
+  const TOTAL_LEN = SEG1 + SEG2;
+  const sampleConduit = (u, out) => {
+    const clamped = Math.max(0, Math.min(1, u));
+    const d = clamped * TOTAL_LEN;
+    if (d <= SEG1) {
+      out.lerpVectors(P0, P1, d / SEG1);
+    } else {
+      out.lerpVectors(P1, P2, (d - SEG1) / SEG2);
+    }
+  };
+  const conduitBeads = [];
+  for (let i = 0; i < 4; i++) {
+    const bead = new Mesh(beadGeo, beadMat);
+    bead.visible = false;
+    group.add(bead);
+    conduitBeads.push(bead);
+  }
+  const auraCv = document.createElement("canvas");
+  auraCv.width = 128;
+  auraCv.height = 192;
+  const aCtx = auraCv.getContext("2d");
+  aCtx.save();
+  aCtx.translate(64, 96);
+  aCtx.scale(1, 1.45);
+  const aGrad = aCtx.createRadialGradient(0, 0, 12, 0, 0, 62);
+  aGrad.addColorStop(0, "rgba(56, 189, 248, 0.95)");
+  aGrad.addColorStop(0.45, "rgba(56, 189, 248, 0.65)");
+  aGrad.addColorStop(0.72, "rgba(99, 102, 241, 0.36)");
+  aGrad.addColorStop(1, "rgba(99, 102, 241, 0.0)");
+  aCtx.fillStyle = aGrad;
+  aCtx.beginPath();
+  aCtx.arc(0, 0, 62, 0, Math.PI * 2);
+  aCtx.fill();
+  aCtx.restore();
+  const auraTex = new CanvasTexture(auraCv);
+  const auraMat = new MeshBasicMaterial({
+    map: auraTex,
+    transparent: true,
+    opacity: 0.55,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    side: DoubleSide
+  });
+  const stormAura = new Mesh(new PlaneGeometry(4.8, 6.2), auraMat);
+  stormAura.rotation.y = -Math.PI / 2;
+  stormAura.position.set(-21.03, 2.25, -1.4);
+  stormAura.visible = false;
+  group.add(stormAura);
+  const badgeCv = document.createElement("canvas");
+  badgeCv.width = 320;
+  badgeCv.height = 104;
+  const bCtx = badgeCv.getContext("2d");
+  bCtx.fillStyle = "rgba(15, 23, 42, 0.90)";
+  bCtx.beginPath();
+  if (typeof bCtx.roundRect === "function") {
+    bCtx.roundRect(8, 12, 304, 80, 40);
+  } else {
+    bCtx.rect(8, 12, 304, 80);
+  }
+  bCtx.fill();
+  bCtx.strokeStyle = "#38bdf8";
+  bCtx.lineWidth = 4;
+  bCtx.stroke();
+  bCtx.save();
+  bCtx.translate(54, 52);
+  const boltGrad = bCtx.createLinearGradient(0, -24, 0, 24);
+  boltGrad.addColorStop(0, "#fde047");
+  boltGrad.addColorStop(1, "#38bdf8");
+  bCtx.fillStyle = boltGrad;
+  bCtx.beginPath();
+  bCtx.moveTo(4, -24);
+  bCtx.lineTo(-14, 3);
+  bCtx.lineTo(-1, 3);
+  bCtx.lineTo(-6, 24);
+  bCtx.lineTo(14, -4);
+  bCtx.lineTo(1, -4);
+  bCtx.closePath();
+  bCtx.fill();
+  bCtx.restore();
+  bCtx.fillStyle = "#e0f2fe";
+  bCtx.font = "700 28px system-ui, -apple-system, sans-serif";
+  bCtx.textAlign = "left";
+  bCtx.textBaseline = "middle";
+  bCtx.fillText("STORM WATCH", 86, 53);
+  const badgeTex = new CanvasTexture(badgeCv);
+  if ("SRGBColorSpace" in three_module_exports) badgeTex.colorSpace = SRGBColorSpace;
+  badgeTex.needsUpdate = true;
+  const stormBadge = new Sprite(
+    new SpriteMaterial({
+      map: badgeTex,
+      transparent: true,
+      depthWrite: false
+    })
+  );
+  const BADGE_BASE_Y = 5.75;
+  stormBadge.position.set(-22.25, BADGE_BASE_Y, -1.4);
+  stormBadge.scale.set(5.8, 1.88, 1);
+  stormBadge.renderOrder = 10;
+  stormBadge.visible = false;
+  group.add(stormBadge);
+  let state = {
+    mode: "idle",
+    socRatio: 1,
+    fillH: LED_MAX_H,
+    powerRatio: 0,
+    stormWatch: false,
+    isNight: false,
+    flowColorHex: 1096065,
+    ledColorHex: 2278750
+  };
+  function tick(nowSec) {
+    const activeFlow = state.mode !== "idle";
+    const anyStorm = state.stormWatch;
+    if (isLow) {
+      if (sweepMesh.visible) sweepTex.offset.y = 0;
+      if (stormAura.visible) stormAura.material.opacity = 0.55;
+      if (stormBadge.visible) stormBadge.position.y = BADGE_BASE_Y;
+      return false;
+    }
+    let animating = false;
+    if (activeFlow) {
+      animating = true;
+      const speed = 0.32 + state.powerRatio * 0.78;
+      const phase = nowSec * speed % 1;
+      sweepTex.offset.y = state.mode === "charging" ? -phase : phase;
+      sweepMesh.material.opacity = (0.24 + state.powerRatio * 0.46) * (state.isNight ? 1.18 : 1);
+      const shimmerLo = LED_BOTTOM_Y + 0.17;
+      const shimmerHi = LED_BOTTOM_Y + state.fillH - 0.17;
+      if (shimmerHi > shimmerLo) {
+        const shU = state.mode === "charging" ? phase : 1 - phase;
+        ledShimmer.position.y = shimmerLo + shU * (shimmerHi - shimmerLo);
+        ledShimmer.visible = true;
+      } else {
+        ledShimmer.position.y = LED_BOTTOM_Y + state.fillH / 2;
+        ledShimmer.visible = true;
+      }
+      const beadSpeed = 0.28 + state.powerRatio * 0.65;
+      for (let i = 0; i < conduitBeads.length; i++) {
+        const rawU = (nowSec * beadSpeed + i / conduitBeads.length) % 1;
+        const u = state.mode === "charging" ? rawU : 1 - rawU;
+        sampleConduit(u, conduitBeads[i].position);
+        conduitBeads[i].visible = true;
+      }
+    } else {
+      ledShimmer.visible = false;
+      for (let i = 0; i < conduitBeads.length; i++) conduitBeads[i].visible = false;
+    }
+    if (anyStorm) {
+      animating = true;
+      const breath = 0.44 + 0.16 * (0.5 + 0.5 * Math.sin(nowSec * 2.2));
+      const cyc = nowSec % 4.5;
+      const flash = cyc < 0.14 ? Math.sin(cyc / 0.14 * Math.PI) * 0.32 : cyc > 0.22 && cyc < 0.34 ? Math.sin((cyc - 0.22) / 0.12 * Math.PI) * 0.22 : 0;
+      stormAura.material.opacity = Math.min(0.95, (breath + flash) * (state.isNight ? 1.15 : 1));
+      stormBadge.position.y = BADGE_BASE_Y + Math.sin(nowSec * 2.4) * 0.14;
+    }
+    return animating;
+  }
+  function update({ soc = 100, battKw = 0, stormWatch = false, isNight = false } = {}, nowSec = 0) {
+    const safeSoc = Number.isFinite(Number(soc)) ? Math.max(0, Math.min(100, Number(soc))) : 100;
+    const safeKw = Number.isFinite(Number(battKw)) ? Number(battKw) : 0;
+    const mode = safeKw <= -0.05 ? "charging" : safeKw >= 0.05 ? "discharging" : "idle";
+    const powerRatio = Math.min(1, Math.abs(safeKw) / 5);
+    const sw = Boolean(stormWatch);
+    const socRatio = safeSoc / 100;
+    const fillH = Math.max(0.14, LED_MAX_H * socRatio);
+    const baseSocColor = safeSoc >= 50 ? 2278750 : safeSoc >= 20 ? 16096779 : 15680580;
+    const ledColorHex = sw && mode === "charging" ? 3718648 : baseSocColor;
+    const flowColorHex = mode === "charging" ? sw ? 3718648 : 1096065 : 16096779;
+    state = {
+      mode,
+      socRatio,
+      fillH,
+      powerRatio,
+      stormWatch: sw,
+      isNight: Boolean(isNight),
+      flowColorHex,
+      ledColorHex
+    };
+    ledBar.scale.y = fillH;
+    ledBar.position.y = LED_BOTTOM_Y + fillH / 2;
+    ledBar.material.color.setHex(ledColorHex);
+    if (ledGlow) {
+      ledGlow.position.y = LED_BOTTOM_Y + fillH / 2;
+      ledGlow.scale.set(1.5, Math.max(1.2, fillH * 1.15), 1);
+      ledGlow.material.color.setHex(ledColorHex);
+      ledGlow.material.opacity = sw ? isNight ? 0.72 : 0.56 : isNight ? 0.52 : 0.36;
+    }
+    const activeFlow = mode !== "idle";
+    sweepMesh.visible = activeFlow;
+    sweepMesh.material.color.setHex(flowColorHex);
+    if (isLow) {
+      sweepMesh.material.opacity = activeFlow ? 0.22 : 0;
+      ledShimmer.visible = false;
+      for (let i = 0; i < conduitBeads.length; i++) conduitBeads[i].visible = false;
+    } else {
+      beadMat.color.setHex(flowColorHex);
+      if (!activeFlow) {
+        sweepMesh.material.opacity = 0;
+        ledShimmer.visible = false;
+        for (let i = 0; i < conduitBeads.length; i++) conduitBeads[i].visible = false;
+      }
+    }
+    stormAura.visible = sw;
+    stormBadge.visible = sw;
+    tick(nowSec);
+  }
+  function dispose() {
+    sweepTex.dispose();
+    auraTex.dispose();
+    badgeTex.dispose();
+  }
+  return { group, stormBadge, update, tick, dispose };
+}
 function buildWeatherSystem(parent, quality = "auto") {
   const count = quality === "low" ? 0 : 320;
   let points = null;
@@ -48050,6 +48359,9 @@ var HouseScene = class {
     this._compass = null;
     this._fovCones = null;
     this._solarStreak = null;
+    this._pwEffects = null;
+    this._pwActiveFlow = false;
+    this._pwStormWatch = false;
     this._weather = null;
     this._groundMat = null;
     this.speakerIndicators = [];
@@ -48450,6 +48762,7 @@ var HouseScene = class {
     if (this._vehicles?.ev9?.group) protectedAncestors.add(this._vehicles.ev9.group);
     if (this._vehicles?.tacoma?.group) protectedAncestors.add(this._vehicles.tacoma.group);
     if (this._evCable?.group) protectedAncestors.add(this._evCable.group);
+    if (this._pwEffects?.group) protectedAncestors.add(this._pwEffects.group);
     if (this._spanDockedPlug) protectedAncestors.add(this._spanDockedPlug);
     if (this._compass?.group) protectedAncestors.add(this._compass.group);
     if (this._fovCones?.cones) {
@@ -50827,15 +51140,19 @@ var HouseScene = class {
     ];
     const pwBox = new Mesh(new BoxGeometry(0.32, 3.7, 2.16), pwBodyMats);
     pwBox.position.set(-21.3, 2.25, -1.4);
-    const pwLedMat = new MeshStandardMaterial({
-      color: 2278750,
-      emissive: new Color(2278750),
-      emissiveIntensity: 0.85
-    });
-    const pwLed = new Mesh(new BoxGeometry(0.06, 0.72, 0.06), pwLedMat);
-    pwLed.position.set(-21.46, 2.25, -0.34);
-    pwGroup.add(pwHeatsink, pwBox, pwLed);
-    this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall 3", "battery", pwLedMat, "powerwall");
+    pwGroup.add(pwHeatsink, pwBox);
+    this._pwEffects = buildPowerwallEffects(pwGroup, this.textures.lightGlow, this.options.quality);
+    this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall 3", "battery", null, "powerwall");
+    if (this._pwEffects?.stormBadge) {
+      this._registerDevice(
+        this._pwEffects.stormBadge,
+        "sensor.my_home_percentage_charged",
+        "Tesla Powerwall 3",
+        "battery",
+        null,
+        "powerwall"
+      );
+    }
     const condH = new Mesh(new CylinderGeometry(0.045, 0.045, 1.45, 8), this.mats.concrete);
     condH.rotation.x = Math.PI / 2;
     condH.position.set(-21.06, 0.72, -0.05);
@@ -53207,6 +53524,9 @@ var HouseScene = class {
       "light.backyard_floodlight",
       "weather.home",
       "sensor.my_home_solar_power",
+      "sensor.my_home_percentage_charged",
+      "sensor.my_home_battery_power",
+      "binary_sensor.my_home_storm_watch_active",
       "sensor.span_panel_pv_nameplate_capacity",
       "input_boolean.megan_car_home",
       "input_boolean.myles_car_home",
@@ -53302,6 +53622,9 @@ var HouseScene = class {
       if (this._solarStreak && this._solarRatio > 0.02 && !this._lastSunInfo.isNight) {
         if (this._solarStreak.update(this._solarRatio, true, t)) any = true;
       }
+      if (this._pwEffects && (this._pwActiveFlow || this._pwStormWatch) && this.options.quality !== "low") {
+        if (this._pwEffects.tick(t)) any = true;
+      }
       if (this._fovCones && this._cameraAlertActive && this._lastStates) {
         this._fovCones.update(this._lastStates, this.showCameraFov, this.options.quality === "low", t);
         any = true;
@@ -53318,8 +53641,9 @@ var HouseScene = class {
   hasContinuousExteriorAnim() {
     if (this.currentView !== "exterior" && this.currentView !== "back") return false;
     const allowSolarAnim = this.options.quality !== "low";
+    const allowPwAnim = this.options.quality !== "low";
     return Boolean(
-      this.isAnimating || this._evCharging || allowSolarAnim && this._solarRatio > 0.02 && !this._lastSunInfo.isNight || this._cameraAlertActive || this._weather?.isAnimating()
+      this.isAnimating || this._evCharging || allowSolarAnim && this._solarRatio > 0.02 && !this._lastSunInfo.isNight || allowPwAnim && (this._pwActiveFlow || this._pwStormWatch) || this._cameraAlertActive || this._weather?.isAnimating()
     );
   }
   _applyDynamicLighting(hass) {
@@ -53739,6 +54063,20 @@ var HouseScene = class {
     if (this._solarStreak) {
       this._solarStreak.update(this._solarRatio, !isNight, performance.now() / 1e3);
     }
+    const pwSocRaw = Number(states["sensor.my_home_percentage_charged"]?.state);
+    const pwSoc = Number.isFinite(pwSocRaw) ? pwSocRaw : 100;
+    const pwBattState = states["sensor.my_home_battery_power"];
+    let pwBattKw = Number(pwBattState?.state || 0);
+    if (!Number.isFinite(pwBattKw)) pwBattKw = 0;
+    const pwBattUnit = String(pwBattState?.attributes?.unit_of_measurement || "kW").toLowerCase();
+    if (pwBattUnit === "w") pwBattKw /= 1e3;
+    const pwStormWatch = states["binary_sensor.my_home_storm_watch_active"]?.state === "on";
+    this._pwActiveFlow = Math.abs(pwBattKw) >= 0.05;
+    this._pwStormWatch = pwStormWatch;
+    this._pwEffects?.update(
+      { soc: pwSoc, battKw: pwBattKw, stormWatch: pwStormWatch, isNight },
+      performance.now() / 1e3
+    );
     if (this._fovCones) {
       this._cameraAlertActive = this._fovCones.update(
         states,
@@ -53768,6 +54106,7 @@ var HouseScene = class {
     return out;
   }
   dispose() {
+    this._pwEffects?.dispose?.();
     this.root.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();
       if (obj.material) {
@@ -53780,7 +54119,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "2.0.11";
+var CARD_VERSION = "2.0.12";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -54251,6 +54590,19 @@ var PassableHome3DCard = class extends LitElement {
           const w = Number.isFinite(raw) ? unit === "kw" ? raw * 1e3 : raw : 0;
           const q = w <= 175 ? 0 : Math.max(1, Math.round(w / 350));
           sig += `;${id}=${q}`;
+          continue;
+        }
+        if (id === "sensor.my_home_battery_power") {
+          const raw = Number(s.state);
+          const unit = String(a?.unit_of_measurement || "kW").toLowerCase();
+          const w = Number.isFinite(raw) ? unit === "kw" ? raw * 1e3 : raw : 0;
+          const q = Math.abs(w) < 50 ? 0 : Math.round(w / 250);
+          sig += `;${id}=${q}`;
+          continue;
+        }
+        if (id === "sensor.my_home_percentage_charged") {
+          const raw = Number(s.state);
+          sig += `;${id}=${Number.isFinite(raw) ? Math.round(raw) : "na"}`;
           continue;
         }
         if (id === "sensor.span_panel_kia_ev9_power") {
@@ -55363,7 +55715,18 @@ var PassableHome3DCard = class extends LitElement {
       }
     }
     const avgTemp = temps.length ? `${(temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1)}\xB0` : "--";
-    return { lightsOn, openWindows, unlockedLocks, avgTemp };
+    const stormWatch = states["binary_sensor.my_home_storm_watch_active"]?.state === "on";
+    const rawSoc = Number(states["sensor.my_home_percentage_charged"]?.state);
+    const batteryPct = Number.isFinite(rawSoc) ? Math.round(rawSoc) : null;
+    return { lightsOn, openWindows, unlockedLocks, avgTemp, stormWatch, batteryPct };
+  }
+  _openStormWatchPopup() {
+    const customCfg = this._resolveCardPopup("device", "sensor.my_home_percentage_charged", "powerwall") || this._resolveCardPopup("device", "solar_array", "solar");
+    if (customCfg) {
+      this._openCustomPopup("Tesla Powerwall 3", customCfg);
+      return;
+    }
+    _fireMoreInfo(this, "binary_sensor.my_home_storm_watch_active");
   }
   render() {
     const summary = this._computeSummary();
@@ -55400,6 +55763,18 @@ var PassableHome3DCard = class extends LitElement {
                   <ha-icon icon="mdi:thermometer"></ha-icon>
                   ${summary.avgTemp}
                 </span>
+                ${summary.stormWatch ? html`
+                      <button
+                        type="button"
+                        class="status-chip chip-storm"
+                        title="Powerwall 3 Storm Watch Active"
+                        @click=${() => this._openStormWatchPopup()}
+                      >
+                        <ha-icon icon="mdi:weather-lightning"></ha-icon>
+                        <span class="storm-chip-label">Storm Watch</span>
+                        ${summary.batteryPct !== null ? html`<span class="storm-chip-pct">${summary.batteryPct}%</span>` : ""}
+                      </button>
+                    ` : ""}
                 ${summary.openWindows > 0 ? html`
                       <span class="status-chip chip-alert">
                         <ha-icon icon="mdi:window-open-variant"></ha-icon>
@@ -56089,6 +56464,37 @@ var PassableHome3DCard = class extends LitElement {
         color: #b91c1c;
       }
 
+      .status-chip.chip-storm {
+        border: 1px solid rgba(56, 189, 248, 0.5);
+        background: rgba(56, 189, 248, 0.22);
+        color: var(--md-sys-color-primary, #0284c7);
+        cursor: pointer;
+        font-family: inherit;
+        white-space: nowrap;
+        animation: stormChipPulse 2.6s ease-in-out infinite;
+        transition: background 0.18s var(--md-sys-motion-expressive-effects, ease),
+          transform 0.15s var(--md-sys-motion-expressive-spatial, ease);
+      }
+
+      .status-chip.chip-storm:hover {
+        background: rgba(56, 189, 248, 0.32);
+      }
+
+      .status-chip.chip-storm:active {
+        transform: scale(0.95);
+      }
+
+      @keyframes stormChipPulse {
+        0%, 100% {
+          box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.35);
+          opacity: 1;
+        }
+        50% {
+          box-shadow: 0 0 10px 2px rgba(56, 189, 248, 0.45);
+          opacity: 0.92;
+        }
+      }
+
       .strip-actions {
         display: flex;
         align-items: center;
@@ -56641,6 +57047,12 @@ var PassableHome3DCard = class extends LitElement {
         }
       }
 
+      @container (max-width: 520px) {
+        .storm-chip-label {
+          display: none;
+        }
+      }
+
       @container (max-width: 480px) {
         .heatmap-legend-wrap {
         position: absolute;
@@ -57089,6 +57501,7 @@ var PassableHome3DCard = class extends LitElement {
         .hm-ctrl-btn,
         .hm-icon-btn,
         .media-eq i,
+        .status-chip.chip-storm,
         .mobile-sheet {
           transition: none !important;
           animation: none !important;

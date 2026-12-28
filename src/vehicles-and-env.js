@@ -1431,6 +1431,375 @@ export function buildSolarStreak(solarGroup, width = 23.0, depth = 13.5) {
 }
 
 /**
+ * Tesla Powerwall 3 animated charge/discharge faceplate sweep, SoC-height LED bar
+ * with shimmer & glow, conduit pulse beads, and Storm Watch 3D aura + floating badge.
+ */
+export function buildPowerwallEffects(parent, glowTex = null, quality = "auto") {
+  const isLow = quality === "low";
+  const group = new THREE.Group();
+  parent.add(group);
+
+  // 1. SoC-Height Side LED Bar (front-right edge of Powerwall facing -X)
+  const LED_BOTTOM_Y = 0.85;
+  const LED_MAX_H = 2.8;
+  const ledTrack = new THREE.Mesh(
+    new THREE.BoxGeometry(0.05, 2.84, 0.06),
+    new THREE.MeshBasicMaterial({ color: 0x1e293b })
+  );
+  ledTrack.position.set(-21.465, 2.25, -0.34);
+
+  const ledBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.068, 1.0, 0.068),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e })
+  );
+  ledBar.position.set(-21.472, 2.25, -0.34);
+
+  const ledShimmer = new THREE.Mesh(
+    new THREE.BoxGeometry(0.095, 0.34, 0.095),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  ledShimmer.position.set(-21.482, 2.25, -0.34);
+  ledShimmer.visible = false;
+
+  let ledGlow = null;
+  if (glowTex) {
+    ledGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glowTex,
+        color: 0x22c55e,
+        transparent: true,
+        opacity: 0.45,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    ledGlow.position.set(-21.56, 2.25, -0.34);
+    ledGlow.scale.set(1.5, 2.8, 1);
+    group.add(ledGlow);
+  }
+  group.add(ledTrack, ledBar, ledShimmer);
+
+  // 2. Directional Faceplate Energy Sweep (UV-scrolled soft additive band)
+  const sweepCv = document.createElement("canvas");
+  sweepCv.width = 64;
+  sweepCv.height = 256;
+  const sCtx = sweepCv.getContext("2d");
+  const vGrad = sCtx.createLinearGradient(0, 0, 0, 256);
+  vGrad.addColorStop(0.0, "rgba(255, 255, 255, 0.0)");
+  vGrad.addColorStop(0.28, "rgba(255, 255, 255, 0.0)");
+  vGrad.addColorStop(0.5, "rgba(255, 255, 255, 0.95)");
+  vGrad.addColorStop(0.72, "rgba(255, 255, 255, 0.0)");
+  vGrad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
+  sCtx.fillStyle = vGrad;
+  sCtx.fillRect(0, 0, 64, 256);
+  // Subtle horizontal edge falloff so band frames cleanly inside the white faceplate
+  sCtx.globalCompositeOperation = "destination-in";
+  const hGrad = sCtx.createLinearGradient(0, 0, 64, 0);
+  hGrad.addColorStop(0.0, "rgba(255, 255, 255, 0.0)");
+  hGrad.addColorStop(0.14, "rgba(255, 255, 255, 1.0)");
+  hGrad.addColorStop(0.86, "rgba(255, 255, 255, 1.0)");
+  hGrad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
+  sCtx.fillStyle = hGrad;
+  sCtx.fillRect(0, 0, 64, 256);
+  sCtx.globalCompositeOperation = "source-over";
+
+  const sweepTex = new THREE.CanvasTexture(sweepCv);
+  sweepTex.wrapS = THREE.ClampToEdgeWrapping;
+  sweepTex.wrapT = THREE.RepeatWrapping;
+  const sweepMat = new THREE.MeshBasicMaterial({
+    map: sweepTex,
+    color: 0x10b981,
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const sweepMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.06, 3.6), sweepMat);
+  sweepMesh.rotation.y = -Math.PI / 2;
+  sweepMesh.position.set(-21.476, 2.25, -1.4);
+  sweepMesh.visible = false;
+  group.add(sweepMesh);
+
+  // 3. Conduit Energy Beads flowing along PVC conduit between SPAN Drive & Powerwall
+  const beadGeo = new THREE.SphereGeometry(0.085, 8, 8);
+  const beadMat = new THREE.MeshBasicMaterial({
+    color: 0x10b981,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const P0 = new THREE.Vector3(-21.12, 2.55, 0.65);
+  const P1 = new THREE.Vector3(-21.12, 0.72, 0.65);
+  const P2 = new THREE.Vector3(-21.12, 0.72, -0.78);
+  const SEG1 = 1.83;
+  const SEG2 = 1.43;
+  const TOTAL_LEN = SEG1 + SEG2;
+  const sampleConduit = (u, out) => {
+    const clamped = Math.max(0, Math.min(1, u));
+    const d = clamped * TOTAL_LEN;
+    if (d <= SEG1) {
+      out.lerpVectors(P0, P1, d / SEG1);
+    } else {
+      out.lerpVectors(P1, P2, (d - SEG1) / SEG2);
+    }
+  };
+  const conduitBeads = [];
+  for (let i = 0; i < 4; i++) {
+    const bead = new THREE.Mesh(beadGeo, beadMat);
+    bead.visible = false;
+    group.add(bead);
+    conduitBeads.push(bead);
+  }
+
+  // 4a. Storm Watch electric-blue/indigo backlight aura on mudroom siding
+  const auraCv = document.createElement("canvas");
+  auraCv.width = 128;
+  auraCv.height = 192;
+  const aCtx = auraCv.getContext("2d");
+  aCtx.save();
+  aCtx.translate(64, 96);
+  aCtx.scale(1.0, 1.45);
+  const aGrad = aCtx.createRadialGradient(0, 0, 12, 0, 0, 62);
+  aGrad.addColorStop(0.0, "rgba(56, 189, 248, 0.95)");
+  aGrad.addColorStop(0.45, "rgba(56, 189, 248, 0.65)");
+  aGrad.addColorStop(0.72, "rgba(99, 102, 241, 0.36)");
+  aGrad.addColorStop(1.0, "rgba(99, 102, 241, 0.0)");
+  aCtx.fillStyle = aGrad;
+  aCtx.beginPath();
+  aCtx.arc(0, 0, 62, 0, Math.PI * 2);
+  aCtx.fill();
+  aCtx.restore();
+
+  const auraTex = new THREE.CanvasTexture(auraCv);
+  const auraMat = new THREE.MeshBasicMaterial({
+    map: auraTex,
+    transparent: true,
+    opacity: 0.55,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const stormAura = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 6.2), auraMat);
+  stormAura.rotation.y = -Math.PI / 2;
+  stormAura.position.set(-21.03, 2.25, -1.4);
+  stormAura.visible = false;
+  group.add(stormAura);
+
+  // 4b. Floating 3D "STORM WATCH" pill badge above the Powerwall
+  const badgeCv = document.createElement("canvas");
+  badgeCv.width = 320;
+  badgeCv.height = 104;
+  const bCtx = badgeCv.getContext("2d");
+  bCtx.fillStyle = "rgba(15, 23, 42, 0.90)";
+  bCtx.beginPath();
+  if (typeof bCtx.roundRect === "function") {
+    bCtx.roundRect(8, 12, 304, 80, 40);
+  } else {
+    bCtx.rect(8, 12, 304, 80);
+  }
+  bCtx.fill();
+  bCtx.strokeStyle = "#38bdf8";
+  bCtx.lineWidth = 4;
+  bCtx.stroke();
+
+  // Crisp lightning bolt icon on the left
+  bCtx.save();
+  bCtx.translate(54, 52);
+  const boltGrad = bCtx.createLinearGradient(0, -24, 0, 24);
+  boltGrad.addColorStop(0.0, "#fde047");
+  boltGrad.addColorStop(1.0, "#38bdf8");
+  bCtx.fillStyle = boltGrad;
+  bCtx.beginPath();
+  bCtx.moveTo(4, -24);
+  bCtx.lineTo(-14, 3);
+  bCtx.lineTo(-1, 3);
+  bCtx.lineTo(-6, 24);
+  bCtx.lineTo(14, -4);
+  bCtx.lineTo(1, -4);
+  bCtx.closePath();
+  bCtx.fill();
+  bCtx.restore();
+
+  bCtx.fillStyle = "#e0f2fe";
+  bCtx.font = "700 28px system-ui, -apple-system, sans-serif";
+  bCtx.textAlign = "left";
+  bCtx.textBaseline = "middle";
+  bCtx.fillText("STORM WATCH", 86, 53);
+
+  const badgeTex = new THREE.CanvasTexture(badgeCv);
+  if ("SRGBColorSpace" in THREE) badgeTex.colorSpace = THREE.SRGBColorSpace;
+  badgeTex.needsUpdate = true;
+  const stormBadge = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: badgeTex,
+      transparent: true,
+      depthWrite: false,
+    })
+  );
+  const BADGE_BASE_Y = 5.75;
+  stormBadge.position.set(-22.25, BADGE_BASE_Y, -1.4);
+  stormBadge.scale.set(5.8, 1.88, 1);
+  stormBadge.renderOrder = 10;
+  stormBadge.visible = false;
+  group.add(stormBadge);
+
+  let state = {
+    mode: "idle",
+    socRatio: 1,
+    fillH: LED_MAX_H,
+    powerRatio: 0,
+    stormWatch: false,
+    isNight: false,
+    flowColorHex: 0x10b981,
+    ledColorHex: 0x22c55e,
+  };
+
+  function tick(nowSec) {
+    const activeFlow = state.mode !== "idle";
+    const anyStorm = state.stormWatch;
+    if (isLow) {
+      if (sweepMesh.visible) sweepTex.offset.y = 0;
+      if (stormAura.visible) stormAura.material.opacity = 0.55;
+      if (stormBadge.visible) stormBadge.position.y = BADGE_BASE_Y;
+      return false;
+    }
+
+    let animating = false;
+    if (activeFlow) {
+      animating = true;
+      const speed = 0.32 + state.powerRatio * 0.78;
+      const phase = (nowSec * speed) % 1;
+      // Charging moves band upward (+Y => negative offset.y); discharging moves downward (-Y => positive offset.y)
+      sweepTex.offset.y = state.mode === "charging" ? -phase : phase;
+      sweepMesh.material.opacity =
+        (0.24 + state.powerRatio * 0.46) * (state.isNight ? 1.18 : 1.0);
+
+      // LED shimmer traveling up (charging) or down (discharging) within the filled bar
+      const shimmerLo = LED_BOTTOM_Y + 0.17;
+      const shimmerHi = LED_BOTTOM_Y + state.fillH - 0.17;
+      if (shimmerHi > shimmerLo) {
+        const shU = state.mode === "charging" ? phase : 1 - phase;
+        ledShimmer.position.y = shimmerLo + shU * (shimmerHi - shimmerLo);
+        ledShimmer.visible = true;
+      } else {
+        ledShimmer.position.y = LED_BOTTOM_Y + state.fillH / 2;
+        ledShimmer.visible = true;
+      }
+
+      // Conduit beads flowing SPAN->PW (charging: 0->1) or PW->SPAN (discharging: 1->0)
+      const beadSpeed = 0.28 + state.powerRatio * 0.65;
+      for (let i = 0; i < conduitBeads.length; i++) {
+        const rawU = (nowSec * beadSpeed + i / conduitBeads.length) % 1;
+        const u = state.mode === "charging" ? rawU : 1 - rawU;
+        sampleConduit(u, conduitBeads[i].position);
+        conduitBeads[i].visible = true;
+      }
+    } else {
+      ledShimmer.visible = false;
+      for (let i = 0; i < conduitBeads.length; i++) conduitBeads[i].visible = false;
+    }
+
+    if (anyStorm) {
+      animating = true;
+      const breath = 0.44 + 0.16 * (0.5 + 0.5 * Math.sin(nowSec * 2.2));
+      const cyc = nowSec % 4.5;
+      const flash =
+        cyc < 0.14
+          ? Math.sin((cyc / 0.14) * Math.PI) * 0.32
+          : cyc > 0.22 && cyc < 0.34
+          ? Math.sin(((cyc - 0.22) / 0.12) * Math.PI) * 0.22
+          : 0;
+      stormAura.material.opacity = Math.min(0.95, (breath + flash) * (state.isNight ? 1.15 : 1.0));
+      stormBadge.position.y = BADGE_BASE_Y + Math.sin(nowSec * 2.4) * 0.14;
+    }
+
+    return animating;
+  }
+
+  function update({ soc = 100, battKw = 0, stormWatch = false, isNight = false } = {}, nowSec = 0) {
+    const safeSoc = Number.isFinite(Number(soc)) ? Math.max(0, Math.min(100, Number(soc))) : 100;
+    const safeKw = Number.isFinite(Number(battKw)) ? Number(battKw) : 0;
+    const mode = safeKw <= -0.05 ? "charging" : safeKw >= 0.05 ? "discharging" : "idle";
+    const powerRatio = Math.min(1, Math.abs(safeKw) / 5.0);
+    const sw = Boolean(stormWatch);
+    const socRatio = safeSoc / 100;
+    const fillH = Math.max(0.14, LED_MAX_H * socRatio);
+
+    // Normal SoC color, shifting to electric cyan-blue when Storm Watch is forcing a charge
+    const baseSocColor = safeSoc >= 50 ? 0x22c55e : safeSoc >= 20 ? 0xf59e0b : 0xef4444;
+    const ledColorHex = sw && mode === "charging" ? 0x38bdf8 : baseSocColor;
+    const flowColorHex =
+      mode === "charging" ? (sw ? 0x38bdf8 : 0x10b981) : 0xf59e0b;
+
+    state = {
+      mode,
+      socRatio,
+      fillH,
+      powerRatio,
+      stormWatch: sw,
+      isNight: Boolean(isNight),
+      flowColorHex,
+      ledColorHex,
+    };
+
+    // Always access .material dynamically in case _bindGroupFadeMaterials cloned non-additive materials
+    ledBar.scale.y = fillH;
+    ledBar.position.y = LED_BOTTOM_Y + fillH / 2;
+    ledBar.material.color.setHex(ledColorHex);
+
+    if (ledGlow) {
+      ledGlow.position.y = LED_BOTTOM_Y + fillH / 2;
+      ledGlow.scale.set(1.5, Math.max(1.2, fillH * 1.15), 1);
+      ledGlow.material.color.setHex(ledColorHex);
+      ledGlow.material.opacity = sw
+        ? isNight
+          ? 0.72
+          : 0.56
+        : isNight
+        ? 0.52
+        : 0.36;
+    }
+
+    const activeFlow = mode !== "idle";
+    sweepMesh.visible = activeFlow;
+    sweepMesh.material.color.setHex(flowColorHex);
+    if (isLow) {
+      sweepMesh.material.opacity = activeFlow ? 0.22 : 0.0;
+      ledShimmer.visible = false;
+      for (let i = 0; i < conduitBeads.length; i++) conduitBeads[i].visible = false;
+    } else {
+      beadMat.color.setHex(flowColorHex);
+      if (!activeFlow) {
+        sweepMesh.material.opacity = 0.0;
+        ledShimmer.visible = false;
+        for (let i = 0; i < conduitBeads.length; i++) conduitBeads[i].visible = false;
+      }
+    }
+
+    stormAura.visible = sw;
+    stormBadge.visible = sw;
+
+    tick(nowSec);
+  }
+
+  function dispose() {
+    sweepTex.dispose();
+    auraTex.dispose();
+    badgeTex.dispose();
+  }
+
+  return { group, stormBadge, update, tick, dispose };
+}
+
+/**
  * Weather effect system: single Points buffer for rain/snow on desktop/phone,
  * plus zero-cost ground/sunlight tint helpers for RPi4 low quality.
  */

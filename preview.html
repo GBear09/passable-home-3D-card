@@ -91,6 +91,7 @@
       <button id="btn-season">Season: Auto</button>
       <button id="btn-weather">Weather: Sunny</button>
       <button id="btn-cars">Cars: EV9 Charging</button>
+      <button id="btn-powerwall">Powerwall: Charging (-2.4 kW)</button>
       <button id="btn-motion">Driveway Alert: Off</button>
       <button id="btn-music">Music: Playing</button>
       <button id="btn-floods">Floods: 100%</button>
@@ -237,6 +238,8 @@
         "binary_sensor.backyard_person_occupancy": { state: "off" },
         "sensor.span_panel_current_power": { state: "1023.8", attributes: { friendly_name: "SPAN Smart Panel", unit_of_measurement: "W" } },
         "sensor.my_home_percentage_charged": { state: "98.5", attributes: { friendly_name: "Tesla Powerwall", unit_of_measurement: "%" } },
+        "sensor.my_home_battery_power": { state: "-2.4", attributes: { friendly_name: "Powerwall Power", unit_of_measurement: "kW" } },
+        "binary_sensor.my_home_storm_watch_active": { state: "off", attributes: { friendly_name: "Storm Watch Active" } },
         "binary_sensor.span_panel_drive_car_charger_ev_connected": { state: "on", attributes: { friendly_name: "SPAN Drive EV Connected" } },
         "binary_sensor.span_panel_drive_car_charger_charging": { state: "on", attributes: { friendly_name: "SPAN Drive EV Charger" } },
         "sensor.span_panel_kia_ev9_power": { state: "9600", attributes: { friendly_name: "SPAN EV9 Power", unit_of_measurement: "W" } },
@@ -412,6 +415,24 @@
         states["binary_sensor.span_panel_drive_car_charger_charging"] = { ...states["binary_sensor.span_panel_drive_car_charger_charging"], state: cm.chg };
         states["input_boolean.myles_car_home"] = { ...states["input_boolean.myles_car_home"], state: cm.tac };
         e.target.textContent = cm.label;
+        pushHass();
+      };
+
+      const pwModes = [
+        { label: "Powerwall: Charging (-2.4 kW)", kw: "-2.4", storm: "off", soc: "68" },
+        { label: "Powerwall: Storm Watch (-4.2 kW)", kw: "-4.2", storm: "on", soc: "82" },
+        { label: "Powerwall: Discharging (+3.1 kW)", kw: "3.1", storm: "off", soc: "44" },
+        { label: "Powerwall: Idle (0 kW)", kw: "0.0", storm: "off", soc: "98.5" },
+      ];
+      let pwIdx = 0;
+      document.getElementById("btn-powerwall").onclick = (e) => {
+        pwIdx = (pwIdx + 1) % pwModes.length;
+        const pm = pwModes[pwIdx];
+        states["sensor.my_home_battery_power"] = { ...states["sensor.my_home_battery_power"], state: pm.kw };
+        states["binary_sensor.my_home_storm_watch_active"] = { ...states["binary_sensor.my_home_storm_watch_active"], state: pm.storm };
+        states["sensor.my_home_percentage_charged"] = { ...states["sensor.my_home_percentage_charged"], state: pm.soc };
+        e.target.textContent = pm.label;
+        logEl.textContent = `Powerwall -> ${pm.kw} kW, Storm Watch ${pm.storm}, SoC ${pm.soc}%`;
         pushHass();
       };
 

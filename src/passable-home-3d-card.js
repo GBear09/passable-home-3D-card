@@ -1,6 +1,6 @@
 /**
  * Passable Home 3D Card
- * Version: 2.0.11
+ * Version: 2.0.12
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
@@ -15,7 +15,7 @@ import interiorOverrides from "./interior-overrides.json";
 import { HouseScene, HOUSE_MEDIA_ANCHORS } from "./scene-builder.js";
 import { formatMinutes12h } from "./vehicles-and-env.js";
 
-const CARD_VERSION = "2.0.11";
+const CARD_VERSION = "2.0.12";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -542,6 +542,19 @@ class PassableHome3DCard extends LitElement {
           const w = Number.isFinite(raw) ? (unit === "kw" ? raw * 1000 : raw) : 0;
           const q = w <= 175 ? 0 : Math.max(1, Math.round(w / 350));
           sig += `;${id}=${q}`;
+          continue;
+        }
+        if (id === "sensor.my_home_battery_power") {
+          const raw = Number(s.state);
+          const unit = String(a?.unit_of_measurement || "kW").toLowerCase();
+          const w = Number.isFinite(raw) ? (unit === "kw" ? raw * 1000 : raw) : 0;
+          const q = Math.abs(w) < 50 ? 0 : Math.round(w / 250);
+          sig += `;${id}=${q}`;
+          continue;
+        }
+        if (id === "sensor.my_home_percentage_charged") {
+          const raw = Number(s.state);
+          sig += `;${id}=${Number.isFinite(raw) ? Math.round(raw) : "na"}`;
           continue;
         }
         if (id === "sensor.span_panel_kia_ev9_power") {
@@ -1831,7 +1844,21 @@ class PassableHome3DCard extends LitElement {
     const avgTemp = temps.length
       ? `${(temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1)}°`
       : "--";
-    return { lightsOn, openWindows, unlockedLocks, avgTemp };
+    const stormWatch = states["binary_sensor.my_home_storm_watch_active"]?.state === "on";
+    const rawSoc = Number(states["sensor.my_home_percentage_charged"]?.state);
+    const batteryPct = Number.isFinite(rawSoc) ? Math.round(rawSoc) : null;
+    return { lightsOn, openWindows, unlockedLocks, avgTemp, stormWatch, batteryPct };
+  }
+
+  _openStormWatchPopup() {
+    const customCfg =
+      this._resolveCardPopup("device", "sensor.my_home_percentage_charged", "powerwall") ||
+      this._resolveCardPopup("device", "solar_array", "solar");
+    if (customCfg) {
+      this._openCustomPopup("Tesla Powerwall 3", customCfg);
+      return;
+    }
+    _fireMoreInfo(this, "binary_sensor.my_home_storm_watch_active");
   }
 
   render() {
@@ -1883,6 +1910,22 @@ class PassableHome3DCard extends LitElement {
                   <ha-icon icon="mdi:thermometer"></ha-icon>
                   ${summary.avgTemp}
                 </span>
+                ${summary.stormWatch
+                  ? html`
+                      <button
+                        type="button"
+                        class="status-chip chip-storm"
+                        title="Powerwall 3 Storm Watch Active"
+                        @click=${() => this._openStormWatchPopup()}
+                      >
+                        <ha-icon icon="mdi:weather-lightning"></ha-icon>
+                        <span class="storm-chip-label">Storm Watch</span>
+                        ${summary.batteryPct !== null
+                          ? html`<span class="storm-chip-pct">${summary.batteryPct}%</span>`
+                          : ""}
+                      </button>
+                    `
+                  : ""}
                 ${summary.openWindows > 0
                   ? html`
                       <span class="status-chip chip-alert">
@@ -2645,6 +2688,37 @@ class PassableHome3DCard extends LitElement {
         color: #b91c1c;
       }
 
+      .status-chip.chip-storm {
+        border: 1px solid rgba(56, 189, 248, 0.5);
+        background: rgba(56, 189, 248, 0.22);
+        color: var(--md-sys-color-primary, #0284c7);
+        cursor: pointer;
+        font-family: inherit;
+        white-space: nowrap;
+        animation: stormChipPulse 2.6s ease-in-out infinite;
+        transition: background 0.18s var(--md-sys-motion-expressive-effects, ease),
+          transform 0.15s var(--md-sys-motion-expressive-spatial, ease);
+      }
+
+      .status-chip.chip-storm:hover {
+        background: rgba(56, 189, 248, 0.32);
+      }
+
+      .status-chip.chip-storm:active {
+        transform: scale(0.95);
+      }
+
+      @keyframes stormChipPulse {
+        0%, 100% {
+          box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.35);
+          opacity: 1;
+        }
+        50% {
+          box-shadow: 0 0 10px 2px rgba(56, 189, 248, 0.45);
+          opacity: 0.92;
+        }
+      }
+
       .strip-actions {
         display: flex;
         align-items: center;
@@ -3197,6 +3271,12 @@ class PassableHome3DCard extends LitElement {
         }
       }
 
+      @container (max-width: 520px) {
+        .storm-chip-label {
+          display: none;
+        }
+      }
+
       @container (max-width: 480px) {
         .heatmap-legend-wrap {
         position: absolute;
@@ -3645,6 +3725,7 @@ class PassableHome3DCard extends LitElement {
         .hm-ctrl-btn,
         .hm-icon-btn,
         .media-eq i,
+        .status-chip.chip-storm,
         .mobile-sheet {
           transition: none !important;
           animation: none !important;
