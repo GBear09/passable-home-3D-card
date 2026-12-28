@@ -47485,10 +47485,11 @@ function kelvinToRGB(kelvin) {
     b = 255;
   }
   const clamp3 = (v) => Math.max(0, Math.min(255, v)) / 255;
-  const col = new Color(clamp3(r), clamp3(g), clamp3(b));
-  if (k >= 2400 && k <= 3500) {
-    const t = Math.sin((k - 2400) / 1100 * Math.PI);
-    col.lerp(new Color(1, 0.9, 0.72), 0.36 * Math.max(0.25, t));
+  const col = new Color();
+  if ("SRGBColorSpace" in three_module_exports) {
+    col.setRGB(clamp3(r), clamp3(g), clamp3(b), SRGBColorSpace);
+  } else {
+    col.setRGB(clamp3(r), clamp3(g), clamp3(b));
   }
   return col;
 }
@@ -47514,11 +47515,24 @@ function xyToRGB(x, y) {
 function parseLightColor(stateObj) {
   if (!stateObj || stateObj.state !== "on") return new Color(0);
   const attrs = stateObj.attributes || {};
+  const setSrgb = (r, g, b) => {
+    const c = new Color();
+    if ("SRGBColorSpace" in three_module_exports) c.setRGB(r, g, b, SRGBColorSpace);
+    else c.setRGB(r, g, b);
+    return c;
+  };
   if (attrs.color_mode === "color_temp" && Number.isFinite(attrs.color_temp_kelvin)) {
     return kelvinToRGB(attrs.color_temp_kelvin);
   }
+  if (attrs.color_mode === "rgbww" && Array.isArray(attrs.rgbww_color) && attrs.rgbww_color.length === 5) {
+    const [rr, gg, bb, cw, ww] = attrs.rgbww_color;
+    const r = Math.min(1, (rr + cw * 0.98 + ww * 1) / 255);
+    const g = Math.min(1, (gg + cw * 0.99 + ww * 0.83) / 255);
+    const b = Math.min(1, (bb + cw * 1 + ww * 0.62) / 255);
+    return setSrgb(r, g, b);
+  }
   if (Array.isArray(attrs.rgb_color) && attrs.rgb_color.length === 3) {
-    return new Color(attrs.rgb_color[0] / 255, attrs.rgb_color[1] / 255, attrs.rgb_color[2] / 255);
+    return setSrgb(attrs.rgb_color[0] / 255, attrs.rgb_color[1] / 255, attrs.rgb_color[2] / 255);
   }
   if (Array.isArray(attrs.hs_color) && attrs.hs_color.length === 2) {
     return hsToRGB(attrs.hs_color[0], attrs.hs_color[1]);
@@ -47534,11 +47548,14 @@ function parseLightColor(stateObj) {
   }
   return kelvinToRGB(2850);
 }
-function vividColor(col) {
+function vividColor(col, stateObj = null) {
+  if (stateObj?.attributes?.color_mode === "color_temp") {
+    return col.clone();
+  }
   const hsl = { h: 0, s: 0, l: 0 };
   col.getHSL(hsl);
-  if (hsl.s < 0.12) return col.clone();
-  return new Color().setHSL(hsl.h, Math.min(1, hsl.s * 1.7 + 0.1), Math.min(hsl.l, 0.5));
+  if (hsl.s < 0.25) return col.clone();
+  return new Color().setHSL(hsl.h, Math.min(1, hsl.s * 1.18), hsl.l);
 }
 function getLightBrightness(stateObj) {
   if (!stateObj || stateObj.state !== "on") return 0;
@@ -47922,8 +47939,8 @@ var HouseScene = class {
     this._buildCameraPins();
     if (this.options.quality === "low") {
       this._downgradeMaterialsForLowQuality();
+      this._mergeStaticMeshes();
     }
-    this._mergeStaticMeshes();
     this._initFadeBindings();
   }
   _initMaterials() {
@@ -49068,7 +49085,15 @@ var HouseScene = class {
         pos: [6, 7.2, 14],
         radius: 34,
         decay: 1.38,
-        scale: 0.48
+        scale: 0.42
+      },
+      {
+        entity_id: "light.light_string_right_side",
+        isWled: true,
+        pos: [21.5, 9, 4.5],
+        radius: 30,
+        decay: 1.38,
+        scale: 0.42
       }
     ];
     for (const ep of extPools) {
@@ -50947,16 +50972,37 @@ var HouseScene = class {
           washH: 9.2,
           minY: -1.15
         },
-        // Playroom right eave (9 pucks, Photos 1-4; unlit upper right gable omitted to match photos)
+        // Playroom right eave (9 pucks)
         {
           pts: [[23.82, 8.24, 11.95], [23.82, 8.24, -1.75]],
           spacing: 1.7,
           count: 9,
           normal: [1, 0],
           wallCoord: 23.295,
-          washW: 6.2,
-          washH: 9.4,
-          minY: -2.2
+          washW: 6,
+          washH: 9.2,
+          minY: -1.15
+        },
+        // Right Gambrel Gable Rake (front slope -> peak -> back slope, mirroring left gable)
+        {
+          pts: [
+            [15.06, 9.25, 13.3],
+            [15.06, 20.55, 6.95],
+            [15.06, 24.32, 0.05],
+            [15.06, 20.55, -6.85],
+            [15.06, 9.25, -13.2]
+          ],
+          spacing: 1.85,
+          normal: [1, 0],
+          wallCoord: 14.433,
+          washW: 6.8,
+          washH: 13.2,
+          minYFn: (_x2, z) => {
+            if (z < -3.05 || z > 13.25) return -1.05;
+            if (z < 1.45) return 8.75 + (z + 3.05) / 4.5 * 2.35;
+            if (z > 8.7) return 8.75 + (13.2 - z) / 4.5 * 2.35;
+            return 11.1;
+          }
         }
       ],
       0.15,
@@ -52575,9 +52621,10 @@ var HouseScene = class {
     }
   }
   _setInteriorGroupsVisible(visible) {
+    const vis = this.options.quality === "low" ? Boolean(visible) : true;
     for (let i = 0; i < 3; i++) {
       const ig = this.floorInteriorGroups[i];
-      if (ig) ig.visible = Boolean(visible);
+      if (ig) ig.visible = vis;
     }
   }
   setView(view, animate = false) {
@@ -52965,20 +53012,20 @@ var HouseScene = class {
     const b = cfg.brightness;
     const bulbK = (0.28 + 0.92 * b) * (isNight ? 1 : isDusk ? 0.88 : 0.72);
     const haloK = (isNight ? 0.52 : isDusk ? 0.28 : 0.05) * b;
-    const washK = (isNight ? 1.42 : isDusk ? 0.72 : 0.12) * b;
+    const washK = (isNight ? 1.22 : isDusk ? 0.68 : 0.12) * b;
     for (let i = 0; i < run.count; i++) {
       if (cfg.kind === "solid" || !animate) {
         tmp2.copy(cfg.palette[0]);
       } else {
         wledBulbColor(cfg, i, run.count, tSec, tmp2);
       }
-      tmp22.copy(tmp2).lerp(white, 0.3).multiplyScalar(bulbK);
+      tmp22.copy(tmp2).lerp(white, 0.22).multiplyScalar(bulbK);
       bulbs.setColorAt(i, tmp22);
       if (halos) {
         tmp22.copy(tmp2).multiplyScalar(haloK);
         halos.setColorAt(i, tmp22);
       }
-      tmp22.copy(tmp2).multiplyScalar(washK * 0.92);
+      tmp22.copy(tmp2).multiplyScalar(washK);
       wash.setColorAt(i, tmp22);
     }
     bulbs.instanceColor.needsUpdate = true;
@@ -53179,12 +53226,12 @@ var HouseScene = class {
       if (!on) continue;
       if (fx.isExterior) {
         if (isExt) {
-          candidates.push({ fx, col, bright, score: bright * fx.scale * (isNight ? 1.25 : 0.5) });
+          candidates.push({ fx, col, bright, state: s, score: bright * fx.scale * (isNight ? 1.25 : 0.5) });
         }
       } else {
         const fg = this.floorGroups[fx.floorIndex];
         if (fg && fg.visible && !isExt) {
-          candidates.push({ fx, col, bright, score: bright * fx.scale });
+          candidates.push({ fx, col, bright, state: s, score: bright * fx.scale });
         }
       }
     }
@@ -53197,10 +53244,10 @@ var HouseScene = class {
         pl.intensity = 0;
         continue;
       }
-      const { fx, col, bright } = pick;
+      const { fx, col, bright, state: pickState } = pick;
       const wy = fx.isExterior ? fx.localPos.y : (this.floorGroups[fx.floorIndex]?.position.y || 0) + fx.localPos.y;
       pl.position.set(fx.localPos.x, wy, fx.localPos.z);
-      pl.color.copy(fx.isExterior ? vividColor(col) : col);
+      pl.color.copy(fx.isExterior ? vividColor(col, pickState) : col);
       pl.distance = fx.radius;
       pl.decay = fx.decay || 1.65;
       {
@@ -53211,7 +53258,7 @@ var HouseScene = class {
     for (const ext of this.exteriorLights) {
       const s = ext.fallback_ids ? resolveEntityState(states, ext.entity_id, ext.fallback_ids) : states[ext.entity_id];
       const on = s && s.state === "on";
-      const col = on ? vividColor(parseLightColor(s)) : new Color(0);
+      const col = on ? vividColor(parseLightColor(s), s) : new Color(0);
       const bright = on ? getLightBrightness(s) : 0;
       const mx = Math.max(col.r, col.g, col.b, 1e-3);
       const nrm = new Color(col.r / mx, col.g / mx, col.b / mx);
@@ -53234,8 +53281,9 @@ var HouseScene = class {
       const porchState = states["light.front_porch"];
       const porchOn = Boolean(porchState && porchState.state === "on");
       if (porchOn && (isNight || isDusk)) {
-        this.porchGlassMat.color.setHex(16764810);
-        this.porchGlassMat.emissive.copy(parseLightColor(porchState));
+        const porchCol = parseLightColor(porchState);
+        this.porchGlassMat.color.copy(porchCol);
+        this.porchGlassMat.emissive.copy(porchCol);
         this.porchGlassMat.emissiveIntensity = (isNight ? 1.05 : 0.42) * getLightBrightness(porchState);
         this.porchGlassMat.opacity = isNight ? 0.86 : 0.64;
       } else {
@@ -53399,8 +53447,9 @@ var HouseScene = class {
         tacomaPresent = states[tacEnt]?.state === "on";
       }
       const ev9Pose = DRIVEWAY_STALLS[ev9StallKey];
+      const ev9BackedIn = Boolean(plugged || charging);
       ev9.group.position.set(ev9Pose.x, ev9Pose.y, ev9Pose.z);
-      ev9.group.rotation.y = ev9Pose.rotY;
+      ev9.group.rotation.y = ev9BackedIn ? 0 : Math.PI;
       ev9.group.visible = Boolean(this.showVehicles && ev9Present);
       const hvacOn = states["binary_sensor.ev9_air_conditioner"]?.state === "on";
       const ev9Running = states["binary_sensor.ev9_engine"]?.state === "on";
@@ -53418,7 +53467,7 @@ var HouseScene = class {
       this._evConnected = Boolean(this.showVehicles && ev9Present && plugged);
       this._evCharging = Boolean(this._evConnected && charging);
       if (this._evConnected) {
-        ev9.group.updateMatrixWorld();
+        ev9.group.updateMatrixWorld(true);
         this._evTargetWorld.copy(ev9.chargePortLocal).applyMatrix4(ev9.group.matrixWorld);
       }
       if (this._evCable) {
@@ -53476,7 +53525,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "2.0.9";
+var CARD_VERSION = "2.0.10";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -53933,34 +53982,37 @@ var PassableHome3DCard = class extends LitElement {
   _computeHassSignature(hass) {
     const states = hass?.states;
     if (!states || !this._trackedEntityIds) return "";
+    const isLow = this._config.quality === "low";
     let sig = `${this._activeView}|${this._lightingMode}|${this._heatmap ? 1 : 0}|${this._heatmapScale}|${this._showHeatmapPins ? 1 : 0}`;
     for (let i = 0; i < this._trackedEntityIds.length; i++) {
       const id = this._trackedEntityIds[i];
       const s = states[id];
       if (!s) continue;
       const a = s.attributes;
-      if (id === "sensor.my_home_solar_power") {
-        const raw = Number(s.state);
-        const unit = String(a?.unit_of_measurement || "kW").toLowerCase();
-        const w = Number.isFinite(raw) ? unit === "kw" ? raw * 1e3 : raw : 0;
-        const q = w <= 175 ? 0 : Math.max(1, Math.round(w / 350));
-        sig += `;${id}=${q}`;
-        continue;
-      }
-      if (id === "sensor.span_panel_kia_ev9_power") {
-        sig += `;${id}=${Number(s.state) > 150 ? 1 : 0}`;
-        continue;
-      }
-      if (id === "sensor.ev9_ev_charging_power") {
-        sig += `;${id}=${Number(s.state) > 0.15 ? 1 : 0}`;
-        continue;
-      }
-      const isTemp = id.endsWith("_temperature") || a?.unit_of_measurement === "\xB0F" || a?.unit_of_measurement === "\xB0C";
-      if (isTemp) {
-        const raw = Number(s.state);
-        if (Number.isFinite(raw)) {
-          sig += `;${id}=${this._heatmap ? Math.round(raw * 2) : Math.round(raw)}`;
+      if (isLow) {
+        if (id === "sensor.my_home_solar_power") {
+          const raw = Number(s.state);
+          const unit = String(a?.unit_of_measurement || "kW").toLowerCase();
+          const w = Number.isFinite(raw) ? unit === "kw" ? raw * 1e3 : raw : 0;
+          const q = w <= 175 ? 0 : Math.max(1, Math.round(w / 350));
+          sig += `;${id}=${q}`;
           continue;
+        }
+        if (id === "sensor.span_panel_kia_ev9_power") {
+          sig += `;${id}=${Number(s.state) > 150 ? 1 : 0}`;
+          continue;
+        }
+        if (id === "sensor.ev9_ev_charging_power") {
+          sig += `;${id}=${Number(s.state) > 0.15 ? 1 : 0}`;
+          continue;
+        }
+        const isTemp = id.endsWith("_temperature") || a?.unit_of_measurement === "\xB0F" || a?.unit_of_measurement === "\xB0C";
+        if (isTemp) {
+          const raw = Number(s.state);
+          if (Number.isFinite(raw)) {
+            sig += `;${id}=${this._heatmap ? Math.round(raw * 2) : Math.round(raw)}`;
+            continue;
+          }
         }
       }
       sig += `;${id}=${s.state}`;
@@ -53979,8 +54031,14 @@ var PassableHome3DCard = class extends LitElement {
         if (a.volume_level !== void 0) sig += `vl${Math.round(Number(a.volume_level) * 100)}`;
         if (Array.isArray(a.group_members)) sig += `gm${a.group_members.join(",")}`;
         if (a.unit_of_measurement !== void 0) sig += `u${a.unit_of_measurement}`;
-        if (id === "sun.sun" && this._lightingMode === "auto" && this._previewMinutes === null && a.elevation !== void 0) {
-          sig += `e${Math.round(Number(a.elevation) * 2)}z${Math.round(Number(a.azimuth || 0) / 2)}`;
+        if (id === "sun.sun" && a.elevation !== void 0) {
+          if (isLow) {
+            if (this._lightingMode === "auto" && this._previewMinutes === null) {
+              sig += `e${Math.round(Number(a.elevation) * 2)}z${Math.round(Number(a.azimuth || 0) / 2)}`;
+            }
+          } else {
+            sig += `e${a.elevation}`;
+          }
         }
       }
     }

@@ -1,6 +1,6 @@
 /**
  * Passable Home 3D Card
- * Version: 2.0.9
+ * Version: 2.0.10
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
@@ -15,7 +15,7 @@ import interiorOverrides from "./interior-overrides.json";
 import { HouseScene, HOUSE_MEDIA_ANCHORS } from "./scene-builder.js";
 import { formatMinutes12h } from "./vehicles-and-env.js";
 
-const CARD_VERSION = "2.0.9";
+const CARD_VERSION = "2.0.10";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -528,37 +528,40 @@ class PassableHome3DCard extends LitElement {
   _computeHassSignature(hass) {
     const states = hass?.states;
     if (!states || !this._trackedEntityIds) return "";
+    const isLow = this._config.quality === "low";
     let sig = `${this._activeView}|${this._lightingMode}|${this._heatmap ? 1 : 0}|${this._heatmapScale}|${this._showHeatmapPins ? 1 : 0}`;
     for (let i = 0; i < this._trackedEntityIds.length; i++) {
       const id = this._trackedEntityIds[i];
       const s = states[id];
       if (!s) continue;
       const a = s.attributes;
-      if (id === "sensor.my_home_solar_power") {
-        const raw = Number(s.state);
-        const unit = String(a?.unit_of_measurement || "kW").toLowerCase();
-        const w = Number.isFinite(raw) ? (unit === "kw" ? raw * 1000 : raw) : 0;
-        const q = w <= 175 ? 0 : Math.max(1, Math.round(w / 350));
-        sig += `;${id}=${q}`;
-        continue;
-      }
-      if (id === "sensor.span_panel_kia_ev9_power") {
-        sig += `;${id}=${Number(s.state) > 150 ? 1 : 0}`;
-        continue;
-      }
-      if (id === "sensor.ev9_ev_charging_power") {
-        sig += `;${id}=${Number(s.state) > 0.15 ? 1 : 0}`;
-        continue;
-      }
-      const isTemp =
-        id.endsWith("_temperature") ||
-        a?.unit_of_measurement === "°F" ||
-        a?.unit_of_measurement === "°C";
-      if (isTemp) {
-        const raw = Number(s.state);
-        if (Number.isFinite(raw)) {
-          sig += `;${id}=${this._heatmap ? Math.round(raw * 2) : Math.round(raw)}`;
+      if (isLow) {
+        if (id === "sensor.my_home_solar_power") {
+          const raw = Number(s.state);
+          const unit = String(a?.unit_of_measurement || "kW").toLowerCase();
+          const w = Number.isFinite(raw) ? (unit === "kw" ? raw * 1000 : raw) : 0;
+          const q = w <= 175 ? 0 : Math.max(1, Math.round(w / 350));
+          sig += `;${id}=${q}`;
           continue;
+        }
+        if (id === "sensor.span_panel_kia_ev9_power") {
+          sig += `;${id}=${Number(s.state) > 150 ? 1 : 0}`;
+          continue;
+        }
+        if (id === "sensor.ev9_ev_charging_power") {
+          sig += `;${id}=${Number(s.state) > 0.15 ? 1 : 0}`;
+          continue;
+        }
+        const isTemp =
+          id.endsWith("_temperature") ||
+          a?.unit_of_measurement === "°F" ||
+          a?.unit_of_measurement === "°C";
+        if (isTemp) {
+          const raw = Number(s.state);
+          if (Number.isFinite(raw)) {
+            sig += `;${id}=${this._heatmap ? Math.round(raw * 2) : Math.round(raw)}`;
+            continue;
+          }
         }
       }
       sig += `;${id}=${s.state}`;
@@ -577,13 +580,14 @@ class PassableHome3DCard extends LitElement {
         if (a.volume_level !== undefined) sig += `vl${Math.round(Number(a.volume_level) * 100)}`;
         if (Array.isArray(a.group_members)) sig += `gm${a.group_members.join(",")}`;
         if (a.unit_of_measurement !== undefined) sig += `u${a.unit_of_measurement}`;
-        if (
-          id === "sun.sun" &&
-          this._lightingMode === "auto" &&
-          this._previewMinutes === null &&
-          a.elevation !== undefined
-        ) {
-          sig += `e${Math.round(Number(a.elevation) * 2)}z${Math.round(Number(a.azimuth || 0) / 2)}`;
+        if (id === "sun.sun" && a.elevation !== undefined) {
+          if (isLow) {
+            if (this._lightingMode === "auto" && this._previewMinutes === null) {
+              sig += `e${Math.round(Number(a.elevation) * 2)}z${Math.round(Number(a.azimuth || 0) / 2)}`;
+            }
+          } else {
+            sig += `e${a.elevation}`;
+          }
         }
       }
     }

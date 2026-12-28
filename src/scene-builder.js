@@ -118,11 +118,11 @@ function kelvinToRGB(kelvin) {
     b = 255;
   }
   const clamp = (v) => Math.max(0, Math.min(255, v)) / 255;
-  const col = new THREE.Color(clamp(r), clamp(g), clamp(b));
-  // RGBWW warm-white dies at ~2400K-3500K render creamier/less orange to cameras & human eyes
-  if (k >= 2400 && k <= 3500) {
-    const t = Math.sin(((k - 2400) / 1100) * Math.PI);
-    col.lerp(new THREE.Color(1.0, 0.9, 0.72), 0.36 * Math.max(0.25, t));
+  const col = new THREE.Color();
+  if ("SRGBColorSpace" in THREE) {
+    col.setRGB(clamp(r), clamp(g), clamp(b), THREE.SRGBColorSpace);
+  } else {
+    col.setRGB(clamp(r), clamp(g), clamp(b));
   }
   return col;
 }
@@ -151,12 +151,29 @@ function xyToRGB(x, y) {
 function parseLightColor(stateObj) {
   if (!stateObj || stateObj.state !== "on") return new THREE.Color(0x000000);
   const attrs = stateObj.attributes || {};
-  // Prefer Kelvin curve when color_mode is color_temp (HA's synthetic rgb_color at 2700K is too orange)
+  const setSrgb = (r, g, b) => {
+    const c = new THREE.Color();
+    if ("SRGBColorSpace" in THREE) c.setRGB(r, g, b, THREE.SRGBColorSpace);
+    else c.setRGB(r, g, b);
+    return c;
+  };
+  // Prefer Kelvin curve when color_mode is color_temp (HA's synthetic rgb_color can be overly orange)
   if (attrs.color_mode === "color_temp" && Number.isFinite(attrs.color_temp_kelvin)) {
     return kelvinToRGB(attrs.color_temp_kelvin);
   }
+  if (
+    attrs.color_mode === "rgbww" &&
+    Array.isArray(attrs.rgbww_color) &&
+    attrs.rgbww_color.length === 5
+  ) {
+    const [rr, gg, bb, cw, ww] = attrs.rgbww_color;
+    const r = Math.min(1, (rr + cw * 0.98 + ww * 1.0) / 255);
+    const g = Math.min(1, (gg + cw * 0.99 + ww * 0.83) / 255);
+    const b = Math.min(1, (bb + cw * 1.0 + ww * 0.62) / 255);
+    return setSrgb(r, g, b);
+  }
   if (Array.isArray(attrs.rgb_color) && attrs.rgb_color.length === 3) {
-    return new THREE.Color(attrs.rgb_color[0] / 255, attrs.rgb_color[1] / 255, attrs.rgb_color[2] / 255);
+    return setSrgb(attrs.rgb_color[0] / 255, attrs.rgb_color[1] / 255, attrs.rgb_color[2] / 255);
   }
   if (Array.isArray(attrs.hs_color) && attrs.hs_color.length === 2) {
     return hsToRGB(attrs.hs_color[0], attrs.hs_color[1]);
@@ -173,12 +190,15 @@ function parseLightColor(stateObj) {
   return kelvinToRGB(2850);
 }
 
-// Push pale/pastel light colors toward a vivid hue so tinted lights read as colored (not white) on screen
-function vividColor(col) {
+// Gently lift saturation only for vivid RGB/HS/XY colors; never crush color_temp or near-white lights to yellow
+function vividColor(col, stateObj = null) {
+  if (stateObj?.attributes?.color_mode === "color_temp") {
+    return col.clone();
+  }
   const hsl = { h: 0, s: 0, l: 0 };
   col.getHSL(hsl);
-  if (hsl.s < 0.12) return col.clone();
-  return new THREE.Color().setHSL(hsl.h, Math.min(1, hsl.s * 1.7 + 0.1), Math.min(hsl.l, 0.5));
+  if (hsl.s < 0.25) return col.clone();
+  return new THREE.Color().setHSL(hsl.h, Math.min(1, hsl.s * 1.18), hsl.l);
 }
 
 function getLightBrightness(stateObj) {
@@ -625,8 +645,8 @@ export class HouseScene {
     this._buildCameraPins();
     if (this.options.quality === "low") {
       this._downgradeMaterialsForLowQuality();
+      this._mergeStaticMeshes();
     }
-    this._mergeStaticMeshes();
     this._initFadeBindings();
   }
 
@@ -1884,7 +1904,15 @@ export class HouseScene {
         pos: [6.0, 7.2, 14.0],
         radius: 34,
         decay: 1.38,
-        scale: 0.48,
+        scale: 0.42,
+      },
+      {
+        entity_id: "light.light_string_right_side",
+        isWled: true,
+        pos: [21.5, 9.0, 4.5],
+        radius: 30,
+        decay: 1.38,
+        scale: 0.42,
       },
     ];
     for (const ep of extPools) {
@@ -4041,16 +4069,37 @@ export class HouseScene {
           washH: 9.2,
           minY: -1.15,
         },
-        // Playroom right eave (9 pucks, Photos 1-4; unlit upper right gable omitted to match photos)
+        // Playroom right eave (9 pucks)
         {
           pts: [[23.82, 8.24, 11.95], [23.82, 8.24, -1.75]],
           spacing: 1.7,
           count: 9,
           normal: [1, 0],
           wallCoord: 23.295,
-          washW: 6.2,
-          washH: 9.4,
-          minY: -2.2,
+          washW: 6.0,
+          washH: 9.2,
+          minY: -1.15,
+        },
+        // Right Gambrel Gable Rake (front slope -> peak -> back slope, mirroring left gable)
+        {
+          pts: [
+            [15.06, 9.25, 13.3],
+            [15.06, 20.55, 6.95],
+            [15.06, 24.32, 0.05],
+            [15.06, 20.55, -6.85],
+            [15.06, 9.25, -13.2],
+          ],
+          spacing: 1.85,
+          normal: [1, 0],
+          wallCoord: 14.433,
+          washW: 6.8,
+          washH: 13.2,
+          minYFn: (_x, z) => {
+            if (z < -3.05 || z > 13.25) return -1.05;
+            if (z < 1.45) return 8.75 + ((z + 3.05) / 4.5) * 2.35;
+            if (z > 8.7) return 8.75 + ((13.2 - z) / 4.5) * 2.35;
+            return 11.1;
+          },
         },
       ],
       0.15,
@@ -5898,9 +5947,10 @@ export class HouseScene {
   }
 
   _setInteriorGroupsVisible(visible) {
+    const vis = this.options.quality === "low" ? Boolean(visible) : true;
     for (let i = 0; i < 3; i++) {
       const ig = this.floorInteriorGroups[i];
-      if (ig) ig.visible = Boolean(visible);
+      if (ig) ig.visible = vis;
     }
   }
 
@@ -6330,22 +6380,21 @@ export class HouseScene {
     const b = cfg.brightness;
     const bulbK = (0.28 + 0.92 * b) * (isNight ? 1.0 : isDusk ? 0.88 : 0.72);
     const haloK = (isNight ? 0.52 : isDusk ? 0.28 : 0.05) * b;
-    const washK = (isNight ? 1.42 : isDusk ? 0.72 : 0.12) * b;
+    const washK = (isNight ? 1.22 : isDusk ? 0.68 : 0.12) * b;
     for (let i = 0; i < run.count; i++) {
       if (cfg.kind === "solid" || !animate) {
         tmp.copy(cfg.palette[0]);
       } else {
         wledBulbColor(cfg, i, run.count, tSec, tmp);
       }
-      // Slight white core blend so physical LED pucks gleam crisply like Photos 1, 5 & 7
-      tmp2.copy(tmp).lerp(white, 0.30).multiplyScalar(bulbK);
+      // Slight white core blend so physical LED pucks gleam crisply while keeping true hue/Kelvin
+      tmp2.copy(tmp).lerp(white, 0.22).multiplyScalar(bulbK);
       bulbs.setColorAt(i, tmp2);
       if (halos) {
         tmp2.copy(tmp).multiplyScalar(haloK);
         halos.setColorAt(i, tmp2);
       }
-      // Warm brick bounce tint so additive wash blends warmly on red brick like Photos 1, 5 & 7
-      tmp2.copy(tmp).multiplyScalar(washK * 0.92);
+      tmp2.copy(tmp).multiplyScalar(washK);
       wash.setColorAt(i, tmp2);
     }
     bulbs.instanceColor.needsUpdate = true;
@@ -6584,12 +6633,12 @@ export class HouseScene {
       if (!on) continue;
       if (fx.isExterior) {
         if (isExt) {
-          candidates.push({ fx, col, bright, score: bright * fx.scale * (isNight ? 1.25 : 0.5) });
+          candidates.push({ fx, col, bright, state: s, score: bright * fx.scale * (isNight ? 1.25 : 0.5) });
         }
       } else {
         const fg = this.floorGroups[fx.floorIndex];
         if (fg && fg.visible && !isExt) {
-          candidates.push({ fx, col, bright, score: bright * fx.scale });
+          candidates.push({ fx, col, bright, state: s, score: bright * fx.scale });
         }
       }
     }
@@ -6603,12 +6652,12 @@ export class HouseScene {
         pl.intensity = 0;
         continue;
       }
-      const { fx, col, bright } = pick;
+      const { fx, col, bright, state: pickState } = pick;
       const wy = fx.isExterior
         ? fx.localPos.y
         : (this.floorGroups[fx.floorIndex]?.position.y || 0) + fx.localPos.y;
       pl.position.set(fx.localPos.x, wy, fx.localPos.z);
-      pl.color.copy(fx.isExterior ? vividColor(col) : col);
+      pl.color.copy(fx.isExterior ? vividColor(col, pickState) : col);
       pl.distance = fx.radius;
       pl.decay = fx.decay || 1.65;
       {
@@ -6623,7 +6672,7 @@ export class HouseScene {
         ? resolveEntityState(states, ext.entity_id, ext.fallback_ids)
         : states[ext.entity_id];
       const on = s && s.state === "on";
-      const col = on ? vividColor(parseLightColor(s)) : new THREE.Color(0x000000);
+      const col = on ? vividColor(parseLightColor(s), s) : new THREE.Color(0x000000);
       const bright = on ? getLightBrightness(s) : 0;
       const mx = Math.max(col.r, col.g, col.b, 0.001);
       const nrm = new THREE.Color(col.r / mx, col.g / mx, col.b / mx);
@@ -6645,13 +6694,14 @@ export class HouseScene {
       }
     }
 
-    // 3a. Enclosed Front Porch Vestibule warm lantern glow (Photos 2-7)
+    // 3a. Enclosed Front Porch Vestibule lantern glow matching light.front_porch color/temp
     if (this.porchGlassMat) {
       const porchState = states["light.front_porch"];
       const porchOn = Boolean(porchState && porchState.state === "on");
       if (porchOn && (isNight || isDusk)) {
-        this.porchGlassMat.color.setHex(0xffcf8a);
-        this.porchGlassMat.emissive.copy(parseLightColor(porchState));
+        const porchCol = parseLightColor(porchState);
+        this.porchGlassMat.color.copy(porchCol);
+        this.porchGlassMat.emissive.copy(porchCol);
         this.porchGlassMat.emissiveIntensity =
           (isNight ? 1.05 : 0.42) * getLightBrightness(porchState);
         this.porchGlassMat.opacity = isNight ? 0.86 : 0.64;
@@ -6845,8 +6895,10 @@ export class HouseScene {
       }
 
       const ev9Pose = DRIVEWAY_STALLS[ev9StallKey];
+      const ev9BackedIn = Boolean(plugged || charging);
       ev9.group.position.set(ev9Pose.x, ev9Pose.y, ev9Pose.z);
-      ev9.group.rotation.y = ev9Pose.rotY;
+      // 0 = backed in (front facing +Z street, right-rear charge port near charger); Math.PI = front-first
+      ev9.group.rotation.y = ev9BackedIn ? 0 : Math.PI;
       ev9.group.visible = Boolean(this.showVehicles && ev9Present);
 
       const hvacOn = states["binary_sensor.ev9_air_conditioner"]?.state === "on";
@@ -6867,7 +6919,7 @@ export class HouseScene {
       this._evConnected = Boolean(this.showVehicles && ev9Present && plugged);
       this._evCharging = Boolean(this._evConnected && charging);
       if (this._evConnected) {
-        ev9.group.updateMatrixWorld();
+        ev9.group.updateMatrixWorld(true);
         this._evTargetWorld.copy(ev9.chargePortLocal).applyMatrix4(ev9.group.matrixWorld);
       }
       if (this._evCable) {
