@@ -30,6 +30,7 @@ import {
   computeSunPosition,
   buildKiaEV9,
   buildToyotaTacoma,
+  buildSpanDrivePlugMesh,
   buildEVChargingCable,
   buildCompassAndSunArc,
   buildCameraFovCones,
@@ -603,6 +604,7 @@ export class HouseScene {
     this._forest = null;
     this._vehicles = null;
     this._evCable = null;
+    this._spanDockedPlug = null;
     this._compass = null;
     this._fovCones = null;
     this._solarStreak = null;
@@ -613,6 +615,7 @@ export class HouseScene {
     this._evCharging = false;
     this._evConnected = false;
     this._evTargetWorld = new THREE.Vector3(-15.8, 1.6, 18.0);
+    this._evMatrixWorld = new THREE.Matrix4();
     this._cameraAlertActive = false;
     this._weatherKind = "clear";
     this._lastSunInfo = { elevation: 35, azimuth: 190, sunriseMin: 432, sunsetMin: 976, isNight: false, isDusk: false };
@@ -749,6 +752,12 @@ export class HouseScene {
         map: this.textures.wood,
         roughness: 0.78,
         metalness: 0.02,
+      }),
+      mudStepTread: new THREE.MeshStandardMaterial({
+        map: this.textures.wood,
+        color: 0x523728,
+        roughness: 0.72,
+        metalness: 0.03,
       }),
       redDeckBase: new THREE.MeshStandardMaterial({
         color: 0x7c342b,
@@ -1034,6 +1043,7 @@ export class HouseScene {
     if (this._vehicles?.ev9?.group) protectedAncestors.add(this._vehicles.ev9.group);
     if (this._vehicles?.tacoma?.group) protectedAncestors.add(this._vehicles.tacoma.group);
     if (this._evCable?.group) protectedAncestors.add(this._evCable.group);
+    if (this._spanDockedPlug) protectedAncestors.add(this._spanDockedPlug);
     if (this._compass?.group) protectedAncestors.add(this._compass.group);
     if (this._fovCones?.cones) {
       for (const c of this._fovCones.cones) {
@@ -2134,6 +2144,51 @@ export class HouseScene {
               );
               gR.position.set(opMid + opW * 0.23, doorH * 0.52, 0);
               group.add(gL, gR);
+            } else if (floor.index === 1 && op.area_id === "mudroom" && op.entry) {
+              // Photo-matched 9-lite (3x3) mudroom door with crisp white muntin grid & dual lower raised panels
+              const liteW = opW * 0.56;
+              const liteH = doorH * 0.36;
+              const liteCY = doorH * 0.67;
+              const lite = new THREE.Mesh(
+                new THREE.BoxGeometry(liteW, liteH, 0.2),
+                this.mats.glass
+              );
+              lite.position.set(opMid, liteCY, 0);
+              group.add(lite);
+
+              const barThick = 0.045;
+              const barDepth = 0.22;
+              for (const f of [-1 / 6, 1 / 6]) {
+                const vBar = new THREE.Mesh(
+                  new THREE.BoxGeometry(barThick, liteH, barDepth),
+                  this.mats.trim
+                );
+                vBar.position.set(opMid + f * liteW, liteCY, 0);
+                const hBar = new THREE.Mesh(
+                  new THREE.BoxGeometry(liteW, barThick, barDepth),
+                  this.mats.trim
+                );
+                hBar.position.set(opMid, liteCY + f * liteH, 0);
+                group.add(vBar, hBar);
+              }
+              // Two subtle lower panel trim frames matching exterior photo
+              const pnlZ = isExternal ? (extOnPosZ ? 0.085 : -0.085) : 0.085;
+              const pnlW = opW * 0.24;
+              const pnlH = doorH * 0.30;
+              const pnlCY = doorH * 0.26;
+              for (const sgn of [-1, 1]) {
+                const px = opMid + sgn * (opW * 0.17);
+                const frameT = 0.05;
+                const fTop = new THREE.Mesh(new THREE.BoxGeometry(pnlW, frameT, 0.03), this.mats.trim);
+                fTop.position.set(px, pnlCY + pnlH / 2, pnlZ);
+                const fBot = fTop.clone();
+                fBot.position.y = pnlCY - pnlH / 2;
+                const fL = new THREE.Mesh(new THREE.BoxGeometry(frameT, pnlH, 0.03), this.mats.trim);
+                fL.position.set(px - pnlW / 2, pnlCY, pnlZ);
+                const fR = fL.clone();
+                fR.position.x = px + pnlW / 2;
+                group.add(fTop, fBot, fL, fR);
+              }
             } else {
               const lite = new THREE.Mesh(
                 new THREE.BoxGeometry(opW * 0.55, doorH * 0.34, 0.2),
@@ -3627,12 +3682,68 @@ export class HouseScene {
       })
     );
 
-    // White steps outside Mudroom entry door
-    for (let s = 0; s < 2; s++) {
-      const mStep = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.5, 1.0), this.mats.trim);
-      mStep.position.set(-18.0, -0.3 - s * 0.45, 2.4 + s * 0.9);
-      mStep.receiveShadow = true;
-      g.add(mStep);
+    // Photo-matched Mudroom base skirt, corner trim, door casing & wrap-around 2-step stairs
+    // Reference outer faces: brick x=-14.779, mudroom left siding x=-21.014, front siding z=2.179, driveway y=-1.08
+    const mudCast = this.options.quality !== "low";
+
+    // White base skirt / watertable fascia wrapping foundation below siding
+    const mudFrontSkirt = new THREE.Mesh(new THREE.BoxGeometry(6.28, 1.18, 0.10), this.mats.trim);
+    mudFrontSkirt.position.set(-17.92, -0.51, 2.19);
+    mudFrontSkirt.receiveShadow = true;
+    const mudLeftSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.18, 7.09), this.mats.trim);
+    mudLeftSkirt.position.set(-21.01, -0.51, -1.305);
+    mudLeftSkirt.receiveShadow = true;
+    g.add(mudFrontSkirt, mudLeftSkirt);
+
+    // White vertical corner trim boards & mudroom door exterior casing
+    const mudCornerFL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 8.55, 0.09), this.mats.trim);
+    mudCornerFL.position.set(-20.84, 4.275, 2.20);
+    const mudCornerSide = new THREE.Mesh(new THREE.BoxGeometry(0.09, 8.55, 0.42), this.mats.trim);
+    mudCornerSide.position.set(-21.04, 4.275, 2.00);
+    const mudCornerFR = new THREE.Mesh(new THREE.BoxGeometry(0.38, 8.55, 0.09), this.mats.trim);
+    mudCornerFR.position.set(-14.97, 4.275, 2.20);
+    const mudDoorTrimL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 6.72, 0.10), this.mats.trim);
+    mudDoorTrimL.position.set(-19.46, 3.36, 2.20);
+    const mudDoorTrimR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 6.72, 0.10), this.mats.trim);
+    mudDoorTrimR.position.set(-16.57, 3.36, 2.20);
+    const mudDoorTrimTop = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.34, 0.11), this.mats.trim);
+    mudDoorTrimTop.position.set(-18.01, 6.84, 2.20);
+    const mudThreshold = new THREE.Mesh(new THREE.BoxGeometry(3.22, 0.28, 0.20), this.mats.trim);
+    mudThreshold.position.set(-18.01, -0.08, 2.28);
+    mudThreshold.receiveShadow = true;
+    g.add(mudCornerFL, mudCornerSide, mudCornerFR, mudDoorTrimL, mudDoorTrimR, mudDoorTrimTop, mudThreshold);
+
+    // Top Step (upper box step): white riser + 2 dark espresso-brown bullnose deck planks
+    const topRiser = new THREE.Mesh(new THREE.BoxGeometry(5.07, 0.35, 1.12), this.mats.trim);
+    topRiser.position.set(-17.315, -0.475, 2.74);
+    topRiser.castShadow = mudCast;
+    topRiser.receiveShadow = true;
+    g.add(topRiser);
+
+    for (const tz of [2.4725, 3.0775]) {
+      const topPlank = new THREE.Mesh(new THREE.BoxGeometry(5.14, 0.10, 0.585), this.mats.mudStepTread);
+      topPlank.position.set(-17.35, -0.25, tz);
+      topPlank.castShadow = mudCast;
+      topPlank.receiveShadow = true;
+      g.add(topPlank);
+    }
+
+    // Bottom Step (wrap-around L-shaped lower box step): white riser + dark espresso-brown bullnose planks
+    const botRiser = new THREE.Mesh(new THREE.BoxGeometry(6.57, 0.36, 2.24), this.mats.trim);
+    botRiser.position.set(-18.065, -0.92, 3.30);
+    botRiser.castShadow = mudCast;
+    botRiser.receiveShadow = true;
+    g.add(botRiser);
+
+    // 4 composite deck planks across z=2.18..4.49 with subtle 0.02 ft groove seams
+    const botPlankZ = [2.46, 3.035, 3.615, 4.205];
+    const botPlankD = [0.555, 0.555, 0.56, 0.57];
+    for (let i = 0; i < botPlankZ.length; i++) {
+      const botPlank = new THREE.Mesh(new THREE.BoxGeometry(6.64, 0.10, botPlankD[i]), this.mats.mudStepTread);
+      botPlank.position.set(-18.10, -0.69, botPlankZ[i]);
+      botPlank.castShadow = mudCast;
+      botPlank.receiveShadow = true;
+      g.add(botPlank);
     }
 
     // Concrete foundation plinth flush under left Mudroom & Downstairs Bath wing (zero protruding ledge!)
@@ -3645,10 +3756,10 @@ export class HouseScene {
     frontCrawlFoundation.position.set(7.95, -4.09, 9.08);
     g.add(frontCrawlFoundation);
 
-    // Photo-accurate Tesla Powerwall 3 & SPAN Drive EV Charger on left Mudroom siding wall (x = -20.66)
+    // Photo-accurate Tesla Powerwall 3 & SPAN Drive EV Charger mounted cleanly outside left Mudroom siding (x = -21.014)
     const pwGroup = new THREE.Group();
-    const pwHeatsink = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.62, 2.08), this.mats.stainless);
-    pwHeatsink.position.set(-20.78, 2.25, -1.4);
+    const pwHeatsink = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.62, 2.08), this.mats.stainless);
+    pwHeatsink.position.set(-21.10, 2.25, -1.4);
     const pwFaceMat = new THREE.MeshStandardMaterial({
       map: this.textures.powerwallFace,
       roughness: 0.22,
@@ -3660,27 +3771,27 @@ export class HouseScene {
       this.mats.powerwall, this.mats.powerwall,
     ];
     const pwBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.70, 2.16), pwBodyMats);
-    pwBox.position.set(-20.98, 2.25, -1.4);
+    pwBox.position.set(-21.30, 2.25, -1.4);
     const pwLedMat = new THREE.MeshStandardMaterial({
       color: 0x22c55e,
       emissive: new THREE.Color(0x22c55e),
       emissiveIntensity: 0.85,
     });
     const pwLed = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.06), pwLedMat);
-    pwLed.position.set(-21.14, 2.25, -0.34);
+    pwLed.position.set(-21.46, 2.25, -0.34);
     pwGroup.add(pwHeatsink, pwBox, pwLed);
     this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall 3", "battery", pwLedMat, "powerwall");
 
-    // Grey PVC conduit connecting Powerwall 3 to SPAN Drive charger
+    // Grey PVC conduit connecting Powerwall 3 to SPAN Drive charger along exterior siding
     const condH = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.45, 8), this.mats.concrete);
     condH.rotation.x = Math.PI / 2;
-    condH.position.set(-20.76, 0.72, -0.05);
+    condH.position.set(-21.06, 0.72, -0.05);
     const condV = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.95, 8), this.mats.concrete);
-    condV.position.set(-20.76, 1.65, 0.65);
+    condV.position.set(-21.06, 1.65, 0.65);
 
-    // SPAN Drive EV Charger with wordmark faceplate & coiled matte-black J1772 cable
-    const evBack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.55, 0.72), this.mats.darkMetal);
-    evBack.position.set(-20.80, 3.25, 0.65);
+    // SPAN Drive EV Charger with wordmark faceplate, lower holster bay & docked J1772 plug/cable
+    const evBack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.62, 0.68), this.mats.darkMetal);
+    evBack.position.set(-21.13, 3.22, 0.65);
     const evFaceMat = new THREE.MeshStandardMaterial({
       map: this.textures.spanFace,
       roughness: 0.24,
@@ -3691,24 +3802,29 @@ export class HouseScene {
       this.mats.powerwall, this.mats.powerwall,
       this.mats.powerwall, this.mats.powerwall,
     ];
-    const evBox = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.38, 0.62), evMats);
-    evBox.position.set(-20.96, 3.30, 0.65);
+    const evBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.38, 0.58), evMats);
+    evBox.position.set(-21.27, 3.32, 0.65);
     const evLedMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       emissive: new THREE.Color(0x38bdf8),
       emissiveIntensity: 0.15,
     });
-    const evLed = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.36), evLedMat);
-    evLed.position.set(-21.05, 2.74, 0.65);
-    // Coiled black charging cable wrapped around charger body
-    const cable1 = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.055, 8, 22), this.mats.darkMetal);
+    const evLed = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.30), evLedMat);
+    evLed.position.set(-21.34, 2.66, 0.65);
+    // Inner static cable wrap around charger body
+    const cable1 = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.052, 8, 22), this.mats.darkMetal);
     cable1.rotation.y = Math.PI / 2;
-    cable1.position.set(-20.84, 3.18, 0.65);
+    cable1.position.set(-21.15, 3.16, 0.65);
+    // Docked SPAN Drive J1772 plug handle & outer coiled loop (hidden while connected to EV9)
+    this._spanDockedPlug = new THREE.Group();
+    const dockedPlugObj = buildSpanDrivePlugMesh({ includeOpenFlap: false });
+    dockedPlugObj.group.position.set(-21.26, 2.52, 0.65);
     const cable2 = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.05, 8, 22), this.mats.darkMetal);
     cable2.rotation.y = Math.PI / 2;
-    cable2.position.set(-20.92, 3.12, 0.68);
+    cable2.position.set(-21.21, 3.10, 0.68);
+    this._spanDockedPlug.add(dockedPlugObj.group, cable2);
     this._registerDevice(evBox, "binary_sensor.span_panel_drive_car_charger_charging", "SPAN Drive EV Charger", "binary_active", evLedMat, "ev_charger");
-    g.add(pwGroup, condH, condV, evBack, evBox, evLed, cable1, cable2);
+    g.add(pwGroup, condH, condV, evBack, evBox, evLed, cable1, this._spanDockedPlug);
 
     // 14. Exterior light fixtures
     this._addExteriorLightFixtures(g, porchX, porchZ, mainMinX, mainMaxX, mainMinZ, mainMaxZ, soffitY);
@@ -4446,15 +4562,15 @@ export class HouseScene {
     driveway.receiveShadow = true;
     g.add(driveway);
 
-    // Concrete walkway connecting the mudroom steps (z = 4.1) directly to Whittier St sidewalk (z = 24.6)
-    const mudWalkway = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.22, 20.5), this.mats.concrete);
-    mudWalkway.position.set(-17.1, -1.16, 14.35);
+    // Concrete walkway flush against mudroom bottom step riser (z = 4.42) connecting to Whittier St sidewalk (z = 24.60)
+    const mudWalkway = new THREE.Mesh(new THREE.BoxGeometry(3.80, 0.22, 20.18), this.mats.concrete);
+    mudWalkway.position.set(-16.95, -1.16, 14.51);
     mudWalkway.receiveShadow = true;
     g.add(mudWalkway);
     const seamMat = new THREE.MeshStandardMaterial({ color: 0x8f8c84, roughness: 0.95 });
-    for (let sz = 6.6; sz <= 23.0; sz += 3.2) {
-      const seam = new THREE.Mesh(new THREE.BoxGeometry(3.36, 0.02, 0.06), seamMat);
-      seam.position.set(-17.1, -1.045, sz);
+    for (let sz = 7.2; sz <= 23.0; sz += 3.2) {
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(3.81, 0.02, 0.06), seamMat);
+      seam.position.set(-16.95, -1.045, sz);
       g.add(seam);
     }
 
@@ -6421,7 +6537,7 @@ export class HouseScene {
     }
     if (isExt) {
       if (this._evCable && this._evConnected) {
-        this._evCable.update(true, this._evCharging, this._evTargetWorld, t);
+        this._evCable.update(true, this._evCharging, this._evTargetWorld, t, this._evMatrixWorld);
         if (this._evCharging) any = true;
       }
       if (this._solarStreak && this._solarRatio > 0.02 && !this._lastSunInfo.isNight) {
@@ -6920,10 +7036,20 @@ export class HouseScene {
       this._evCharging = Boolean(this._evConnected && charging);
       if (this._evConnected) {
         ev9.group.updateMatrixWorld(true);
+        this._evMatrixWorld.copy(ev9.group.matrixWorld);
         this._evTargetWorld.copy(ev9.chargePortLocal).applyMatrix4(ev9.group.matrixWorld);
       }
+      if (this._spanDockedPlug) {
+        this._spanDockedPlug.visible = !this._evConnected;
+      }
       if (this._evCable) {
-        this._evCable.update(this._evConnected, this._evCharging, this._evTargetWorld, performance.now() / 1000);
+        this._evCable.update(
+          this._evConnected,
+          this._evCharging,
+          this._evTargetWorld,
+          performance.now() / 1000,
+          this._evMatrixWorld
+        );
       }
     }
 

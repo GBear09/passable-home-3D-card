@@ -46201,14 +46201,14 @@ if (hmActive) {
 
 // src/vehicles-and-env.js
 var DRIVEWAY_STALLS = Object.freeze({
-  inner_charger: { x: -22.9, y: -1.08, z: 12.6, rotY: Math.PI },
-  // EV9 clear of mudroom concrete walkway
+  inner_charger: { x: -22.9, y: -1.08, z: 14.2, rotY: Math.PI },
+  // EV9 clears wrap-around mudroom step (z=4.49) & walkway (x=-18.85), ~2.0ft from sidewalk, ~3.06ft from Tacoma
   outer_shed: { x: -32.3, y: -1.08, z: -1.5, rotY: 0 },
   // Tacoma ~3.1ft from EV9, ~2.1ft from fence
   front_street: { x: -32.3, y: -1.08, z: 16.2, rotY: 0 }
   // optional tandem front spot
 });
-var SPAN_CHARGER_PORT = new Vector3(-20.96, 2.85, 0.65);
+var SPAN_CHARGER_PORT = new Vector3(-21.24, 2.5, 0.65);
 function resolveSeason(mode = "auto", now2 = /* @__PURE__ */ new Date()) {
   if (mode && mode !== "auto") return mode;
   const m = now2.getMonth();
@@ -46815,12 +46815,123 @@ function buildToyotaTacoma(registerDevice, quality = "auto") {
   }
   return { group: g };
 }
+function buildSpanDrivePlugMesh({ includeOpenFlap = false } = {}) {
+  const g = new Group();
+  g.name = "span_drive_plug_handle";
+  const bodyMat = new MeshStandardMaterial({
+    color: 1711394,
+    roughness: 0.44,
+    metalness: 0.18
+  });
+  const gripMat = new MeshStandardMaterial({
+    color: 2764599,
+    roughness: 0.56,
+    metalness: 0.12
+  });
+  const bootMat = new MeshStandardMaterial({
+    color: 1316636,
+    roughness: 0.78,
+    metalness: 0.05
+  });
+  const collar = new Mesh(
+    new CylinderGeometry(0.115, 0.125, 0.24, 14),
+    bodyMat
+  );
+  collar.rotation.z = Math.PI / 2;
+  collar.position.set(-0.08, 0, 0);
+  collar.castShadow = true;
+  g.add(collar);
+  const handleCurve = new CatmullRomCurve3(
+    [
+      new Vector3(-0.12, 0, 0),
+      new Vector3(-0.42, -0.02, 0),
+      new Vector3(-0.72, -0.14, 0),
+      new Vector3(-0.92, -0.44, 0),
+      new Vector3(-1.02, -0.74, 0)
+    ],
+    false,
+    "centripetal",
+    0.5
+  );
+  const handleGeo = new TubeGeometry(handleCurve, 18, 0.115, 10, false);
+  const handle = new Mesh(handleGeo, bodyMat);
+  handle.scale.set(1, 1, 0.8);
+  handle.castShadow = true;
+  handle.receiveShadow = true;
+  g.add(handle);
+  const gripCurve = new CatmullRomCurve3(
+    [
+      new Vector3(-0.18, -0.03, 0),
+      new Vector3(-0.44, -0.05, 0),
+      new Vector3(-0.71, -0.17, 0),
+      new Vector3(-0.9, -0.47, 0),
+      new Vector3(-0.99, -0.75, 0)
+    ],
+    false,
+    "centripetal",
+    0.5
+  );
+  const gripMesh = new Mesh(
+    new TubeGeometry(gripCurve, 16, 0.095, 8, false),
+    gripMat
+  );
+  gripMesh.scale.set(1, 1, 0.72);
+  g.add(gripMesh);
+  const latch = new Mesh(new BoxGeometry(0.32, 0.075, 0.1), gripMat);
+  latch.position.set(-0.44, 0.125, 0);
+  latch.rotation.z = -0.12;
+  g.add(latch);
+  const latchTab = new Mesh(new BoxGeometry(0.1, 0.05, 0.08), gripMat);
+  latchTab.position.set(-0.28, 0.115, 0);
+  latchTab.rotation.z = -0.08;
+  g.add(latchTab);
+  const boot = new Mesh(
+    new CylinderGeometry(0.092, 0.068, 0.26, 12),
+    bootMat
+  );
+  boot.position.set(-1.05, -0.85, 0);
+  boot.rotation.z = -0.26;
+  boot.castShadow = true;
+  g.add(boot);
+  const ribRadii = [0.088, 0.081, 0.074];
+  const ribOffsets = [0.065, 0, -0.065];
+  for (let i = 0; i < ribRadii.length; i++) {
+    const rib = new Mesh(
+      new TorusGeometry(ribRadii[i], 0.014, 6, 12),
+      bootMat
+    );
+    rib.position.set(
+      -1.05 + Math.sin(0.26) * ribOffsets[i],
+      -0.85 + Math.cos(0.26) * ribOffsets[i],
+      0
+    );
+    rib.rotation.x = Math.PI / 2;
+    rib.rotation.y = 0.26;
+    g.add(rib);
+  }
+  if (includeOpenFlap) {
+    const flapMat = new MeshStandardMaterial({
+      color: 856085,
+      roughness: 0.2,
+      metalness: 0.55
+    });
+    const flap = new Mesh(new BoxGeometry(0.46, 0.04, 0.56), flapMat);
+    flap.position.set(-0.22, 0.25, 0);
+    flap.rotation.z = -0.18;
+    flap.castShadow = true;
+    g.add(flap);
+  }
+  return {
+    group: g,
+    cableExitLocal: new Vector3(-1.08, -0.96, 0)
+  };
+}
 function buildEVChargingCable(parent) {
   const cableGroup = new Group();
   cableGroup.visible = false;
   const cableMat = new MeshStandardMaterial({
-    color: 1976635,
-    roughness: 0.72,
+    color: 1448222,
+    roughness: 0.68,
     metalness: 0.12
   });
   const pulseMat = new MeshBasicMaterial({
@@ -46828,42 +46939,77 @@ function buildEVChargingCable(parent) {
     transparent: true,
     opacity: 0.95
   });
+  const plug = buildSpanDrivePlugMesh({ includeOpenFlap: true });
+  cableGroup.add(plug.group);
   const pulseNodes = [];
-  const pulseGeo = new SphereGeometry(0.24, 8, 8);
-  for (let i = 0; i < 6; i++) {
+  const pulseGeo = new SphereGeometry(0.15, 8, 8);
+  for (let i = 0; i < 8; i++) {
     const m = new Mesh(pulseGeo, pulseMat);
     m.visible = false;
     cableGroup.add(m);
     pulseNodes.push(m);
   }
+  const rotMat = new Matrix4();
   let tubeMesh = null;
   let curve = null;
   let lastTargetKey = "";
-  const rebuild = (endWorldPos) => {
-    const key = `${endWorldPos.x.toFixed(2)},${endWorldPos.y.toFixed(2)},${endWorldPos.z.toFixed(2)}`;
+  const rebuild = (endWorldPos, ev9MatrixWorld) => {
+    plug.group.position.copy(endWorldPos);
+    if (ev9MatrixWorld) {
+      rotMat.extractRotation(ev9MatrixWorld);
+      plug.group.quaternion.setFromRotationMatrix(rotMat);
+    } else {
+      plug.group.quaternion.identity();
+    }
+    plug.group.updateMatrixWorld(true);
+    const toWorld = (lx, ly, lz) => {
+      if (ev9MatrixWorld) {
+        return new Vector3(lx, ly, lz).applyMatrix4(ev9MatrixWorld);
+      }
+      return new Vector3(
+        endWorldPos.x + (lx + 3.24),
+        endWorldPos.y + (ly - 2.75),
+        endWorldPos.z + (lz + 5.05)
+      );
+    };
+    const p3 = toWorld(-4.25, 0.16, -9.2);
+    const key = `${endWorldPos.x.toFixed(2)},${endWorldPos.y.toFixed(2)},${endWorldPos.z.toFixed(2)}|${p3.x.toFixed(2)},${p3.z.toFixed(2)}`;
     if (key === lastTargetKey && tubeMesh) return;
     lastTargetKey = key;
     if (tubeMesh) {
       cableGroup.remove(tubeMesh);
       tubeMesh.geometry.dispose();
     }
+    const bootWorld = plug.cableExitLocal.clone().applyMatrix4(plug.group.matrixWorld);
     const p0 = SPAN_CHARGER_PORT.clone();
-    const p1 = p0.clone().lerp(endWorldPos, 0.28);
-    p1.y = -0.35;
-    const p2 = p0.clone().lerp(endWorldPos, 0.72);
-    p2.y = -0.45;
-    const p3 = endWorldPos.clone();
-    curve = new CatmullRomCurve3([p0, p1, p2, p3]);
-    tubeMesh = new Mesh(new TubeGeometry(curve, 24, 0.11, 6, false), cableMat);
+    const p1 = new Vector3(-21.55, 0.75, 1.05);
+    const p1b = p3.z < 1.5 ? new Vector3(-22.35, -0.7, -0.1) : new Vector3(-22.25, -0.7, 1.75);
+    const p2 = p3.z < 1.5 ? new Vector3(-24.5, -0.92, -1.5) : new Vector3(-23.45, -0.92, 2.75);
+    const p4 = toWorld(-4.7, 0.16, -6.9);
+    const p5 = toWorld(-4.72, 0.16, -4.3);
+    const p6 = toWorld(-4.48, 0.85, -4.62);
+    const p7 = bootWorld;
+    curve = new CatmullRomCurve3(
+      [p0, p1, p1b, p2, p3, p4, p5, p6, p7],
+      false,
+      "centripetal",
+      0.5
+    );
+    tubeMesh = new Mesh(
+      new TubeGeometry(curve, 56, 0.082, 8, false),
+      cableMat
+    );
+    tubeMesh.castShadow = true;
+    tubeMesh.receiveShadow = true;
     cableGroup.add(tubeMesh);
   };
   parent.add(cableGroup);
   return {
     group: cableGroup,
-    update(visible, charging, endWorldPos, timeSec) {
+    update(visible, charging, endWorldPos, timeSec, ev9MatrixWorld = null) {
       cableGroup.visible = Boolean(visible);
       if (!visible) return;
-      rebuild(endWorldPos);
+      rebuild(endWorldPos, ev9MatrixWorld);
       if (!curve) return;
       for (let i = 0; i < pulseNodes.length; i++) {
         const node = pulseNodes[i];
@@ -47900,6 +48046,7 @@ var HouseScene = class {
     this._forest = null;
     this._vehicles = null;
     this._evCable = null;
+    this._spanDockedPlug = null;
     this._compass = null;
     this._fovCones = null;
     this._solarStreak = null;
@@ -47910,6 +48057,7 @@ var HouseScene = class {
     this._evCharging = false;
     this._evConnected = false;
     this._evTargetWorld = new Vector3(-15.8, 1.6, 18);
+    this._evMatrixWorld = new Matrix4();
     this._cameraAlertActive = false;
     this._weatherKind = "clear";
     this._lastSunInfo = { elevation: 35, azimuth: 190, sunriseMin: 432, sunsetMin: 976, isNight: false, isDusk: false };
@@ -48042,6 +48190,12 @@ var HouseScene = class {
         map: this.textures.wood,
         roughness: 0.78,
         metalness: 0.02
+      }),
+      mudStepTread: new MeshStandardMaterial({
+        map: this.textures.wood,
+        color: 5388072,
+        roughness: 0.72,
+        metalness: 0.03
       }),
       redDeckBase: new MeshStandardMaterial({
         color: 8139819,
@@ -48296,6 +48450,7 @@ var HouseScene = class {
     if (this._vehicles?.ev9?.group) protectedAncestors.add(this._vehicles.ev9.group);
     if (this._vehicles?.tacoma?.group) protectedAncestors.add(this._vehicles.tacoma.group);
     if (this._evCable?.group) protectedAncestors.add(this._evCable.group);
+    if (this._spanDockedPlug) protectedAncestors.add(this._spanDockedPlug);
     if (this._compass?.group) protectedAncestors.add(this._compass.group);
     if (this._fovCones?.cones) {
       for (const c of this._fovCones.cones) {
@@ -49277,6 +49432,48 @@ var HouseScene = class {
               );
               gR.position.set(opMid + opW * 0.23, doorH * 0.52, 0);
               group.add(gL, gR);
+            } else if (floor.index === 1 && op.area_id === "mudroom" && op.entry) {
+              const liteW = opW * 0.56;
+              const liteH = doorH * 0.36;
+              const liteCY = doorH * 0.67;
+              const lite = new Mesh(
+                new BoxGeometry(liteW, liteH, 0.2),
+                this.mats.glass
+              );
+              lite.position.set(opMid, liteCY, 0);
+              group.add(lite);
+              const barThick = 0.045;
+              const barDepth = 0.22;
+              for (const f of [-1 / 6, 1 / 6]) {
+                const vBar = new Mesh(
+                  new BoxGeometry(barThick, liteH, barDepth),
+                  this.mats.trim
+                );
+                vBar.position.set(opMid + f * liteW, liteCY, 0);
+                const hBar = new Mesh(
+                  new BoxGeometry(liteW, barThick, barDepth),
+                  this.mats.trim
+                );
+                hBar.position.set(opMid, liteCY + f * liteH, 0);
+                group.add(vBar, hBar);
+              }
+              const pnlZ = isExternal ? extOnPosZ ? 0.085 : -0.085 : 0.085;
+              const pnlW = opW * 0.24;
+              const pnlH = doorH * 0.3;
+              const pnlCY = doorH * 0.26;
+              for (const sgn of [-1, 1]) {
+                const px2 = opMid + sgn * (opW * 0.17);
+                const frameT = 0.05;
+                const fTop = new Mesh(new BoxGeometry(pnlW, frameT, 0.03), this.mats.trim);
+                fTop.position.set(px2, pnlCY + pnlH / 2, pnlZ);
+                const fBot = fTop.clone();
+                fBot.position.y = pnlCY - pnlH / 2;
+                const fL = new Mesh(new BoxGeometry(frameT, pnlH, 0.03), this.mats.trim);
+                fL.position.set(px2 - pnlW / 2, pnlCY, pnlZ);
+                const fR = fL.clone();
+                fR.position.x = px2 + pnlW / 2;
+                group.add(fTop, fBot, fL, fR);
+              }
             } else {
               const lite = new Mesh(
                 new BoxGeometry(opW * 0.55, doorH * 0.34, 0.2),
@@ -50556,11 +50753,55 @@ var HouseScene = class {
         darkMetalMat: this.mats.darkMetal
       })
     );
-    for (let s = 0; s < 2; s++) {
-      const mStep = new Mesh(new BoxGeometry(4.4, 0.5, 1), this.mats.trim);
-      mStep.position.set(-18, -0.3 - s * 0.45, 2.4 + s * 0.9);
-      mStep.receiveShadow = true;
-      g.add(mStep);
+    const mudCast = this.options.quality !== "low";
+    const mudFrontSkirt = new Mesh(new BoxGeometry(6.28, 1.18, 0.1), this.mats.trim);
+    mudFrontSkirt.position.set(-17.92, -0.51, 2.19);
+    mudFrontSkirt.receiveShadow = true;
+    const mudLeftSkirt = new Mesh(new BoxGeometry(0.1, 1.18, 7.09), this.mats.trim);
+    mudLeftSkirt.position.set(-21.01, -0.51, -1.305);
+    mudLeftSkirt.receiveShadow = true;
+    g.add(mudFrontSkirt, mudLeftSkirt);
+    const mudCornerFL = new Mesh(new BoxGeometry(0.42, 8.55, 0.09), this.mats.trim);
+    mudCornerFL.position.set(-20.84, 4.275, 2.2);
+    const mudCornerSide = new Mesh(new BoxGeometry(0.09, 8.55, 0.42), this.mats.trim);
+    mudCornerSide.position.set(-21.04, 4.275, 2);
+    const mudCornerFR = new Mesh(new BoxGeometry(0.38, 8.55, 0.09), this.mats.trim);
+    mudCornerFR.position.set(-14.97, 4.275, 2.2);
+    const mudDoorTrimL = new Mesh(new BoxGeometry(0.32, 6.72, 0.1), this.mats.trim);
+    mudDoorTrimL.position.set(-19.46, 3.36, 2.2);
+    const mudDoorTrimR = new Mesh(new BoxGeometry(0.32, 6.72, 0.1), this.mats.trim);
+    mudDoorTrimR.position.set(-16.57, 3.36, 2.2);
+    const mudDoorTrimTop = new Mesh(new BoxGeometry(3.26, 0.34, 0.11), this.mats.trim);
+    mudDoorTrimTop.position.set(-18.01, 6.84, 2.2);
+    const mudThreshold = new Mesh(new BoxGeometry(3.22, 0.28, 0.2), this.mats.trim);
+    mudThreshold.position.set(-18.01, -0.08, 2.28);
+    mudThreshold.receiveShadow = true;
+    g.add(mudCornerFL, mudCornerSide, mudCornerFR, mudDoorTrimL, mudDoorTrimR, mudDoorTrimTop, mudThreshold);
+    const topRiser = new Mesh(new BoxGeometry(5.07, 0.35, 1.12), this.mats.trim);
+    topRiser.position.set(-17.315, -0.475, 2.74);
+    topRiser.castShadow = mudCast;
+    topRiser.receiveShadow = true;
+    g.add(topRiser);
+    for (const tz of [2.4725, 3.0775]) {
+      const topPlank = new Mesh(new BoxGeometry(5.14, 0.1, 0.585), this.mats.mudStepTread);
+      topPlank.position.set(-17.35, -0.25, tz);
+      topPlank.castShadow = mudCast;
+      topPlank.receiveShadow = true;
+      g.add(topPlank);
+    }
+    const botRiser = new Mesh(new BoxGeometry(6.57, 0.36, 2.24), this.mats.trim);
+    botRiser.position.set(-18.065, -0.92, 3.3);
+    botRiser.castShadow = mudCast;
+    botRiser.receiveShadow = true;
+    g.add(botRiser);
+    const botPlankZ = [2.46, 3.035, 3.615, 4.205];
+    const botPlankD = [0.555, 0.555, 0.56, 0.57];
+    for (let i = 0; i < botPlankZ.length; i++) {
+      const botPlank = new Mesh(new BoxGeometry(6.64, 0.1, botPlankD[i]), this.mats.mudStepTread);
+      botPlank.position.set(-18.1, -0.69, botPlankZ[i]);
+      botPlank.castShadow = mudCast;
+      botPlank.receiveShadow = true;
+      g.add(botPlank);
     }
     const mudFoundation = makeTiledBox(6.5, 3.6, 12.6, this.mats.concrete, 4, false);
     mudFoundation.position.set(-17.55, -1.75, -4.4);
@@ -50569,8 +50810,8 @@ var HouseScene = class {
     frontCrawlFoundation.position.set(7.95, -4.09, 9.08);
     g.add(frontCrawlFoundation);
     const pwGroup = new Group();
-    const pwHeatsink = new Mesh(new BoxGeometry(0.22, 3.62, 2.08), this.mats.stainless);
-    pwHeatsink.position.set(-20.78, 2.25, -1.4);
+    const pwHeatsink = new Mesh(new BoxGeometry(0.18, 3.62, 2.08), this.mats.stainless);
+    pwHeatsink.position.set(-21.1, 2.25, -1.4);
     const pwFaceMat = new MeshStandardMaterial({
       map: this.textures.powerwallFace,
       roughness: 0.22,
@@ -50585,23 +50826,23 @@ var HouseScene = class {
       this.mats.powerwall
     ];
     const pwBox = new Mesh(new BoxGeometry(0.32, 3.7, 2.16), pwBodyMats);
-    pwBox.position.set(-20.98, 2.25, -1.4);
+    pwBox.position.set(-21.3, 2.25, -1.4);
     const pwLedMat = new MeshStandardMaterial({
       color: 2278750,
       emissive: new Color(2278750),
       emissiveIntensity: 0.85
     });
     const pwLed = new Mesh(new BoxGeometry(0.06, 0.72, 0.06), pwLedMat);
-    pwLed.position.set(-21.14, 2.25, -0.34);
+    pwLed.position.set(-21.46, 2.25, -0.34);
     pwGroup.add(pwHeatsink, pwBox, pwLed);
     this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall 3", "battery", pwLedMat, "powerwall");
     const condH = new Mesh(new CylinderGeometry(0.045, 0.045, 1.45, 8), this.mats.concrete);
     condH.rotation.x = Math.PI / 2;
-    condH.position.set(-20.76, 0.72, -0.05);
+    condH.position.set(-21.06, 0.72, -0.05);
     const condV = new Mesh(new CylinderGeometry(0.045, 0.045, 1.95, 8), this.mats.concrete);
-    condV.position.set(-20.76, 1.65, 0.65);
-    const evBack = new Mesh(new BoxGeometry(0.24, 1.55, 0.72), this.mats.darkMetal);
-    evBack.position.set(-20.8, 3.25, 0.65);
+    condV.position.set(-21.06, 1.65, 0.65);
+    const evBack = new Mesh(new BoxGeometry(0.24, 1.62, 0.68), this.mats.darkMetal);
+    evBack.position.set(-21.13, 3.22, 0.65);
     const evFaceMat = new MeshStandardMaterial({
       map: this.textures.spanFace,
       roughness: 0.24,
@@ -50615,23 +50856,27 @@ var HouseScene = class {
       this.mats.powerwall,
       this.mats.powerwall
     ];
-    const evBox = new Mesh(new BoxGeometry(0.18, 1.38, 0.62), evMats);
-    evBox.position.set(-20.96, 3.3, 0.65);
+    const evBox = new Mesh(new BoxGeometry(0.14, 1.38, 0.58), evMats);
+    evBox.position.set(-21.27, 3.32, 0.65);
     const evLedMat = new MeshStandardMaterial({
       color: 3718648,
       emissive: new Color(3718648),
       emissiveIntensity: 0.15
     });
-    const evLed = new Mesh(new BoxGeometry(0.05, 0.07, 0.36), evLedMat);
-    evLed.position.set(-21.05, 2.74, 0.65);
-    const cable1 = new Mesh(new TorusGeometry(0.76, 0.055, 8, 22), this.mats.darkMetal);
+    const evLed = new Mesh(new BoxGeometry(0.05, 0.06, 0.3), evLedMat);
+    evLed.position.set(-21.34, 2.66, 0.65);
+    const cable1 = new Mesh(new TorusGeometry(0.74, 0.052, 8, 22), this.mats.darkMetal);
     cable1.rotation.y = Math.PI / 2;
-    cable1.position.set(-20.84, 3.18, 0.65);
+    cable1.position.set(-21.15, 3.16, 0.65);
+    this._spanDockedPlug = new Group();
+    const dockedPlugObj = buildSpanDrivePlugMesh({ includeOpenFlap: false });
+    dockedPlugObj.group.position.set(-21.26, 2.52, 0.65);
     const cable2 = new Mesh(new TorusGeometry(0.84, 0.05, 8, 22), this.mats.darkMetal);
     cable2.rotation.y = Math.PI / 2;
-    cable2.position.set(-20.92, 3.12, 0.68);
+    cable2.position.set(-21.21, 3.1, 0.68);
+    this._spanDockedPlug.add(dockedPlugObj.group, cable2);
     this._registerDevice(evBox, "binary_sensor.span_panel_drive_car_charger_charging", "SPAN Drive EV Charger", "binary_active", evLedMat, "ev_charger");
-    g.add(pwGroup, condH, condV, evBack, evBox, evLed, cable1, cable2);
+    g.add(pwGroup, condH, condV, evBack, evBox, evLed, cable1, this._spanDockedPlug);
     this._addExteriorLightFixtures(g, porchX, porchZ, mainMinX, mainMaxX, mainMinZ, mainMaxZ, soffitY);
   }
   _addExteriorLightFixtures(g, porchX, porchZ, mainMinX, mainMaxX, mainMinZ, mainMaxZ, soffitY) {
@@ -51309,14 +51554,14 @@ var HouseScene = class {
     driveway.position.set(-26.45, -1.18, 6.2);
     driveway.receiveShadow = true;
     g.add(driveway);
-    const mudWalkway = new Mesh(new BoxGeometry(3.35, 0.22, 20.5), this.mats.concrete);
-    mudWalkway.position.set(-17.1, -1.16, 14.35);
+    const mudWalkway = new Mesh(new BoxGeometry(3.8, 0.22, 20.18), this.mats.concrete);
+    mudWalkway.position.set(-16.95, -1.16, 14.51);
     mudWalkway.receiveShadow = true;
     g.add(mudWalkway);
     const seamMat = new MeshStandardMaterial({ color: 9407620, roughness: 0.95 });
-    for (let sz = 6.6; sz <= 23; sz += 3.2) {
-      const seam = new Mesh(new BoxGeometry(3.36, 0.02, 0.06), seamMat);
-      seam.position.set(-17.1, -1.045, sz);
+    for (let sz = 7.2; sz <= 23; sz += 3.2) {
+      const seam = new Mesh(new BoxGeometry(3.81, 0.02, 0.06), seamMat);
+      seam.position.set(-16.95, -1.045, sz);
       g.add(seam);
     }
     const leftFence = new Mesh(new BoxGeometry(0.28, 4.5, 28.3), this.mats.trim);
@@ -53051,7 +53296,7 @@ var HouseScene = class {
     }
     if (isExt) {
       if (this._evCable && this._evConnected) {
-        this._evCable.update(true, this._evCharging, this._evTargetWorld, t);
+        this._evCable.update(true, this._evCharging, this._evTargetWorld, t, this._evMatrixWorld);
         if (this._evCharging) any = true;
       }
       if (this._solarStreak && this._solarRatio > 0.02 && !this._lastSunInfo.isNight) {
@@ -53468,10 +53713,20 @@ var HouseScene = class {
       this._evCharging = Boolean(this._evConnected && charging);
       if (this._evConnected) {
         ev9.group.updateMatrixWorld(true);
+        this._evMatrixWorld.copy(ev9.group.matrixWorld);
         this._evTargetWorld.copy(ev9.chargePortLocal).applyMatrix4(ev9.group.matrixWorld);
       }
+      if (this._spanDockedPlug) {
+        this._spanDockedPlug.visible = !this._evConnected;
+      }
       if (this._evCable) {
-        this._evCable.update(this._evConnected, this._evCharging, this._evTargetWorld, performance.now() / 1e3);
+        this._evCable.update(
+          this._evConnected,
+          this._evCharging,
+          this._evTargetWorld,
+          performance.now() / 1e3,
+          this._evMatrixWorld
+        );
       }
     }
     const solarState = states["sensor.my_home_solar_power"];
@@ -53525,7 +53780,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "2.0.10";
+var CARD_VERSION = "2.0.11";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );

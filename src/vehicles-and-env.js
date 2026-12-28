@@ -1,12 +1,12 @@
 import * as THREE from "three";
 
 export const DRIVEWAY_STALLS = Object.freeze({
-  inner_charger: { x: -22.9, y: -1.08, z: 12.6, rotY: Math.PI }, // EV9 clear of mudroom concrete walkway
+  inner_charger: { x: -22.9, y: -1.08, z: 14.2, rotY: Math.PI }, // EV9 clears wrap-around mudroom step (z=4.49) & walkway (x=-18.85), ~2.0ft from sidewalk, ~3.06ft from Tacoma
   outer_shed: { x: -32.3, y: -1.08, z: -1.5, rotY: 0 },         // Tacoma ~3.1ft from EV9, ~2.1ft from fence
   front_street: { x: -32.3, y: -1.08, z: 16.2, rotY: 0 },      // optional tandem front spot
 });
 
-export const SPAN_CHARGER_PORT = new THREE.Vector3(-20.96, 2.85, 0.65);
+export const SPAN_CHARGER_PORT = new THREE.Vector3(-21.24, 2.50, 0.65);
 
 export function resolveSeason(mode = "auto", now = new Date()) {
   if (mode && mode !== "auto") return mode;
@@ -736,15 +736,149 @@ export function buildToyotaTacoma(registerDevice, quality = "auto") {
 }
 
 /**
+ * 3D SPAN Drive J1772 connector plug & curved pistol-grip handle matching reference photo.
+ * Origin (0,0,0) is the charge-port / holster mouth, extending outward along -X.
+ */
+export function buildSpanDrivePlugMesh({ includeOpenFlap = false } = {}) {
+  const g = new THREE.Group();
+  g.name = "span_drive_plug_handle";
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0x1a1d22,
+    roughness: 0.44,
+    metalness: 0.18,
+  });
+  const gripMat = new THREE.MeshStandardMaterial({
+    color: 0x2a2f37,
+    roughness: 0.56,
+    metalness: 0.12,
+  });
+  const bootMat = new THREE.MeshStandardMaterial({
+    color: 0x14171c,
+    roughness: 0.78,
+    metalness: 0.05,
+  });
+
+  // J1772 nose / insertion collar (recessed 0.04 ft into port face for zero gap)
+  const collar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.115, 0.125, 0.24, 14),
+    bodyMat
+  );
+  collar.rotation.z = Math.PI / 2;
+  collar.position.set(-0.08, 0, 0);
+  collar.castShadow = true;
+  g.add(collar);
+
+  // Curved pistol-grip handle protruding ~1.05 ft from vehicle / holster
+  const handleCurve = new THREE.CatmullRomCurve3(
+    [
+      new THREE.Vector3(-0.12, 0.00, 0),
+      new THREE.Vector3(-0.42, -0.02, 0),
+      new THREE.Vector3(-0.72, -0.14, 0),
+      new THREE.Vector3(-0.92, -0.44, 0),
+      new THREE.Vector3(-1.02, -0.74, 0),
+    ],
+    false,
+    "centripetal",
+    0.5
+  );
+  const handleGeo = new THREE.TubeGeometry(handleCurve, 18, 0.115, 10, false);
+  const handle = new THREE.Mesh(handleGeo, bodyMat);
+  handle.scale.set(1, 1, 0.80);
+  handle.castShadow = true;
+  handle.receiveShadow = true;
+  g.add(handle);
+
+  // Inner ergonomic grip accent / palm swell along underside
+  const gripCurve = new THREE.CatmullRomCurve3(
+    [
+      new THREE.Vector3(-0.18, -0.03, 0),
+      new THREE.Vector3(-0.44, -0.05, 0),
+      new THREE.Vector3(-0.71, -0.17, 0),
+      new THREE.Vector3(-0.90, -0.47, 0),
+      new THREE.Vector3(-0.99, -0.75, 0),
+    ],
+    false,
+    "centripetal",
+    0.5
+  );
+  const gripMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(gripCurve, 16, 0.095, 8, false),
+    gripMat
+  );
+  gripMesh.scale.set(1, 1, 0.72);
+  g.add(gripMesh);
+
+  // Upper thumb-latch lever / release button
+  const latch = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.075, 0.10), gripMat);
+  latch.position.set(-0.44, 0.125, 0);
+  latch.rotation.z = -0.12;
+  g.add(latch);
+
+  const latchTab = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.05, 0.08), gripMat);
+  latchTab.position.set(-0.28, 0.115, 0);
+  latchTab.rotation.z = -0.08;
+  g.add(latchTab);
+
+  // Ribbed strain-relief boot tapering downward to cable exit
+  const boot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.092, 0.068, 0.26, 12),
+    bootMat
+  );
+  boot.position.set(-1.05, -0.85, 0);
+  boot.rotation.z = -0.26;
+  boot.castShadow = true;
+  g.add(boot);
+
+  const ribRadii = [0.088, 0.081, 0.074];
+  const ribOffsets = [0.065, 0.0, -0.065];
+  for (let i = 0; i < ribRadii.length; i++) {
+    const rib = new THREE.Mesh(
+      new THREE.TorusGeometry(ribRadii[i], 0.014, 6, 12),
+      bootMat
+    );
+    rib.position.set(
+      -1.05 + Math.sin(0.26) * ribOffsets[i],
+      -0.85 + Math.cos(0.26) * ribOffsets[i],
+      0
+    );
+    rib.rotation.x = Math.PI / 2;
+    rib.rotation.y = 0.26;
+    g.add(rib);
+  }
+
+  // Optional open EV9 charge port door flap hinged above the port
+  if (includeOpenFlap) {
+    const flapMat = new THREE.MeshStandardMaterial({
+      color: 0x0d1015,
+      roughness: 0.2,
+      metalness: 0.55,
+    });
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.56), flapMat);
+    flap.position.set(-0.22, 0.25, 0);
+    flap.rotation.z = -0.18;
+    flap.castShadow = true;
+    g.add(flap);
+  }
+
+  return {
+    group: g,
+    cableExitLocal: new THREE.Vector3(-1.08, -0.96, 0),
+  };
+}
+
+/**
  * 3D live charging cable connecting SPAN Drive EV Charger to EV9 charge port
- * with traveling cyan energy pulses while actively charging.
+ * via a wide driveway route around the rear-passenger corner (zero car/stair clipping),
+ * with a protruding SPAN Drive J1772 plug handle and traveling cyan energy pulses.
  */
 export function buildEVChargingCable(parent) {
   const cableGroup = new THREE.Group();
   cableGroup.visible = false;
+  // Dedicated material ONLY for the lazily created tubeMesh (never shared with build-time meshes)
   const cableMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    roughness: 0.72,
+    color: 0x16191e,
+    roughness: 0.68,
     metalness: 0.12,
   });
   const pulseMat = new THREE.MeshBasicMaterial({
@@ -753,35 +887,81 @@ export function buildEVChargingCable(parent) {
     opacity: 0.95,
   });
 
+  const plug = buildSpanDrivePlugMesh({ includeOpenFlap: true });
+  cableGroup.add(plug.group);
+
   const pulseNodes = [];
-  const pulseGeo = new THREE.SphereGeometry(0.24, 8, 8);
-  for (let i = 0; i < 6; i++) {
+  const pulseGeo = new THREE.SphereGeometry(0.15, 8, 8);
+  for (let i = 0; i < 8; i++) {
     const m = new THREE.Mesh(pulseGeo, pulseMat);
     m.visible = false;
     cableGroup.add(m);
     pulseNodes.push(m);
   }
 
+  const rotMat = new THREE.Matrix4();
   let tubeMesh = null;
   let curve = null;
   let lastTargetKey = "";
 
-  const rebuild = (endWorldPos) => {
-    const key = `${endWorldPos.x.toFixed(2)},${endWorldPos.y.toFixed(2)},${endWorldPos.z.toFixed(2)}`;
+  const rebuild = (endWorldPos, ev9MatrixWorld) => {
+    plug.group.position.copy(endWorldPos);
+    if (ev9MatrixWorld) {
+      rotMat.extractRotation(ev9MatrixWorld);
+      plug.group.quaternion.setFromRotationMatrix(rotMat);
+    } else {
+      plug.group.quaternion.identity();
+    }
+    plug.group.updateMatrixWorld(true);
+
+    const toWorld = (lx, ly, lz) => {
+      if (ev9MatrixWorld) {
+        return new THREE.Vector3(lx, ly, lz).applyMatrix4(ev9MatrixWorld);
+      }
+      return new THREE.Vector3(
+        endWorldPos.x + (lx + 3.24),
+        endWorldPos.y + (ly - 2.75),
+        endWorldPos.z + (lz + 5.05)
+      );
+    };
+
+    const p3 = toWorld(-4.25, 0.16, -9.20);
+    const key = `${endWorldPos.x.toFixed(2)},${endWorldPos.y.toFixed(2)},${endWorldPos.z.toFixed(2)}|${p3.x.toFixed(2)},${p3.z.toFixed(2)}`;
     if (key === lastTargetKey && tubeMesh) return;
     lastTargetKey = key;
+
     if (tubeMesh) {
       cableGroup.remove(tubeMesh);
       tubeMesh.geometry.dispose();
     }
+
+    const bootWorld = plug.cableExitLocal.clone().applyMatrix4(plug.group.matrixWorld);
+
     const p0 = SPAN_CHARGER_PORT.clone();
-    const p1 = p0.clone().lerp(endWorldPos, 0.28);
-    p1.y = -0.35;
-    const p2 = p0.clone().lerp(endWorldPos, 0.72);
-    p2.y = -0.45;
-    const p3 = endWorldPos.clone();
-    curve = new THREE.CatmullRomCurve3([p0, p1, p2, p3]);
-    tubeMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.11, 6, false), cableMat);
+    const p1 = new THREE.Vector3(-21.55, 0.75, 1.05);
+    const p1b = p3.z < 1.5
+      ? new THREE.Vector3(-22.35, -0.70, -0.10)
+      : new THREE.Vector3(-22.25, -0.70, 1.75);
+    const p2 = p3.z < 1.5
+      ? new THREE.Vector3(-24.5, -0.92, -1.5)
+      : new THREE.Vector3(-23.45, -0.92, 2.75);
+    const p4 = toWorld(-4.70, 0.16, -6.90);
+    const p5 = toWorld(-4.72, 0.16, -4.30);
+    const p6 = toWorld(-4.48, 0.85, -4.62);
+    const p7 = bootWorld;
+
+    curve = new THREE.CatmullRomCurve3(
+      [p0, p1, p1b, p2, p3, p4, p5, p6, p7],
+      false,
+      "centripetal",
+      0.5
+    );
+    tubeMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 56, 0.082, 8, false),
+      cableMat
+    );
+    tubeMesh.castShadow = true;
+    tubeMesh.receiveShadow = true;
     cableGroup.add(tubeMesh);
   };
 
@@ -789,10 +969,10 @@ export function buildEVChargingCable(parent) {
 
   return {
     group: cableGroup,
-    update(visible, charging, endWorldPos, timeSec) {
+    update(visible, charging, endWorldPos, timeSec, ev9MatrixWorld = null) {
       cableGroup.visible = Boolean(visible);
       if (!visible) return;
-      rebuild(endWorldPos);
+      rebuild(endWorldPos, ev9MatrixWorld);
       if (!curve) return;
       for (let i = 0; i < pulseNodes.length; i++) {
         const node = pulseNodes[i];
