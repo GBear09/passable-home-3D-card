@@ -1380,79 +1380,176 @@ export function buildCameraFovCones(parent, quality = "auto") {
   };
 }
 
-/**
- * Diagonal solar production light-streak floating over the 19-panel roof solar array.
- */
-export function buildSolarStreak(solarGroup, width = 23.0, depth = 13.5) {
-  const cv = document.createElement("canvas");
-  cv.width = 256;
-  cv.height = 64;
-  const ctx = cv.getContext("2d");
-  const grad = ctx.createLinearGradient(0, 0, 256, 0);
-  grad.addColorStop(0.0, "rgba(254, 240, 138, 0.0)");
-  grad.addColorStop(0.35, "rgba(56, 189, 248, 0.0)");
-  grad.addColorStop(0.5, "rgba(254, 249, 195, 0.92)");
-  grad.addColorStop(0.65, "rgba(56, 189, 248, 0.0)");
-  grad.addColorStop(1.0, "rgba(254, 240, 138, 0.0)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 64);
+function makePolylineSampler(points) {
+  const vecs = points.map((p) => (p.isVector3 ? p : new THREE.Vector3(p[0], p[1], p[2])));
+  const segLens = [];
+  let totalLen = 0;
+  for (let i = 0; i < vecs.length - 1; i++) {
+    const l = vecs[i].distanceTo(vecs[i + 1]);
+    segLens.push(l);
+    totalLen += l;
+  }
+  return {
+    totalLen,
+    sample(u, out) {
+      if (vecs.length === 0) return out;
+      if (vecs.length === 1 || totalLen <= 1e-5) return out.copy(vecs[0]);
+      let d = Math.max(0, Math.min(1, u)) * totalLen;
+      for (let i = 0; i < segLens.length; i++) {
+        const sl = segLens[i];
+        if (d <= sl || i === segLens.length - 1) {
+          const t = sl > 1e-5 ? d / sl : 0;
+          return out.lerpVectors(vecs[i], vecs[i + 1], t);
+        }
+        d -= sl;
+      }
+      return out.copy(vecs[vecs.length - 1]);
+    },
+  };
+}
 
-  const tex = new THREE.CanvasTexture(cv);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  const mat = new THREE.MeshBasicMaterial({
-    map: tex,
+function buildConduitPipe(points, radius, mat, parent) {
+  const UP = new THREE.Vector3(0, 1, 0);
+  const vecs = points.map((p) => (p.isVector3 ? p : new THREE.Vector3(p[0], p[1], p[2])));
+  const elbowGeo = new THREE.SphereGeometry(radius * 1.15, 8, 8);
+  const dir = new THREE.Vector3();
+  for (let i = 0; i < vecs.length - 1; i++) {
+    const a = vecs[i];
+    const b = vecs[i + 1];
+    dir.subVectors(b, a);
+    const len = dir.length();
+    if (len < 1e-4) continue;
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 8), mat);
+    seg.position.copy(a).addScaledVector(dir, 0.5);
+    seg.quaternion.setFromUnitVectors(UP, dir.normalize());
+    parent.add(seg);
+    if (i > 0) {
+      const elbow = new THREE.Mesh(elbowGeo, mat);
+      elbow.position.copy(a);
+      parent.add(elbow);
+    }
+  }
+}
+
+function buildFlowPulses(count, coreRadius, colorHex, glowTex, haloScale, parent) {
+  const coreGeo = new THREE.SphereGeometry(coreRadius, 8, 8);
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
     transparent: true,
-    opacity: 0.0,
+    opacity: 0.92,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
-    side: THREE.DoubleSide,
   });
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), mat);
-  plane.rotation.x = -Math.PI / 2;
-  plane.position.set(0, 0.2, 0.2);
-  plane.visible = false;
-  solarGroup.add(plane);
-
+  const haloMat = glowTex
+    ? new THREE.SpriteMaterial({
+        map: glowTex,
+        color: colorHex,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    : null;
+  const cores = [];
+  const halos = [];
+  for (let i = 0; i < count; i++) {
+    const c = new THREE.Mesh(coreGeo, coreMat);
+    c.visible = false;
+    parent.add(c);
+    cores.push(c);
+    if (haloMat) {
+      const h = new THREE.Sprite(haloMat);
+      h.scale.set(haloScale, haloScale, 1);
+      h.visible = false;
+      h.renderOrder = 6;
+      parent.add(h);
+      halos.push(h);
+    }
+  }
   return {
-    mesh: plane,
-    tex,
-    mat,
-    update(ratio, isDay, nowSec) {
-      const active = Boolean(isDay && ratio > 0.02);
-      plane.visible = active;
-      if (!active) return false;
-      const r = Math.max(0, Math.min(1, ratio));
-      mat.opacity = 0.14 + r * 0.42;
-      tex.offset.x = (nowSec * (0.28 + r * 0.85)) % 1;
-      return true;
+    setVisible(v) {
+      for (let i = 0; i < cores.length; i++) {
+        cores[i].visible = v;
+        if (halos[i]) halos[i].visible = v;
+      }
+    },
+    setColor(hex) {
+      coreMat.color.setHex(hex);
+      if (haloMat) haloMat.color.setHex(hex);
+    },
+    setOpacity(coreOp, haloOp) {
+      coreMat.opacity = coreOp;
+      if (haloMat) haloMat.opacity = haloOp;
+    },
+    setPos(i, vec, visible = true) {
+      cores[i].position.copy(vec);
+      cores[i].visible = visible;
+      if (halos[i]) {
+        halos[i].position.copy(vec);
+        halos[i].visible = visible;
+      }
     },
   };
 }
 
 /**
- * Tesla Powerwall 3 animated charge/discharge faceplate sweep, SoC-height LED bar
- * with shimmer & glow, conduit pulse beads, and Storm Watch 3D aura + floating badge.
+ * Photo-accurate exterior energy hardware & animated conduit flows:
+ *  - Repositioned Powerwall 3 (z = -3.30) live SoC-height LED bar + Storm Watch aura/badge (no faceplate sweep)
+ *  - Eaton disconnect switch box + Battery <-> House conduit flow (orange line in photo)
+ *  - Solar DC conduit run from roof panels under soffits/rakes to Powerwall 3 (green line in photo)
+ *  - Tesla Backup Gateway + Utility Electric Meter + Grid service mast flow (blue box & yellow line in photo)
  */
-export function buildPowerwallEffects(parent, glowTex = null, quality = "auto") {
+export function buildPowerwallAndEnergyFlow(
+  parent,
+  {
+    glowTex = null,
+    quality = "auto",
+    conduitMat = null,
+    darkMetalMat = null,
+    powerwallMat = null,
+    glassMat = null,
+  } = {}
+) {
   const isLow = quality === "low";
   const group = new THREE.Group();
   parent.add(group);
 
-  // 1. SoC-Height Side LED Bar (front-right edge of Powerwall facing -X)
+  const cMat =
+    conduitMat ||
+    new THREE.MeshStandardMaterial({ color: 0x8c959f, roughness: 0.42, metalness: 0.65 });
+  const dMat =
+    darkMetalMat ||
+    new THREE.MeshStandardMaterial({ color: 0x1f242c, roughness: 0.45, metalness: 0.55 });
+  const gwMat =
+    powerwallMat ||
+    new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.34, metalness: 0.12 });
+  const gMat =
+    glassMat ||
+    new THREE.MeshStandardMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.45,
+      roughness: 0.15,
+      metalness: 0.25,
+    });
+
+  // ── A. Powerwall 3 (z = -3.30) SoC-Height Side LED Bar & Storm Watch ──
+  const PW_Z = -3.30;
+  const LED_Z = PW_Z + 1.06; // -2.24 (front-right edge of Powerwall facing -X)
   const LED_BOTTOM_Y = 0.85;
   const LED_MAX_H = 2.8;
+
   const ledTrack = new THREE.Mesh(
     new THREE.BoxGeometry(0.05, 2.84, 0.06),
     new THREE.MeshBasicMaterial({ color: 0x1e293b })
   );
-  ledTrack.position.set(-21.465, 2.25, -0.34);
+  ledTrack.position.set(-21.465, 2.25, LED_Z);
 
   const ledBar = new THREE.Mesh(
     new THREE.BoxGeometry(0.068, 1.0, 0.068),
     new THREE.MeshBasicMaterial({ color: 0x22c55e })
   );
-  ledBar.position.set(-21.472, 2.25, -0.34);
+  ledBar.position.set(-21.472, 2.25, LED_Z);
 
   const ledShimmer = new THREE.Mesh(
     new THREE.BoxGeometry(0.095, 0.34, 0.095),
@@ -1464,7 +1561,7 @@ export function buildPowerwallEffects(parent, glowTex = null, quality = "auto") 
       depthWrite: false,
     })
   );
-  ledShimmer.position.set(-21.482, 2.25, -0.34);
+  ledShimmer.position.set(-21.482, 2.25, LED_Z);
   ledShimmer.visible = false;
 
   let ledGlow = null;
@@ -1479,87 +1576,13 @@ export function buildPowerwallEffects(parent, glowTex = null, quality = "auto") 
         depthWrite: false,
       })
     );
-    ledGlow.position.set(-21.56, 2.25, -0.34);
+    ledGlow.position.set(-21.56, 2.25, LED_Z);
     ledGlow.scale.set(1.5, 2.8, 1);
     group.add(ledGlow);
   }
   group.add(ledTrack, ledBar, ledShimmer);
 
-  // 2. Directional Faceplate Energy Sweep (UV-scrolled soft additive band)
-  const sweepCv = document.createElement("canvas");
-  sweepCv.width = 64;
-  sweepCv.height = 256;
-  const sCtx = sweepCv.getContext("2d");
-  const vGrad = sCtx.createLinearGradient(0, 0, 0, 256);
-  vGrad.addColorStop(0.0, "rgba(255, 255, 255, 0.0)");
-  vGrad.addColorStop(0.28, "rgba(255, 255, 255, 0.0)");
-  vGrad.addColorStop(0.5, "rgba(255, 255, 255, 0.95)");
-  vGrad.addColorStop(0.72, "rgba(255, 255, 255, 0.0)");
-  vGrad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
-  sCtx.fillStyle = vGrad;
-  sCtx.fillRect(0, 0, 64, 256);
-  // Subtle horizontal edge falloff so band frames cleanly inside the white faceplate
-  sCtx.globalCompositeOperation = "destination-in";
-  const hGrad = sCtx.createLinearGradient(0, 0, 64, 0);
-  hGrad.addColorStop(0.0, "rgba(255, 255, 255, 0.0)");
-  hGrad.addColorStop(0.14, "rgba(255, 255, 255, 1.0)");
-  hGrad.addColorStop(0.86, "rgba(255, 255, 255, 1.0)");
-  hGrad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
-  sCtx.fillStyle = hGrad;
-  sCtx.fillRect(0, 0, 64, 256);
-  sCtx.globalCompositeOperation = "source-over";
-
-  const sweepTex = new THREE.CanvasTexture(sweepCv);
-  sweepTex.wrapS = THREE.ClampToEdgeWrapping;
-  sweepTex.wrapT = THREE.RepeatWrapping;
-  const sweepMat = new THREE.MeshBasicMaterial({
-    map: sweepTex,
-    color: 0x10b981,
-    transparent: true,
-    opacity: 0.0,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const sweepMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.06, 3.6), sweepMat);
-  sweepMesh.rotation.y = -Math.PI / 2;
-  sweepMesh.position.set(-21.476, 2.25, -1.4);
-  sweepMesh.visible = false;
-  group.add(sweepMesh);
-
-  // 3. Conduit Energy Beads flowing along PVC conduit between SPAN Drive & Powerwall
-  const beadGeo = new THREE.SphereGeometry(0.085, 8, 8);
-  const beadMat = new THREE.MeshBasicMaterial({
-    color: 0x10b981,
-    transparent: true,
-    opacity: 0.92,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const P0 = new THREE.Vector3(-21.12, 2.55, 0.65);
-  const P1 = new THREE.Vector3(-21.12, 0.72, 0.65);
-  const P2 = new THREE.Vector3(-21.12, 0.72, -0.78);
-  const SEG1 = 1.83;
-  const SEG2 = 1.43;
-  const TOTAL_LEN = SEG1 + SEG2;
-  const sampleConduit = (u, out) => {
-    const clamped = Math.max(0, Math.min(1, u));
-    const d = clamped * TOTAL_LEN;
-    if (d <= SEG1) {
-      out.lerpVectors(P0, P1, d / SEG1);
-    } else {
-      out.lerpVectors(P1, P2, (d - SEG1) / SEG2);
-    }
-  };
-  const conduitBeads = [];
-  for (let i = 0; i < 4; i++) {
-    const bead = new THREE.Mesh(beadGeo, beadMat);
-    bead.visible = false;
-    group.add(bead);
-    conduitBeads.push(bead);
-  }
-
-  // 4a. Storm Watch electric-blue/indigo backlight aura on mudroom siding
+  // Storm Watch electric-blue/indigo backlight aura on mudroom siding behind repositioned Powerwall
   const auraCv = document.createElement("canvas");
   auraCv.width = 128;
   auraCv.height = 192;
@@ -1579,21 +1602,23 @@ export function buildPowerwallEffects(parent, glowTex = null, quality = "auto") 
   aCtx.restore();
 
   const auraTex = new THREE.CanvasTexture(auraCv);
-  const auraMat = new THREE.MeshBasicMaterial({
-    map: auraTex,
-    transparent: true,
-    opacity: 0.55,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const stormAura = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 6.2), auraMat);
+  const stormAura = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.8, 6.2),
+    new THREE.MeshBasicMaterial({
+      map: auraTex,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
   stormAura.rotation.y = -Math.PI / 2;
-  stormAura.position.set(-21.03, 2.25, -1.4);
+  stormAura.position.set(-21.03, 2.25, PW_Z);
   stormAura.visible = false;
   group.add(stormAura);
 
-  // 4b. Floating 3D "STORM WATCH" pill badge above the Powerwall
+  // Floating 3D "STORM WATCH" pill badge above repositioned Powerwall
   const badgeCv = document.createElement("canvas");
   badgeCv.width = 320;
   badgeCv.height = 104;
@@ -1610,7 +1635,6 @@ export function buildPowerwallEffects(parent, glowTex = null, quality = "auto") 
   bCtx.lineWidth = 4;
   bCtx.stroke();
 
-  // Crisp lightning bolt icon on the left
   bCtx.save();
   bCtx.translate(54, 52);
   const boltGrad = bCtx.createLinearGradient(0, -24, 0, 24);
@@ -1645,69 +1669,214 @@ export function buildPowerwallEffects(parent, glowTex = null, quality = "auto") 
     })
   );
   const BADGE_BASE_Y = 5.75;
-  stormBadge.position.set(-22.25, BADGE_BASE_Y, -1.4);
+  stormBadge.position.set(-22.25, BADGE_BASE_Y, PW_Z);
   stormBadge.scale.set(5.8, 1.88, 1);
   stormBadge.renderOrder = 10;
   stormBadge.visible = false;
   group.add(stormBadge);
 
+  // ── B. Eaton Disconnect Switch Box & Battery <-> House Conduit (Orange line) ──
+  const eatonBox = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.35, 0.88), cMat);
+  eatonBox.position.set(-21.18, 1.85, -5.58);
+  const eatonHandle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.08), dMat);
+  eatonHandle.position.set(-21.18, 1.92, -6.05);
+  const eatonSticker = new THREE.Mesh(
+    new THREE.BoxGeometry(0.02, 0.22, 0.20),
+    new THREE.MeshBasicMaterial({ color: 0xdc2626 })
+  );
+  eatonSticker.position.set(-21.36, 1.98, -5.42);
+  group.add(eatonBox, eatonHandle, eatonSticker);
+
+  buildConduitPipe(
+    [
+      [-21.02, 0.55, -6.12],
+      [-21.14, 0.55, -6.12],
+      [-21.14, 1.05, -6.12],
+      [-21.14, 1.05, -5.58],
+      [-21.14, 1.18, -5.58],
+    ],
+    0.048,
+    cMat,
+    group
+  );
+  buildConduitPipe(
+    [
+      [-21.14, 2.35, -5.14],
+      [-21.14, 2.35, -4.38],
+    ],
+    0.048,
+    cMat,
+    group
+  );
+
+  const PW_DISCONNECT_PTS = [
+    [-21.02, 0.55, -6.12],
+    [-21.15, 0.55, -6.12],
+    [-21.15, 1.05, -6.12],
+    [-21.15, 1.05, -5.58],
+    [-21.15, 2.35, -5.58],
+    [-21.15, 2.35, -4.38],
+  ];
+  const battSampler = makePolylineSampler(PW_DISCONNECT_PTS);
+  const battPulses = buildFlowPulses(4, 0.10, 0x10b981, glowTex, 0.52, group);
+
+  // ── C. Solar DC Conduit Run (Green line tucked under overhangs & rakes) ──
+  const SOLAR_CONDUIT_PTS = [
+    [-11.20, 20.96, 6.95],  // exits left edge of front solar array
+    [-16.26, 20.88, 6.95],  // left roof overhang edge at front gambrel break
+    [-16.26, 20.36, 6.95],  // wraps around left rake fascia edge
+    [-14.86, 20.22, 6.95],  // tucks under left soffit flush against brick gable wall
+    [-14.86, 24.22, 0.05],  // up under front-left gambrel rake to peak (above half-moon window)
+    [-14.86, 20.22, -6.85], // down under back-left upper gambrel rake to back knuckle
+    [-14.86, 11.45, -12.22],// down under steep back-left gambrel rake to rear corner of hip roof
+    [-14.86, 8.40, -12.22], // drops behind addition rear fascia to soffit underside
+    [-14.86, 8.40, -11.08], // tucks forward against bathroom back brick wall under rear overhang
+    [-21.08, 8.40, -11.08], // along bathroom back brick wall to back-left corner
+    [-21.08, 8.40, -4.86],  // forward along bathroom left brick wall to brick/siding divider
+    [-21.08, 3.65, -4.86],  // vertical drop along brick/siding transition
+    [-21.22, 3.65, -4.38],  // enters upper-left side of Tesla Powerwall 3
+  ];
+  buildConduitPipe(SOLAR_CONDUIT_PTS, 0.052, cMat, group);
+  const solarLbBox = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.32, 0.18), gwMat);
+  solarLbBox.position.set(-21.10, 3.65, -4.84);
+  group.add(solarLbBox);
+
+  const solarSampler = makePolylineSampler(SOLAR_CONDUIT_PTS);
+  const solarPulses = buildFlowPulses(12, 0.14, 0xfbbf24, glowTex, 0.85, group);
+
+  // ── D. Tesla Backup Gateway, Utility Electric Meter & Grid Service Mast (Blue box & Yellow line) ──
+  const gwBacking = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.33, 1.53), dMat);
+  gwBacking.position.set(-14.81, 2.35, 9.75);
+  const gatewayBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.25, 1.45), gwMat);
+  gatewayBox.position.set(-14.94, 2.35, 9.75);
+  const gwLed = new THREE.Mesh(
+    new THREE.BoxGeometry(0.03, 0.42, 0.04),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e })
+  );
+  gwLed.position.set(-15.105, 2.35, 9.08);
+  group.add(gwBacking, gatewayBox, gwLed);
+
+  const meterBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.85, 1.08), cMat);
+  meterBox.position.set(-14.94, 2.35, 11.35);
+  const meterDial = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 14), dMat);
+  meterDial.rotation.z = Math.PI / 2;
+  meterDial.position.set(-15.10, 2.48, 11.35);
+  const meterDome = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.32, 0.24, 14), gMat);
+  meterDome.rotation.z = Math.PI / 2;
+  meterDome.position.set(-15.18, 2.48, 11.35);
+  group.add(meterBox, meterDial, meterDome);
+
+  // Short horizontal conduit nipple joining Gateway and Utility Meter
+  buildConduitPipe(
+    [
+      [-14.90, 2.15, 10.48],
+      [-14.90, 2.15, 10.82],
+    ],
+    0.05,
+    cMat,
+    group
+  );
+
+  // Yellow-path rigid grid service mast from front gambrel weatherhead down to Utility Meter
+  const GRID_MAST_PTS = [
+    [-14.86, 20.12, 7.05],  // weatherhead under front gambrel knuckle
+    [-14.86, 12.60, 11.50], // diagonal under steep front-left gambrel rake flush on brick
+    [-14.86, 3.25, 11.50],  // vertical drop into top of Utility Meter (clears window z 8.11..11.38)
+  ];
+  buildConduitPipe(GRID_MAST_PTS, 0.062, cMat, group);
+  const weatherhead = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.24, 8), dMat);
+  weatherhead.position.set(-14.86, 20.20, 7.05);
+  group.add(weatherhead);
+
+  const gridSampler = makePolylineSampler(GRID_MAST_PTS);
+  const gridPulses = buildFlowPulses(6, 0.14, 0x38bdf8, glowTex, 0.80, group);
+
+  const tmpPos = new THREE.Vector3();
+
   let state = {
-    mode: "idle",
-    socRatio: 1,
+    battMode: "idle",
+    battRatio: 0,
+    solarActive: false,
+    solarRatio: 0,
+    gridMode: "idle",
+    gridRatio: 0,
     fillH: LED_MAX_H,
-    powerRatio: 0,
     stormWatch: false,
     isNight: false,
-    flowColorHex: 0x10b981,
-    ledColorHex: 0x22c55e,
   };
 
   function tick(nowSec) {
-    const activeFlow = state.mode !== "idle";
-    const anyStorm = state.stormWatch;
     if (isLow) {
-      if (sweepMesh.visible) sweepTex.offset.y = 0;
+      ledShimmer.visible = false;
+      battPulses.setVisible(false);
+      solarPulses.setVisible(false);
+      gridPulses.setVisible(false);
       if (stormAura.visible) stormAura.material.opacity = 0.55;
       if (stormBadge.visible) stormBadge.position.y = BADGE_BASE_Y;
       return false;
     }
 
     let animating = false;
-    if (activeFlow) {
-      animating = true;
-      const speed = 0.32 + state.powerRatio * 0.78;
-      const phase = (nowSec * speed) % 1;
-      // Charging moves band upward (+Y => negative offset.y); discharging moves downward (-Y => positive offset.y)
-      sweepTex.offset.y = state.mode === "charging" ? -phase : phase;
-      sweepMesh.material.opacity =
-        (0.24 + state.powerRatio * 0.46) * (state.isNight ? 1.18 : 1.0);
 
-      // LED shimmer traveling up (charging) or down (discharging) within the filled bar
+    // 1. Powerwall LED shimmer & Eaton disconnect conduit flow
+    if (state.battMode !== "idle") {
+      animating = true;
+      const shSpeed = 0.32 + state.battRatio * 0.78;
+      const shPhase = (nowSec * shSpeed) % 1;
       const shimmerLo = LED_BOTTOM_Y + 0.17;
       const shimmerHi = LED_BOTTOM_Y + state.fillH - 0.17;
       if (shimmerHi > shimmerLo) {
-        const shU = state.mode === "charging" ? phase : 1 - phase;
+        const shU = state.battMode === "charging" ? shPhase : 1 - shPhase;
         ledShimmer.position.y = shimmerLo + shU * (shimmerHi - shimmerLo);
-        ledShimmer.visible = true;
       } else {
         ledShimmer.position.y = LED_BOTTOM_Y + state.fillH / 2;
-        ledShimmer.visible = true;
       }
+      ledShimmer.visible = true;
 
-      // Conduit beads flowing SPAN->PW (charging: 0->1) or PW->SPAN (discharging: 1->0)
-      const beadSpeed = 0.28 + state.powerRatio * 0.65;
-      for (let i = 0; i < conduitBeads.length; i++) {
-        const rawU = (nowSec * beadSpeed + i / conduitBeads.length) % 1;
-        const u = state.mode === "charging" ? rawU : 1 - rawU;
-        sampleConduit(u, conduitBeads[i].position);
-        conduitBeads[i].visible = true;
+      const battSpeed = 0.28 + state.battRatio * 0.65;
+      for (let i = 0; i < 4; i++) {
+        const rawU = (nowSec * battSpeed + i / 4) % 1;
+        const u = state.battMode === "charging" ? rawU : 1 - rawU;
+        battSampler.sample(u, tmpPos);
+        // Hide pulse while passing inside the Eaton disconnect enclosure
+        const insideEaton =
+          tmpPos.z > -6.0 && tmpPos.z < -5.16 && tmpPos.y > 1.2 && tmpPos.y < 2.5;
+        battPulses.setPos(i, tmpPos, !insideEaton);
       }
     } else {
       ledShimmer.visible = false;
-      for (let i = 0; i < conduitBeads.length; i++) conduitBeads[i].visible = false;
+      battPulses.setVisible(false);
     }
 
-    if (anyStorm) {
+    // 2. Solar DC conduit golden pulses (panels -> Powerwall 3)
+    if (state.solarActive) {
+      animating = true;
+      const solarSpeed = 0.10 + state.solarRatio * 0.24;
+      for (let i = 0; i < 12; i++) {
+        const u = (nowSec * solarSpeed + i / 12) % 1;
+        solarSampler.sample(u, tmpPos);
+        solarPulses.setPos(i, tmpPos, true);
+      }
+    } else {
+      solarPulses.setVisible(false);
+    }
+
+    // 3. Grid service mast pulses (import: down 0->1 sky-blue; export: up 1->0 emerald)
+    if (state.gridMode !== "idle") {
+      animating = true;
+      const gridSpeed = 0.20 + state.gridRatio * 0.45;
+      for (let i = 0; i < 6; i++) {
+        const rawU = (nowSec * gridSpeed + i / 6) % 1;
+        const u = state.gridMode === "import" ? rawU : 1 - rawU;
+        gridSampler.sample(u, tmpPos);
+        gridPulses.setPos(i, tmpPos, true);
+      }
+    } else {
+      gridPulses.setVisible(false);
+    }
+
+    // 4. Storm Watch wall aura breath + periodic subtle lightning accent + badge bob
+    if (state.stormWatch) {
       animating = true;
       const breath = 0.44 + 0.16 * (0.5 + 0.5 * Math.sin(nowSec * 2.2));
       const cyc = nowSec % 4.5;
@@ -1717,40 +1886,53 @@ export function buildPowerwallEffects(parent, glowTex = null, quality = "auto") 
           : cyc > 0.22 && cyc < 0.34
           ? Math.sin(((cyc - 0.22) / 0.12) * Math.PI) * 0.22
           : 0;
-      stormAura.material.opacity = Math.min(0.95, (breath + flash) * (state.isNight ? 1.15 : 1.0));
+      stormAura.material.opacity = Math.min(
+        0.95,
+        (breath + flash) * (state.isNight ? 1.15 : 1.0)
+      );
       stormBadge.position.y = BADGE_BASE_Y + Math.sin(nowSec * 2.4) * 0.14;
     }
 
     return animating;
   }
 
-  function update({ soc = 100, battKw = 0, stormWatch = false, isNight = false } = {}, nowSec = 0) {
+  function update(
+    { soc = 100, battKw = 0, solarRatio = 0, gridKw = 0, stormWatch = false, isNight = false } = {},
+    nowSec = 0
+  ) {
     const safeSoc = Number.isFinite(Number(soc)) ? Math.max(0, Math.min(100, Number(soc))) : 100;
-    const safeKw = Number.isFinite(Number(battKw)) ? Number(battKw) : 0;
-    const mode = safeKw <= -0.05 ? "charging" : safeKw >= 0.05 ? "discharging" : "idle";
-    const powerRatio = Math.min(1, Math.abs(safeKw) / 5.0);
-    const sw = Boolean(stormWatch);
-    const socRatio = safeSoc / 100;
-    const fillH = Math.max(0.14, LED_MAX_H * socRatio);
+    const safeBatt = Number.isFinite(Number(battKw)) ? Number(battKw) : 0;
+    const safeSolar = Number.isFinite(Number(solarRatio))
+      ? Math.max(0, Math.min(1, Number(solarRatio)))
+      : 0;
+    const safeGrid = Number.isFinite(Number(gridKw)) ? Number(gridKw) : 0;
 
-    // Normal SoC color, shifting to electric cyan-blue when Storm Watch is forcing a charge
+    const battMode = safeBatt <= -0.05 ? "charging" : safeBatt >= 0.05 ? "discharging" : "idle";
+    const battRatio = Math.min(1, Math.abs(safeBatt) / 5.0);
+    const solarActive = Boolean(!isNight && safeSolar > 0.02);
+    const gridMode = safeGrid >= 0.05 ? "import" : safeGrid <= -0.05 ? "export" : "idle";
+    const gridRatio = Math.min(1, Math.abs(safeGrid) / 6.0);
+    const sw = Boolean(stormWatch);
+    const fillH = Math.max(0.14, LED_MAX_H * (safeSoc / 100));
+
     const baseSocColor = safeSoc >= 50 ? 0x22c55e : safeSoc >= 20 ? 0xf59e0b : 0xef4444;
-    const ledColorHex = sw && mode === "charging" ? 0x38bdf8 : baseSocColor;
-    const flowColorHex =
-      mode === "charging" ? (sw ? 0x38bdf8 : 0x10b981) : 0xf59e0b;
+    const ledColorHex = sw && battMode === "charging" ? 0x38bdf8 : baseSocColor;
+    const battColorHex = battMode === "charging" ? (sw ? 0x38bdf8 : 0x10b981) : 0xf59e0b;
+    const gridColorHex = gridMode === "import" ? 0x38bdf8 : 0x22c55e;
 
     state = {
-      mode,
-      socRatio,
+      battMode,
+      battRatio,
+      solarActive,
+      solarRatio: safeSolar,
+      gridMode,
+      gridRatio,
       fillH,
-      powerRatio,
       stormWatch: sw,
       isNight: Boolean(isNight),
-      flowColorHex,
-      ledColorHex,
     };
 
-    // Always access .material dynamically in case _bindGroupFadeMaterials cloned non-additive materials
+    // Always read .material dynamically in case _bindGroupFadeMaterials cloned non-additive materials
     ledBar.scale.y = fillH;
     ledBar.position.y = LED_BOTTOM_Y + fillH / 2;
     ledBar.material.color.setHex(ledColorHex);
@@ -1759,30 +1941,26 @@ export function buildPowerwallEffects(parent, glowTex = null, quality = "auto") 
       ledGlow.position.y = LED_BOTTOM_Y + fillH / 2;
       ledGlow.scale.set(1.5, Math.max(1.2, fillH * 1.15), 1);
       ledGlow.material.color.setHex(ledColorHex);
-      ledGlow.material.opacity = sw
-        ? isNight
-          ? 0.72
-          : 0.56
-        : isNight
-        ? 0.52
-        : 0.36;
+      ledGlow.material.opacity = sw ? (isNight ? 0.72 : 0.56) : isNight ? 0.52 : 0.36;
     }
 
-    const activeFlow = mode !== "idle";
-    sweepMesh.visible = activeFlow;
-    sweepMesh.material.color.setHex(flowColorHex);
-    if (isLow) {
-      sweepMesh.material.opacity = activeFlow ? 0.22 : 0.0;
-      ledShimmer.visible = false;
-      for (let i = 0; i < conduitBeads.length; i++) conduitBeads[i].visible = false;
-    } else {
-      beadMat.color.setHex(flowColorHex);
-      if (!activeFlow) {
-        sweepMesh.material.opacity = 0.0;
-        ledShimmer.visible = false;
-        for (let i = 0; i < conduitBeads.length; i++) conduitBeads[i].visible = false;
-      }
-    }
+    battPulses.setColor(battColorHex);
+    battPulses.setOpacity(
+      Math.min(1, 0.75 + battRatio * 0.25),
+      Math.min(0.85, (0.38 + battRatio * 0.36) * (isNight ? 1.15 : 1.0))
+    );
+
+    solarPulses.setColor(0xfbbf24);
+    solarPulses.setOpacity(
+      Math.min(1, 0.70 + safeSolar * 0.30),
+      Math.min(0.88, 0.32 + safeSolar * 0.48)
+    );
+
+    gridPulses.setColor(gridColorHex);
+    gridPulses.setOpacity(
+      Math.min(1, 0.72 + gridRatio * 0.28),
+      Math.min(0.88, (0.34 + gridRatio * 0.42) * (isNight ? 1.18 : 1.0))
+    );
 
     stormAura.visible = sw;
     stormBadge.visible = sw;
@@ -1791,12 +1969,11 @@ export function buildPowerwallEffects(parent, glowTex = null, quality = "auto") 
   }
 
   function dispose() {
-    sweepTex.dispose();
     auraTex.dispose();
     badgeTex.dispose();
   }
 
-  return { group, stormBadge, update, tick, dispose };
+  return { group, stormBadge, gatewayBox, meterBox, update, tick, dispose };
 }
 
 /**

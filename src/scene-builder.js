@@ -34,8 +34,7 @@ import {
   buildEVChargingCable,
   buildCompassAndSunArc,
   buildCameraFovCones,
-  buildSolarStreak,
-  buildPowerwallEffects,
+  buildPowerwallAndEnergyFlow,
   buildWeatherSystem,
 } from "./vehicles-and-env.js";
 
@@ -608,9 +607,10 @@ export class HouseScene {
     this._spanDockedPlug = null;
     this._compass = null;
     this._fovCones = null;
-    this._solarStreak = null;
-    this._pwEffects = null;
+    this._energyFlow = null;
+    this._solarPanelCells = [];
     this._pwActiveFlow = false;
+    this._gridActiveFlow = false;
     this._pwStormWatch = false;
     this._weather = null;
     this._groundMat = null;
@@ -1037,7 +1037,6 @@ export class HouseScene {
     for (const fx of this.lightFixtures) {
       if (fx.splashMesh) protectedMeshes.add(fx.splashMesh);
     }
-    if (this._solarStreak?.mesh) protectedMeshes.add(this._solarStreak.mesh);
 
     const protectedAncestors = new Set([
       ...this.atticExtWalls,
@@ -1047,7 +1046,7 @@ export class HouseScene {
     if (this._vehicles?.ev9?.group) protectedAncestors.add(this._vehicles.ev9.group);
     if (this._vehicles?.tacoma?.group) protectedAncestors.add(this._vehicles.tacoma.group);
     if (this._evCable?.group) protectedAncestors.add(this._evCable.group);
-    if (this._pwEffects?.group) protectedAncestors.add(this._pwEffects.group);
+    if (this._energyFlow?.group) protectedAncestors.add(this._energyFlow.group);
     if (this._spanDockedPlug) protectedAncestors.add(this._spanDockedPlug);
     if (this._compass?.group) protectedAncestors.add(this._compass.group);
     if (this._fovCones?.cones) {
@@ -3252,6 +3251,7 @@ export class HouseScene {
       );
       cell.position.set(px, 0.065, pz);
       this._registerDevice(cell, "solar_array", "Solar & Energy Flow", "solar", null, "solar");
+      this._solarPanelCells.push(cell);
       solarGroup.add(frame, cell);
     };
 
@@ -3281,7 +3281,6 @@ export class HouseScene {
     const midSlopeY = (peakY + dormerTopY) / 2;
     solarGroup.position.set(mainCX, midSlopeY + 0.22, midSlopeZ + 0.08);
     solarGroup.rotation.x = frontPitch;
-    this._solarStreak = buildSolarStreak(solarGroup, 26.0, 14.5);
     g.add(solarGroup);
 
     // 10. Brick Chimney rising cleanly above the fireplace
@@ -3707,6 +3706,8 @@ export class HouseScene {
     mudCornerSide.position.set(-21.04, 4.275, 2.00);
     const mudCornerFR = new THREE.Mesh(new THREE.BoxGeometry(0.38, 8.55, 0.09), this.mats.trim);
     mudCornerFR.position.set(-14.97, 4.275, 2.20);
+    const mudTrimDivider = new THREE.Mesh(new THREE.BoxGeometry(0.09, 8.55, 0.34), this.mats.trim);
+    mudTrimDivider.position.set(-21.04, 4.275, -4.61);
     const mudDoorTrimL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 6.72, 0.10), this.mats.trim);
     mudDoorTrimL.position.set(-19.46, 3.36, 2.20);
     const mudDoorTrimR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 6.72, 0.10), this.mats.trim);
@@ -3716,7 +3717,7 @@ export class HouseScene {
     const mudThreshold = new THREE.Mesh(new THREE.BoxGeometry(3.22, 0.28, 0.20), this.mats.trim);
     mudThreshold.position.set(-18.01, -0.08, 2.28);
     mudThreshold.receiveShadow = true;
-    g.add(mudCornerFL, mudCornerSide, mudCornerFR, mudDoorTrimL, mudDoorTrimR, mudDoorTrimTop, mudThreshold);
+    g.add(mudCornerFL, mudCornerSide, mudCornerFR, mudTrimDivider, mudDoorTrimL, mudDoorTrimR, mudDoorTrimTop, mudThreshold);
 
     // Top Step (upper box step): white riser + 2 dark espresso-brown bullnose deck planks
     const topRiser = new THREE.Mesh(new THREE.BoxGeometry(5.07, 0.35, 1.12), this.mats.trim);
@@ -3761,10 +3762,10 @@ export class HouseScene {
     frontCrawlFoundation.position.set(7.95, -4.09, 9.08);
     g.add(frontCrawlFoundation);
 
-    // Photo-accurate Tesla Powerwall 3 & SPAN Drive EV Charger mounted cleanly outside left Mudroom siding (x = -21.014)
+    // Photo-accurate Tesla Powerwall 3 (pushed left next to brick/siding transition) & energy conduits/hardware
     const pwGroup = new THREE.Group();
     const pwHeatsink = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.62, 2.08), this.mats.stainless);
-    pwHeatsink.position.set(-21.10, 2.25, -1.4);
+    pwHeatsink.position.set(-21.10, 2.25, -3.30);
     const pwFaceMat = new THREE.MeshStandardMaterial({
       map: this.textures.powerwallFace,
       roughness: 0.22,
@@ -3776,13 +3777,20 @@ export class HouseScene {
       this.mats.powerwall, this.mats.powerwall,
     ];
     const pwBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.70, 2.16), pwBodyMats);
-    pwBox.position.set(-21.30, 2.25, -1.4);
+    pwBox.position.set(-21.30, 2.25, -3.30);
     pwGroup.add(pwHeatsink, pwBox);
-    this._pwEffects = buildPowerwallEffects(pwGroup, this.textures.lightGlow, this.options.quality);
+    this._energyFlow = buildPowerwallAndEnergyFlow(g, {
+      glowTex: this.textures.lightGlow,
+      quality: this.options.quality,
+      conduitMat: this.mats.stainless,
+      darkMetalMat: this.mats.darkMetal,
+      powerwallMat: this.mats.powerwall,
+      glassMat: this.mats.glass,
+    });
     this._registerDevice(pwBox, "sensor.my_home_percentage_charged", "Tesla Powerwall 3", "battery", null, "powerwall");
-    if (this._pwEffects?.stormBadge) {
+    if (this._energyFlow?.stormBadge) {
       this._registerDevice(
-        this._pwEffects.stormBadge,
+        this._energyFlow.stormBadge,
         "sensor.my_home_percentage_charged",
         "Tesla Powerwall 3",
         "battery",
@@ -3790,13 +3798,26 @@ export class HouseScene {
         "powerwall"
       );
     }
-
-    // Grey PVC conduit connecting Powerwall 3 to SPAN Drive charger along exterior siding
-    const condH = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.45, 8), this.mats.concrete);
-    condH.rotation.x = Math.PI / 2;
-    condH.position.set(-21.06, 0.72, -0.05);
-    const condV = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.95, 8), this.mats.concrete);
-    condV.position.set(-21.06, 1.65, 0.65);
+    if (this._energyFlow?.gatewayBox) {
+      this._registerDevice(
+        this._energyFlow.gatewayBox,
+        "sensor.my_home_grid_power",
+        "Tesla Backup Gateway",
+        "solar",
+        null,
+        "solar"
+      );
+    }
+    if (this._energyFlow?.meterBox) {
+      this._registerDevice(
+        this._energyFlow.meterBox,
+        "sensor.my_home_grid_power",
+        "Utility Electric Meter",
+        "solar",
+        null,
+        "solar"
+      );
+    }
 
     // SPAN Drive EV Charger with wordmark faceplate, lower holster bay & docked J1772 plug/cable
     const evBack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.62, 0.68), this.mats.darkMetal);
@@ -3833,7 +3854,7 @@ export class HouseScene {
     cable2.position.set(-21.21, 3.10, 0.68);
     this._spanDockedPlug.add(dockedPlugObj.group, cable2);
     this._registerDevice(evBox, "binary_sensor.span_panel_drive_car_charger_charging", "SPAN Drive EV Charger", "binary_active", evLedMat, "ev_charger");
-    g.add(pwGroup, condH, condV, evBack, evBox, evLed, cable1, this._spanDockedPlug);
+    g.add(pwGroup, evBack, evBox, evLed, cable1, this._spanDockedPlug);
 
     // 14. Exterior light fixtures
     this._addExteriorLightFixtures(g, porchX, porchZ, mainMinX, mainMaxX, mainMinZ, mainMaxZ, soffitY);
@@ -6456,6 +6477,7 @@ export class HouseScene {
       "sensor.my_home_solar_power",
       "sensor.my_home_percentage_charged",
       "sensor.my_home_battery_power",
+      "sensor.my_home_grid_power",
       "binary_sensor.my_home_storm_watch_active",
       "sensor.span_panel_pv_nameplate_capacity",
       "input_boolean.megan_car_home",
@@ -6552,11 +6574,13 @@ export class HouseScene {
         this._evCable.update(true, this._evCharging, this._evTargetWorld, t, this._evMatrixWorld);
         if (this._evCharging) any = true;
       }
-      if (this._solarStreak && this._solarRatio > 0.02 && !this._lastSunInfo.isNight) {
-        if (this._solarStreak.update(this._solarRatio, true, t)) any = true;
-      }
-      if (this._pwEffects && (this._pwActiveFlow || this._pwStormWatch) && this.options.quality !== "low") {
-        if (this._pwEffects.tick(t)) any = true;
+      const solarFlowActive = this._solarRatio > 0.02 && !this._lastSunInfo.isNight;
+      if (
+        this._energyFlow &&
+        this.options.quality !== "low" &&
+        (solarFlowActive || this._pwActiveFlow || this._gridActiveFlow || this._pwStormWatch)
+      ) {
+        if (this._energyFlow.tick(t)) any = true;
       }
       if (this._fovCones && this._cameraAlertActive && this._lastStates) {
         this._fovCones.update(this._lastStates, this.showCameraFov, this.options.quality === "low", t);
@@ -6574,13 +6598,16 @@ export class HouseScene {
 
   hasContinuousExteriorAnim() {
     if (this.currentView !== "exterior" && this.currentView !== "back") return false;
-    const allowSolarAnim = this.options.quality !== "low";
-    const allowPwAnim = this.options.quality !== "low";
+    const allowEnergyAnim = this.options.quality !== "low";
+    const anyEnergyFlow =
+      (this._solarRatio > 0.02 && !this._lastSunInfo.isNight) ||
+      this._pwActiveFlow ||
+      this._gridActiveFlow ||
+      this._pwStormWatch;
     return Boolean(
       this.isAnimating ||
       this._evCharging ||
-      (allowSolarAnim && this._solarRatio > 0.02 && !this._lastSunInfo.isNight) ||
-      (allowPwAnim && (this._pwActiveFlow || this._pwStormWatch)) ||
+      (allowEnergyAnim && anyEnergyFlow) ||
       this._cameraAlertActive ||
       this._weather?.isAnimating()
     );
@@ -7078,11 +7105,20 @@ export class HouseScene {
     if (solarUnit === "kw") solarW *= 1000;
     const nameplateW = Math.max(1000, Number(states["sensor.span_panel_pv_nameplate_capacity"]?.state || 8740));
     this._solarRatio = Math.max(0, Math.min(1, solarW / nameplateW));
-    if (this._solarStreak) {
-      this._solarStreak.update(this._solarRatio, !isNight, performance.now() / 1000);
+    // Subtle uniform golden tint/glow across the 19 roof panels scaled by live solar wattage
+    const panelGlow = !isNight && this._solarRatio > 0.02 ? 0.05 + this._solarRatio * 0.24 : 0;
+    const panelMats = new Set();
+    for (const cell of this._solarPanelCells) {
+      if (cell.material) panelMats.add(cell.material);
+    }
+    for (const pm of panelMats) {
+      if (pm.emissive) {
+        pm.emissive.setHex(panelGlow > 0 ? 0xf59e0b : 0x000000);
+        pm.emissiveIntensity = panelGlow;
+      }
     }
 
-    // Update Tesla Powerwall 3 SoC LED, directional energy sweep, conduit pulses & Storm Watch
+    // Update Tesla Powerwall 3 SoC LED, Storm Watch, Solar conduit, Grid mast & Eaton disconnect flows
     const pwSocRaw = Number(states["sensor.my_home_percentage_charged"]?.state);
     const pwSoc = Number.isFinite(pwSocRaw) ? pwSocRaw : 100;
     const pwBattState = states["sensor.my_home_battery_power"];
@@ -7090,11 +7126,26 @@ export class HouseScene {
     if (!Number.isFinite(pwBattKw)) pwBattKw = 0;
     const pwBattUnit = String(pwBattState?.attributes?.unit_of_measurement || "kW").toLowerCase();
     if (pwBattUnit === "w") pwBattKw /= 1000;
+
+    const gridState = states["sensor.my_home_grid_power"];
+    let gridKw = Number(gridState?.state || 0);
+    if (!Number.isFinite(gridKw)) gridKw = 0;
+    const gridUnit = String(gridState?.attributes?.unit_of_measurement || "kW").toLowerCase();
+    if (gridUnit === "w") gridKw /= 1000;
+
     const pwStormWatch = states["binary_sensor.my_home_storm_watch_active"]?.state === "on";
     this._pwActiveFlow = Math.abs(pwBattKw) >= 0.05;
+    this._gridActiveFlow = Math.abs(gridKw) >= 0.05;
     this._pwStormWatch = pwStormWatch;
-    this._pwEffects?.update(
-      { soc: pwSoc, battKw: pwBattKw, stormWatch: pwStormWatch, isNight },
+    this._energyFlow?.update(
+      {
+        soc: pwSoc,
+        battKw: pwBattKw,
+        solarRatio: this._solarRatio,
+        gridKw,
+        stormWatch: pwStormWatch,
+        isNight,
+      },
       performance.now() / 1000
     );
 
@@ -7131,7 +7182,7 @@ export class HouseScene {
   }
 
   dispose() {
-    this._pwEffects?.dispose?.();
+    this._energyFlow?.dispose?.();
     this.root.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();
       if (obj.material) {

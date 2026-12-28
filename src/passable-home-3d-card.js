@@ -1,6 +1,6 @@
 /**
  * Passable Home 3D Card
- * Version: 2.0.12
+ * Version: 2.0.13
  *
  * Interactive Material 3 Expressive Three.js 3D Home Assistant Lovelace card
  * generated from CubiCasa floor plan geometry (PropertyData_0.json) and wired
@@ -15,7 +15,7 @@ import interiorOverrides from "./interior-overrides.json";
 import { HouseScene, HOUSE_MEDIA_ANCHORS } from "./scene-builder.js";
 import { formatMinutes12h } from "./vehicles-and-env.js";
 
-const CARD_VERSION = "2.0.12";
+const CARD_VERSION = "2.0.13";
 
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") ||
@@ -544,7 +544,7 @@ class PassableHome3DCard extends LitElement {
           sig += `;${id}=${q}`;
           continue;
         }
-        if (id === "sensor.my_home_battery_power") {
+        if (id === "sensor.my_home_battery_power" || id === "sensor.my_home_grid_power") {
           const raw = Number(s.state);
           const unit = String(a?.unit_of_measurement || "kW").toLowerCase();
           const w = Number.isFinite(raw) ? (unit === "kw" ? raw * 1000 : raw) : 0;
