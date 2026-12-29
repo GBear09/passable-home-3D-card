@@ -47625,6 +47625,24 @@ function buildPowerwallAndEnergyFlow(parent, {
   aCtx.fill();
   aCtx.restore();
   const auraTex = new CanvasTexture(auraCv);
+  const outageAuraCv = document.createElement("canvas");
+  outageAuraCv.width = 128;
+  outageAuraCv.height = 192;
+  const oaCtx = outageAuraCv.getContext("2d");
+  oaCtx.save();
+  oaCtx.translate(64, 96);
+  oaCtx.scale(1, 1.45);
+  const oaGrad = oaCtx.createRadialGradient(0, 0, 12, 0, 0, 62);
+  oaGrad.addColorStop(0, "rgba(239, 68, 68, 0.95)");
+  oaGrad.addColorStop(0.45, "rgba(239, 68, 68, 0.65)");
+  oaGrad.addColorStop(0.72, "rgba(249, 115, 22, 0.36)");
+  oaGrad.addColorStop(1, "rgba(249, 115, 22, 0.0)");
+  oaCtx.fillStyle = oaGrad;
+  oaCtx.beginPath();
+  oaCtx.arc(0, 0, 62, 0, Math.PI * 2);
+  oaCtx.fill();
+  oaCtx.restore();
+  const outageAuraTex = new CanvasTexture(outageAuraCv);
   const stormAura = new Mesh(
     new PlaneGeometry(4.8, 6.2),
     new MeshBasicMaterial({
@@ -47679,6 +47697,47 @@ function buildPowerwallAndEnergyFlow(parent, {
   const badgeTex = new CanvasTexture(badgeCv);
   if ("SRGBColorSpace" in three_module_exports) badgeTex.colorSpace = SRGBColorSpace;
   badgeTex.needsUpdate = true;
+  const outageBadgeCv = document.createElement("canvas");
+  outageBadgeCv.width = 320;
+  outageBadgeCv.height = 104;
+  const obCtx = outageBadgeCv.getContext("2d");
+  obCtx.fillStyle = "rgba(15, 23, 42, 0.92)";
+  obCtx.beginPath();
+  if (typeof obCtx.roundRect === "function") {
+    obCtx.roundRect(8, 12, 304, 80, 40);
+  } else {
+    obCtx.rect(8, 12, 304, 80);
+  }
+  obCtx.fill();
+  obCtx.strokeStyle = "#ef4444";
+  obCtx.lineWidth = 4;
+  obCtx.stroke();
+  obCtx.save();
+  obCtx.translate(54, 52);
+  obCtx.beginPath();
+  obCtx.moveTo(0, -21);
+  obCtx.lineTo(22, 18);
+  obCtx.lineTo(-22, 18);
+  obCtx.closePath();
+  obCtx.fillStyle = "#ef4444";
+  obCtx.fill();
+  obCtx.strokeStyle = "#fca5a5";
+  obCtx.lineWidth = 2;
+  obCtx.stroke();
+  obCtx.fillStyle = "#ffffff";
+  obCtx.fillRect(-2.5, -9, 5, 14);
+  obCtx.beginPath();
+  obCtx.arc(0, 11, 2.8, 0, Math.PI * 2);
+  obCtx.fill();
+  obCtx.restore();
+  obCtx.fillStyle = "#fee2e2";
+  obCtx.font = "700 28px system-ui, -apple-system, sans-serif";
+  obCtx.textAlign = "left";
+  obCtx.textBaseline = "middle";
+  obCtx.fillText("GRID OUTAGE", 86, 53);
+  const outageBadgeTex = new CanvasTexture(outageBadgeCv);
+  if ("SRGBColorSpace" in three_module_exports) outageBadgeTex.colorSpace = SRGBColorSpace;
+  outageBadgeTex.needsUpdate = true;
   const stormBadge = new Sprite(
     new SpriteMaterial({
       map: badgeTex,
@@ -47829,6 +47888,7 @@ function buildPowerwallAndEnergyFlow(parent, {
     gridRatio: 0,
     fillH: LED_MAX_H,
     stormWatch: false,
+    gridOutage: false,
     isNight: false
   };
   function tick(nowSec) {
@@ -47837,7 +47897,7 @@ function buildPowerwallAndEnergyFlow(parent, {
       battPulses.setVisible(false);
       solarPulses.setVisible(false);
       gridPulses.setVisible(false);
-      if (stormAura.visible) stormAura.material.opacity = 0.55;
+      if (stormAura.visible) stormAura.material.opacity = state.gridOutage ? 0.58 : 0.55;
       if (stormBadge.visible) stormBadge.position.y = BADGE_BASE_Y;
       return false;
     }
@@ -47890,7 +47950,14 @@ function buildPowerwallAndEnergyFlow(parent, {
     } else {
       gridPulses.setVisible(false);
     }
-    if (state.stormWatch) {
+    if (state.gridOutage) {
+      animating = true;
+      stormAura.material.opacity = Math.min(
+        0.95,
+        (0.42 + 0.24 * (0.5 + 0.5 * Math.sin(nowSec * 3))) * (state.isNight ? 1.15 : 1)
+      );
+      stormBadge.position.y = BADGE_BASE_Y + Math.sin(nowSec * 2.4) * 0.14;
+    } else if (state.stormWatch) {
       animating = true;
       const breath = 0.44 + 0.16 * (0.5 + 0.5 * Math.sin(nowSec * 2.2));
       const cyc = nowSec % 4.5;
@@ -47903,17 +47970,26 @@ function buildPowerwallAndEnergyFlow(parent, {
     }
     return animating;
   }
-  function update({ soc = 100, battKw = 0, solarRatio = 0, gridKw = 0, stormWatch = false, isNight = false } = {}, nowSec = 0) {
+  function update({
+    soc = 100,
+    battKw = 0,
+    solarRatio = 0,
+    gridKw = 0,
+    stormWatch = false,
+    gridOutage = false,
+    isNight = false
+  } = {}, nowSec = 0) {
     const safeSoc = Number.isFinite(Number(soc)) ? Math.max(0, Math.min(100, Number(soc))) : 100;
     const safeBatt = Number.isFinite(Number(battKw)) ? Number(battKw) : 0;
     const safeSolar = Number.isFinite(Number(solarRatio)) ? Math.max(0, Math.min(1, Number(solarRatio))) : 0;
     const safeGrid = Number.isFinite(Number(gridKw)) ? Number(gridKw) : 0;
+    const outage = Boolean(gridOutage);
+    const sw = Boolean(stormWatch);
     const battMode = safeBatt <= -0.05 ? "charging" : safeBatt >= 0.05 ? "discharging" : "idle";
     const battRatio = Math.min(1, Math.abs(safeBatt) / 5);
     const solarActive = Boolean(!isNight && safeSolar > 0.02);
-    const gridMode = safeGrid >= 0.05 ? "import" : safeGrid <= -0.05 ? "export" : "idle";
+    const gridMode = outage ? "idle" : safeGrid >= 0.05 ? "import" : safeGrid <= -0.05 ? "export" : "idle";
     const gridRatio = Math.min(1, Math.abs(safeGrid) / 6);
-    const sw = Boolean(stormWatch);
     const fillH = Math.max(0.14, LED_MAX_H * (safeSoc / 100));
     const baseSocColor = safeSoc >= 50 ? 2278750 : safeSoc >= 20 ? 16096779 : 15680580;
     const ledColorHex = sw && battMode === "charging" ? 3718648 : baseSocColor;
@@ -47928,16 +48004,18 @@ function buildPowerwallAndEnergyFlow(parent, {
       gridRatio,
       fillH,
       stormWatch: sw,
+      gridOutage: outage,
       isNight: Boolean(isNight)
     };
     ledBar.scale.y = fillH;
     ledBar.position.y = LED_BOTTOM_Y + fillH / 2;
     ledBar.material.color.setHex(ledColorHex);
+    gwLed.material.color.setHex(outage ? 15680580 : 2278750);
     if (ledGlow) {
       ledGlow.position.y = LED_BOTTOM_Y + fillH / 2;
       ledGlow.scale.set(1.5, Math.max(1.2, fillH * 1.15), 1);
       ledGlow.material.color.setHex(ledColorHex);
-      ledGlow.material.opacity = sw ? isNight ? 0.72 : 0.56 : isNight ? 0.52 : 0.36;
+      ledGlow.material.opacity = outage || sw ? isNight ? 0.72 : 0.56 : isNight ? 0.52 : 0.36;
     }
     battPulses.setColor(battColorHex);
     battPulses.setOpacity(
@@ -47954,13 +48032,25 @@ function buildPowerwallAndEnergyFlow(parent, {
       Math.min(1, 0.72 + gridRatio * 0.28),
       Math.min(0.88, (0.34 + gridRatio * 0.42) * (isNight ? 1.18 : 1))
     );
-    stormAura.visible = sw;
-    stormBadge.visible = sw;
+    const targetAuraTex = outage ? outageAuraTex : auraTex;
+    if (stormAura.material.map !== targetAuraTex) {
+      stormAura.material.map = targetAuraTex;
+      stormAura.material.needsUpdate = true;
+    }
+    stormAura.visible = outage || sw;
+    const targetBadgeTex = outage ? outageBadgeTex : badgeTex;
+    if (stormBadge.material.map !== targetBadgeTex) {
+      stormBadge.material.map = targetBadgeTex;
+      stormBadge.material.needsUpdate = true;
+    }
+    stormBadge.visible = outage || sw;
     tick(nowSec);
   }
   function dispose() {
     auraTex.dispose();
+    outageAuraTex.dispose();
     badgeTex.dispose();
+    outageBadgeTex.dispose();
   }
   return { group, stormBadge, gatewayBox, meterBox, update, tick, dispose };
 }
@@ -48597,6 +48687,7 @@ var HouseScene = class {
     this._pwActiveFlow = false;
     this._gridActiveFlow = false;
     this._pwStormWatch = false;
+    this._gridOutage = false;
     this._weather = null;
     this._groundMat = null;
     this.speakerIndicators = [];
@@ -53840,6 +53931,8 @@ var HouseScene = class {
       "sensor.my_home_battery_power",
       "sensor.my_home_grid_power",
       "binary_sensor.my_home_storm_watch_active",
+      "binary_sensor.power_grid_status",
+      "sensor.my_home_grid_status",
       "sensor.span_panel_pv_nameplate_capacity",
       "input_boolean.megan_car_home",
       "input_boolean.myles_car_home",
@@ -53933,7 +54026,7 @@ var HouseScene = class {
         if (this._evCharging) any = true;
       }
       const solarFlowActive = this._solarRatio > 0.02 && !this._lastSunInfo.isNight;
-      if (this._energyFlow && this.options.quality !== "low" && (solarFlowActive || this._pwActiveFlow || this._gridActiveFlow || this._pwStormWatch)) {
+      if (this._energyFlow && this.options.quality !== "low" && (solarFlowActive || this._pwActiveFlow || this._gridActiveFlow || this._pwStormWatch || this._gridOutage)) {
         if (this._energyFlow.tick(t)) any = true;
       }
       if (this._fovCones && this._cameraAlertActive && this._lastStates) {
@@ -53952,7 +54045,7 @@ var HouseScene = class {
   hasContinuousExteriorAnim() {
     if (this.currentView !== "exterior" && this.currentView !== "back") return false;
     const allowEnergyAnim = this.options.quality !== "low";
-    const anyEnergyFlow = this._solarRatio > 0.02 && !this._lastSunInfo.isNight || this._pwActiveFlow || this._gridActiveFlow || this._pwStormWatch;
+    const anyEnergyFlow = this._solarRatio > 0.02 && !this._lastSunInfo.isNight || this._pwActiveFlow || this._gridActiveFlow || this._pwStormWatch || this._gridOutage;
     return Boolean(
       this.isAnimating || this._evCharging || allowEnergyAnim && anyEnergyFlow || this._cameraAlertActive || this._weather?.isAnimating()
     );
@@ -54395,9 +54488,13 @@ var HouseScene = class {
     const gridUnit = String(gridState?.attributes?.unit_of_measurement || "kW").toLowerCase();
     if (gridUnit === "w") gridKw /= 1e3;
     const pwStormWatch = states["binary_sensor.my_home_storm_watch_active"]?.state === "on";
+    const gridBin = states["binary_sensor.power_grid_status"]?.state;
+    const gridEnum = String(states["sensor.my_home_grid_status"]?.state || "").toLowerCase();
+    const gridOutage = gridBin === "off" || gridBin !== "on" && gridEnum.startsWith("off_grid");
     this._pwActiveFlow = Math.abs(pwBattKw) >= 0.05;
     this._gridActiveFlow = Math.abs(gridKw) >= 0.05;
     this._pwStormWatch = pwStormWatch;
+    this._gridOutage = gridOutage;
     this._energyFlow?.update(
       {
         soc: pwSoc,
@@ -54405,6 +54502,7 @@ var HouseScene = class {
         solarRatio: this._solarRatio,
         gridKw,
         stormWatch: pwStormWatch,
+        gridOutage,
         isNight
       },
       performance.now() / 1e3
@@ -54451,7 +54549,7 @@ var HouseScene = class {
 };
 
 // src/passable-home-3d-card.js
-var CARD_VERSION = "2.0.14";
+var CARD_VERSION = "2.0.15";
 var LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-entities-card") || customElements.get("hui-masonry-view") || customElements.get("hc-main")
 );
@@ -56047,18 +56145,24 @@ var PassableHome3DCard = class extends LitElement {
       }
     }
     const avgTemp = temps.length ? `${(temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1)}\xB0` : "--";
+    const gridBin = states["binary_sensor.power_grid_status"]?.state;
+    const gridEnum = String(states["sensor.my_home_grid_status"]?.state || "").toLowerCase();
+    const gridOutage = gridBin === "off" || gridBin !== "on" && gridEnum.startsWith("off_grid");
     const stormWatch = states["binary_sensor.my_home_storm_watch_active"]?.state === "on";
     const rawSoc = Number(states["sensor.my_home_percentage_charged"]?.state);
     const batteryPct = Number.isFinite(rawSoc) ? Math.round(rawSoc) : null;
-    return { lightsOn, openWindows, unlockedLocks, avgTemp, stormWatch, batteryPct };
+    return { lightsOn, openWindows, unlockedLocks, avgTemp, gridOutage, stormWatch, batteryPct };
   }
-  _openStormWatchPopup() {
+  _openPowerwallPopup(fallbackEntityId = "binary_sensor.my_home_storm_watch_active") {
     const customCfg = this._resolveCardPopup("device", "sensor.my_home_percentage_charged", "powerwall") || this._resolveCardPopup("device", "solar_array", "solar");
     if (customCfg) {
       this._openCustomPopup("Tesla Powerwall 3", customCfg);
       return;
     }
-    _fireMoreInfo(this, "binary_sensor.my_home_storm_watch_active");
+    _fireMoreInfo(this, fallbackEntityId);
+  }
+  _openStormWatchPopup() {
+    this._openPowerwallPopup("binary_sensor.my_home_storm_watch_active");
   }
   render() {
     const summary = this._computeSummary();
@@ -56095,16 +56199,27 @@ var PassableHome3DCard = class extends LitElement {
                   <ha-icon icon="mdi:thermometer"></ha-icon>
                   ${summary.avgTemp}
                 </span>
-                ${summary.stormWatch ? html`
+                ${summary.gridOutage ? html`
+                      <button
+                        type="button"
+                        class="status-chip chip-outage"
+                        title="Power Grid Outage — Powerwall Backup Active"
+                        @click=${() => this._openPowerwallPopup("binary_sensor.power_grid_status")}
+                      >
+                        <ha-icon icon="mdi:transmission-tower-off"></ha-icon>
+                        <span class="power-chip-label">Grid Outage</span>
+                        ${summary.batteryPct !== null ? html`<span class="power-chip-pct">${summary.batteryPct}%</span>` : ""}
+                      </button>
+                    ` : summary.stormWatch ? html`
                       <button
                         type="button"
                         class="status-chip chip-storm"
                         title="Powerwall 3 Storm Watch Active"
-                        @click=${() => this._openStormWatchPopup()}
+                        @click=${() => this._openPowerwallPopup("binary_sensor.my_home_storm_watch_active")}
                       >
                         <ha-icon icon="mdi:weather-lightning"></ha-icon>
-                        <span class="storm-chip-label">Storm Watch</span>
-                        ${summary.batteryPct !== null ? html`<span class="storm-chip-pct">${summary.batteryPct}%</span>` : ""}
+                        <span class="storm-chip-label power-chip-label">Storm Watch</span>
+                        ${summary.batteryPct !== null ? html`<span class="storm-chip-pct power-chip-pct">${summary.batteryPct}%</span>` : ""}
                       </button>
                     ` : ""}
                 ${summary.openWindows > 0 ? html`
@@ -56796,6 +56911,37 @@ var PassableHome3DCard = class extends LitElement {
         color: #b91c1c;
       }
 
+      .status-chip.chip-outage {
+        border: 1px solid rgba(239, 68, 68, 0.58);
+        background: rgba(239, 68, 68, 0.22);
+        color: var(--md-sys-color-error, #dc2626);
+        cursor: pointer;
+        font-family: inherit;
+        white-space: nowrap;
+        animation: outageChipPulse 2.0s ease-in-out infinite;
+        transition: background 0.18s var(--md-sys-motion-expressive-effects, ease),
+          transform 0.15s var(--md-sys-motion-expressive-spatial, ease);
+      }
+
+      .status-chip.chip-outage:hover {
+        background: rgba(239, 68, 68, 0.32);
+      }
+
+      .status-chip.chip-outage:active {
+        transform: scale(0.95);
+      }
+
+      @keyframes outageChipPulse {
+        0%, 100% {
+          box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.42);
+          opacity: 1;
+        }
+        50% {
+          box-shadow: 0 0 11px 2px rgba(239, 68, 68, 0.52);
+          opacity: 0.92;
+        }
+      }
+
       .status-chip.chip-storm {
         border: 1px solid rgba(56, 189, 248, 0.5);
         background: rgba(56, 189, 248, 0.22);
@@ -57380,7 +57526,8 @@ var PassableHome3DCard = class extends LitElement {
       }
 
       @container (max-width: 520px) {
-        .storm-chip-label {
+        .storm-chip-label,
+        .power-chip-label {
           display: none;
         }
       }
@@ -57833,6 +57980,7 @@ var PassableHome3DCard = class extends LitElement {
         .hm-ctrl-btn,
         .hm-icon-btn,
         .media-eq i,
+        .status-chip.chip-outage,
         .status-chip.chip-storm,
         .mobile-sheet {
           transition: none !important;

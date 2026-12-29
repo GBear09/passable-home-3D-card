@@ -1602,6 +1602,25 @@ export function buildPowerwallAndEnergyFlow(
   aCtx.restore();
 
   const auraTex = new THREE.CanvasTexture(auraCv);
+  const outageAuraCv = document.createElement("canvas");
+  outageAuraCv.width = 128;
+  outageAuraCv.height = 192;
+  const oaCtx = outageAuraCv.getContext("2d");
+  oaCtx.save();
+  oaCtx.translate(64, 96);
+  oaCtx.scale(1.0, 1.45);
+  const oaGrad = oaCtx.createRadialGradient(0, 0, 12, 0, 0, 62);
+  oaGrad.addColorStop(0.0, "rgba(239, 68, 68, 0.95)");
+  oaGrad.addColorStop(0.45, "rgba(239, 68, 68, 0.65)");
+  oaGrad.addColorStop(0.72, "rgba(249, 115, 22, 0.36)");
+  oaGrad.addColorStop(1.0, "rgba(249, 115, 22, 0.0)");
+  oaCtx.fillStyle = oaGrad;
+  oaCtx.beginPath();
+  oaCtx.arc(0, 0, 62, 0, Math.PI * 2);
+  oaCtx.fill();
+  oaCtx.restore();
+  const outageAuraTex = new THREE.CanvasTexture(outageAuraCv);
+
   const stormAura = new THREE.Mesh(
     new THREE.PlaneGeometry(4.8, 6.2),
     new THREE.MeshBasicMaterial({
@@ -1661,6 +1680,54 @@ export function buildPowerwallAndEnergyFlow(
   const badgeTex = new THREE.CanvasTexture(badgeCv);
   if ("SRGBColorSpace" in THREE) badgeTex.colorSpace = THREE.SRGBColorSpace;
   badgeTex.needsUpdate = true;
+
+  // Floating 3D "GRID OUTAGE" pill badge texture (shares sprite with Storm Watch)
+  const outageBadgeCv = document.createElement("canvas");
+  outageBadgeCv.width = 320;
+  outageBadgeCv.height = 104;
+  const obCtx = outageBadgeCv.getContext("2d");
+  obCtx.fillStyle = "rgba(15, 23, 42, 0.92)";
+  obCtx.beginPath();
+  if (typeof obCtx.roundRect === "function") {
+    obCtx.roundRect(8, 12, 304, 80, 40);
+  } else {
+    obCtx.rect(8, 12, 304, 80);
+  }
+  obCtx.fill();
+  obCtx.strokeStyle = "#ef4444";
+  obCtx.lineWidth = 4;
+  obCtx.stroke();
+
+  // Red/amber warning triangle icon
+  obCtx.save();
+  obCtx.translate(54, 52);
+  obCtx.beginPath();
+  obCtx.moveTo(0, -21);
+  obCtx.lineTo(22, 18);
+  obCtx.lineTo(-22, 18);
+  obCtx.closePath();
+  obCtx.fillStyle = "#ef4444";
+  obCtx.fill();
+  obCtx.strokeStyle = "#fca5a5";
+  obCtx.lineWidth = 2;
+  obCtx.stroke();
+  obCtx.fillStyle = "#ffffff";
+  obCtx.fillRect(-2.5, -9, 5, 14);
+  obCtx.beginPath();
+  obCtx.arc(0, 11, 2.8, 0, Math.PI * 2);
+  obCtx.fill();
+  obCtx.restore();
+
+  obCtx.fillStyle = "#fee2e2";
+  obCtx.font = "700 28px system-ui, -apple-system, sans-serif";
+  obCtx.textAlign = "left";
+  obCtx.textBaseline = "middle";
+  obCtx.fillText("GRID OUTAGE", 86, 53);
+
+  const outageBadgeTex = new THREE.CanvasTexture(outageBadgeCv);
+  if ("SRGBColorSpace" in THREE) outageBadgeTex.colorSpace = THREE.SRGBColorSpace;
+  outageBadgeTex.needsUpdate = true;
+
   const stormBadge = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: badgeTex,
@@ -1807,6 +1874,7 @@ export function buildPowerwallAndEnergyFlow(
     gridRatio: 0,
     fillH: LED_MAX_H,
     stormWatch: false,
+    gridOutage: false,
     isNight: false,
   };
 
@@ -1816,7 +1884,7 @@ export function buildPowerwallAndEnergyFlow(
       battPulses.setVisible(false);
       solarPulses.setVisible(false);
       gridPulses.setVisible(false);
-      if (stormAura.visible) stormAura.material.opacity = 0.55;
+      if (stormAura.visible) stormAura.material.opacity = state.gridOutage ? 0.58 : 0.55;
       if (stormBadge.visible) stormBadge.position.y = BADGE_BASE_Y;
       return false;
     }
@@ -1880,8 +1948,15 @@ export function buildPowerwallAndEnergyFlow(
       gridPulses.setVisible(false);
     }
 
-    // 4. Storm Watch wall aura breath + periodic subtle lightning accent + badge bob
-    if (state.stormWatch) {
+    // 4. Grid Outage (takes priority) or Storm Watch wall aura breath + badge bob
+    if (state.gridOutage) {
+      animating = true;
+      stormAura.material.opacity = Math.min(
+        0.95,
+        (0.42 + 0.24 * (0.5 + 0.5 * Math.sin(nowSec * 3.0))) * (state.isNight ? 1.15 : 1.0)
+      );
+      stormBadge.position.y = BADGE_BASE_Y + Math.sin(nowSec * 2.4) * 0.14;
+    } else if (state.stormWatch) {
       animating = true;
       const breath = 0.44 + 0.16 * (0.5 + 0.5 * Math.sin(nowSec * 2.2));
       const cyc = nowSec % 4.5;
@@ -1902,7 +1977,15 @@ export function buildPowerwallAndEnergyFlow(
   }
 
   function update(
-    { soc = 100, battKw = 0, solarRatio = 0, gridKw = 0, stormWatch = false, isNight = false } = {},
+    {
+      soc = 100,
+      battKw = 0,
+      solarRatio = 0,
+      gridKw = 0,
+      stormWatch = false,
+      gridOutage = false,
+      isNight = false,
+    } = {},
     nowSec = 0
   ) {
     const safeSoc = Number.isFinite(Number(soc)) ? Math.max(0, Math.min(100, Number(soc))) : 100;
@@ -1912,12 +1995,19 @@ export function buildPowerwallAndEnergyFlow(
       : 0;
     const safeGrid = Number.isFinite(Number(gridKw)) ? Number(gridKw) : 0;
 
+    const outage = Boolean(gridOutage);
+    const sw = Boolean(stormWatch);
     const battMode = safeBatt <= -0.05 ? "charging" : safeBatt >= 0.05 ? "discharging" : "idle";
     const battRatio = Math.min(1, Math.abs(safeBatt) / 5.0);
     const solarActive = Boolean(!isNight && safeSolar > 0.02);
-    const gridMode = safeGrid >= 0.05 ? "import" : safeGrid <= -0.05 ? "export" : "idle";
+    const gridMode = outage
+      ? "idle"
+      : safeGrid >= 0.05
+      ? "import"
+      : safeGrid <= -0.05
+      ? "export"
+      : "idle";
     const gridRatio = Math.min(1, Math.abs(safeGrid) / 6.0);
-    const sw = Boolean(stormWatch);
     const fillH = Math.max(0.14, LED_MAX_H * (safeSoc / 100));
 
     const baseSocColor = safeSoc >= 50 ? 0x22c55e : safeSoc >= 20 ? 0xf59e0b : 0xef4444;
@@ -1934,6 +2024,7 @@ export function buildPowerwallAndEnergyFlow(
       gridRatio,
       fillH,
       stormWatch: sw,
+      gridOutage: outage,
       isNight: Boolean(isNight),
     };
 
@@ -1941,12 +2032,13 @@ export function buildPowerwallAndEnergyFlow(
     ledBar.scale.y = fillH;
     ledBar.position.y = LED_BOTTOM_Y + fillH / 2;
     ledBar.material.color.setHex(ledColorHex);
+    gwLed.material.color.setHex(outage ? 0xef4444 : 0x22c55e);
 
     if (ledGlow) {
       ledGlow.position.y = LED_BOTTOM_Y + fillH / 2;
       ledGlow.scale.set(1.5, Math.max(1.2, fillH * 1.15), 1);
       ledGlow.material.color.setHex(ledColorHex);
-      ledGlow.material.opacity = sw ? (isNight ? 0.72 : 0.56) : isNight ? 0.52 : 0.36;
+      ledGlow.material.opacity = outage || sw ? (isNight ? 0.72 : 0.56) : isNight ? 0.52 : 0.36;
     }
 
     battPulses.setColor(battColorHex);
@@ -1967,15 +2059,28 @@ export function buildPowerwallAndEnergyFlow(
       Math.min(0.88, (0.34 + gridRatio * 0.42) * (isNight ? 1.18 : 1.0))
     );
 
-    stormAura.visible = sw;
-    stormBadge.visible = sw;
+    const targetAuraTex = outage ? outageAuraTex : auraTex;
+    if (stormAura.material.map !== targetAuraTex) {
+      stormAura.material.map = targetAuraTex;
+      stormAura.material.needsUpdate = true;
+    }
+    stormAura.visible = outage || sw;
+
+    const targetBadgeTex = outage ? outageBadgeTex : badgeTex;
+    if (stormBadge.material.map !== targetBadgeTex) {
+      stormBadge.material.map = targetBadgeTex;
+      stormBadge.material.needsUpdate = true;
+    }
+    stormBadge.visible = outage || sw;
 
     tick(nowSec);
   }
 
   function dispose() {
     auraTex.dispose();
+    outageAuraTex.dispose();
     badgeTex.dispose();
+    outageBadgeTex.dispose();
   }
 
   return { group, stormBadge, gatewayBox, meterBox, update, tick, dispose };

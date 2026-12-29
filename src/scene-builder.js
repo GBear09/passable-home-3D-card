@@ -698,6 +698,7 @@ export class HouseScene {
     this._pwActiveFlow = false;
     this._gridActiveFlow = false;
     this._pwStormWatch = false;
+    this._gridOutage = false;
     this._weather = null;
     this._groundMat = null;
     this.speakerIndicators = [];
@@ -6631,6 +6632,8 @@ export class HouseScene {
       "sensor.my_home_battery_power",
       "sensor.my_home_grid_power",
       "binary_sensor.my_home_storm_watch_active",
+      "binary_sensor.power_grid_status",
+      "sensor.my_home_grid_status",
       "sensor.span_panel_pv_nameplate_capacity",
       "input_boolean.megan_car_home",
       "input_boolean.myles_car_home",
@@ -6730,7 +6733,7 @@ export class HouseScene {
       if (
         this._energyFlow &&
         this.options.quality !== "low" &&
-        (solarFlowActive || this._pwActiveFlow || this._gridActiveFlow || this._pwStormWatch)
+        (solarFlowActive || this._pwActiveFlow || this._gridActiveFlow || this._pwStormWatch || this._gridOutage)
       ) {
         if (this._energyFlow.tick(t)) any = true;
       }
@@ -6755,7 +6758,8 @@ export class HouseScene {
       (this._solarRatio > 0.02 && !this._lastSunInfo.isNight) ||
       this._pwActiveFlow ||
       this._gridActiveFlow ||
-      this._pwStormWatch;
+      this._pwStormWatch ||
+      this._gridOutage;
     return Boolean(
       this.isAnimating ||
       this._evCharging ||
@@ -7286,9 +7290,15 @@ export class HouseScene {
     if (gridUnit === "w") gridKw /= 1000;
 
     const pwStormWatch = states["binary_sensor.my_home_storm_watch_active"]?.state === "on";
+    const gridBin = states["binary_sensor.power_grid_status"]?.state;
+    const gridEnum = String(states["sensor.my_home_grid_status"]?.state || "").toLowerCase();
+    const gridOutage =
+      gridBin === "off" ||
+      (gridBin !== "on" && gridEnum.startsWith("off_grid"));
     this._pwActiveFlow = Math.abs(pwBattKw) >= 0.05;
     this._gridActiveFlow = Math.abs(gridKw) >= 0.05;
     this._pwStormWatch = pwStormWatch;
+    this._gridOutage = gridOutage;
     this._energyFlow?.update(
       {
         soc: pwSoc,
@@ -7296,6 +7306,7 @@ export class HouseScene {
         solarRatio: this._solarRatio,
         gridKw,
         stormWatch: pwStormWatch,
+        gridOutage,
         isNight,
       },
       performance.now() / 1000
